@@ -39,6 +39,8 @@ public class SharePointOptions
 
     public ResilienciaSharePointOptions Resiliencia { get; set; } = new();
 
+    public SincronizacionSharePointOptions Sincronizacion { get; set; } = new();
+
     /// <summary>Id (GUID) de la lista en SharePoint; es el mismo en Graph y en la REST.</summary>
     public string IdLista(ListaSitio lista) => lista switch
     {
@@ -74,6 +76,15 @@ public class ResilienciaSharePointOptions
     public TimeSpan TiempoLimiteTotal { get; set; } = TimeSpan.FromMinutes(3);
 }
 
+public class SincronizacionSharePointOptions
+{
+    /// <summary>Si es false no se inicia el worker (las pruebas ejecutan el ciclo a mano).</summary>
+    public bool Activa { get; set; } = true;
+
+    /// <summary>Cada cuánto corre el ciclo de ingesta y publicación.</summary>
+    public TimeSpan Intervalo { get; set; } = TimeSpan.FromSeconds(60);
+}
+
 /// <summary>Valida la sección solo cuando la integración está habilitada.</summary>
 public sealed partial class ValidadorSharePointOptions : IValidateOptions<SharePointOptions>
 {
@@ -91,6 +102,10 @@ public sealed partial class ValidadorSharePointOptions : IValidateOptions<ShareP
         if (r.MaxReintentos < 0 || r.EsperaBase <= TimeSpan.Zero || r.TiempoLimiteIntento <= TimeSpan.Zero || r.TiempoLimiteTotal < r.TiempoLimiteIntento)
         {
             errores.Add("SharePoint:Resiliencia tiene valores inválidos.");
+        }
+        if (o.Sincronizacion.Intervalo < TimeSpan.FromSeconds(10))
+        {
+            errores.Add("SharePoint:Sincronizacion:Intervalo debe ser de al menos 10 segundos.");
         }
 
         if (!o.Habilitado)

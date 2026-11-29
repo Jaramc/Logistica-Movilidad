@@ -53,6 +53,13 @@ public class Soporte
     /// <summary>JSON (jsonb) con los campos y los SHA-256 de los adjuntos tal como llegaron la primera vez.</summary>
     public string SnapshotOriginal { get; set; } = "{}";
 
+    /// <summary>
+    /// SHA-256 de los campos de la app y los nombres de los adjuntos la última vez que se leyó el
+    /// elemento. Si no cambió y el último cambio lo hizo la aplicación, es una escritura propia del
+    /// backend y se ignora.
+    /// </summary>
+    public string? HuellaApp { get; set; }
+
     /// <summary>Token de concurrencia (xmin).</summary>
     public uint Version { get; set; }
 

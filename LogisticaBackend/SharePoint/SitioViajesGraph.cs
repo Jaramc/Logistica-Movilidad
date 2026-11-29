@@ -143,10 +143,12 @@ public sealed class SitioViajesGraph : ISitioViajes
     {
         if (!int.TryParse(item.Id, out var id)) return null;
         Guid? creadoPor = Guid.TryParse(item.CreatedBy?.User?.Id, out var g) ? g : null;
+        Guid? modificadoPor = Guid.TryParse(item.LastModifiedBy?.User?.Id, out var m) ? m : null;
         return new ElementoSp(
             id, creadoPor, item.CreatedDateTime, item.LastModifiedDateTime,
             Eliminado: item.Deleted is not null,
-            MapeoSharePoint.Normalizar(item.Fields?.AdditionalData));
+            MapeoSharePoint.Normalizar(item.Fields?.AdditionalData),
+            modificadoPor);
     }
 
     private string RutaAdjuntos(ListaSitio lista, int id) =>

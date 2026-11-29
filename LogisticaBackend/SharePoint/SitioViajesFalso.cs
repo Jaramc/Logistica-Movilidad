@@ -25,6 +25,7 @@ public sealed class SitioViajesFalso : ISitioViajes
     private int _fallosPendientes;
     private string? _operacionQueFalla;
     private int _codigoFallo = 429;
+    private int _llamadasAntesDeFallar;
 
     /// <summary>Elementos por página en el delta (pequeño en las pruebas para tener varias páginas).</summary>
     public int TamanoPagina { get; set; } = 200;
@@ -35,6 +36,7 @@ public sealed class SitioViajesFalso : ISitioViajes
         public required Guid CreadoPor { get; init; }
         public required DateTimeOffset CreadoEn { get; init; }
         public DateTimeOffset ModificadoEn { get; set; }
+        public Guid? ModificadoPor { get; set; }
         public Dictionary<string, object?> Campos { get; set; } = new(StringComparer.Ordinal);
         public Dictionary<string, byte[]> Adjuntos { get; } = new(StringComparer.OrdinalIgnoreCase);
         public bool Eliminado { get; set; }
@@ -52,7 +54,7 @@ public sealed class SitioViajesFalso : ISitioViajes
             var ahora = DateTimeOffset.UtcNow;
             _listas[lista][id] = new ElementoFalso
             {
-                Id = id, CreadoPor = usuario, CreadoEn = ahora, ModificadoEn = ahora,
+                Id = id, CreadoPor = usuario, CreadoEn = ahora, ModificadoEn = ahora, ModificadoPor = usuario,
                 Campos = Normalizar(campos), Version = ++_version,
             };
             return id;
@@ -66,7 +68,7 @@ public sealed class SitioViajesFalso : ISitioViajes
         {
             var e = Obtener(lista, id);
             foreach (var (k, v) in Normalizar(campos)) e.Campos[k] = v;
-            Tocar(e);
+            Tocar(e, e.CreadoPor);
         }
     }
 
@@ -76,7 +78,7 @@ public sealed class SitioViajesFalso : ISitioViajes
         {
             var e = Obtener(lista, id);
             e.Adjuntos[nombre] = contenido.ToArray();
-            Tocar(e);
+            Tocar(e, e.CreadoPor);
         }
     }
 
@@ -86,7 +88,7 @@ public sealed class SitioViajesFalso : ISitioViajes
         {
             var e = Obtener(lista, id);
             e.Adjuntos.Remove(nombre);
-            Tocar(e);
+            Tocar(e, e.CreadoPor);
         }
     }
 
@@ -97,7 +99,7 @@ public sealed class SitioViajesFalso : ISitioViajes
         {
             var e = Obtener(lista, id);
             e.Eliminado = true;
-            Tocar(e);
+            Tocar(e, e.CreadoPor);
         }
     }
 
@@ -106,13 +108,15 @@ public sealed class SitioViajesFalso : ISitioViajes
     /// por ejemplo "LeerCambios") fallan como si SharePoint hubiera respondido <paramref name="codigoHttp"/>
     /// después de agotar los reintentos.
     /// </summary>
-    public void FallarProximas(int veces, string? operacion = null, int codigoHttp = 429)
+    /// <param name="despuesDe">Llamadas de esa operación que todavía responden bien antes de fallar (p. ej. 1 = falla la segunda página).</param>
+    public void FallarProximas(int veces, string? operacion = null, int codigoHttp = 429, int despuesDe = 0)
     {
         lock (_candado)
         {
             _fallosPendientes = veces;
             _operacionQueFalla = operacion;
             _codigoFallo = codigoHttp;
+            _llamadasAntesDeFallar = despuesDe;
         }
     }
 
@@ -212,7 +216,7 @@ public sealed class SitioViajesFalso : ISitioViajes
             var e = ObtenerVigente(lista, id);
             var normalizados = Normalizar(campos);
             foreach (var (k, v) in normalizados) e.Campos[k] = v;
-            Tocar(e);
+            Tocar(e, modificadoPor: null); // escritura de la aplicación
             _escrituras.Add((lista, id, normalizados));
             return Task.CompletedTask;
         }
@@ -251,6 +255,11 @@ public sealed class SitioViajesFalso : ISitioViajes
         _llamadas.Add(operacion);
         if (_fallosPendientes > 0 && (_operacionQueFalla is null || _operacionQueFalla == operacion))
         {
+            if (_llamadasAntesDeFallar > 0)
+            {
+                _llamadasAntesDeFallar--;
+                return;
+            }
             _fallosPendientes--;
             throw new SitioViajesException($"SharePoint respondió {_codigoFallo} (falso).", _codigoFallo);
         }
@@ -265,15 +274,17 @@ public sealed class SitioViajesFalso : ISitioViajes
         return e.Eliminado ? throw new SitioViajesException($"No existe el elemento {id} en {lista}.", 404) : e;
     }
 
-    private void Tocar(ElementoFalso e)
+    private void Tocar(ElementoFalso e, Guid? modificadoPor)
     {
         e.ModificadoEn = DateTimeOffset.UtcNow;
+        e.ModificadoPor = modificadoPor;
         e.Version = ++_version;
     }
 
     private static ElementoSp AElemento(ElementoFalso e) => new(
         e.Id, e.CreadoPor, e.CreadoEn, e.ModificadoEn, e.Eliminado,
-        e.Eliminado ? new Dictionary<string, object?>() : new Dictionary<string, object?>(e.Campos));
+        e.Eliminado ? new Dictionary<string, object?>() : new Dictionary<string, object?>(e.Campos),
+        e.ModificadoPor);
 
     /// <summary>Guarda los valores como los devolvería Graph ya normalizados (decimal, string, bool, null).</summary>
     private static Dictionary<string, object?> Normalizar(IReadOnlyDictionary<string, object?> campos) =>

@@ -16,13 +16,18 @@ public enum ListaSitio
 /// </summary>
 /// <param name="CreadoPor">Id de objeto de Entra de quien creó el elemento (createdBy.user.id).</param>
 /// <param name="Eliminado">true si el delta lo reporta como borrado (en ese caso los campos vienen vacíos).</param>
+/// <param name="ModificadoPor">
+/// Usuario del último cambio (lastModifiedBy.user.id). Null si lo hizo una aplicación, como el
+/// propio backend: así la sincronización distingue sus escrituras de las del conductor.
+/// </param>
 public record ElementoSp(
     int Id,
     Guid? CreadoPor,
     DateTimeOffset? CreadoEn,
     DateTimeOffset? ModificadoEn,
     bool Eliminado,
-    IReadOnlyDictionary<string, object?> Campos);
+    IReadOnlyDictionary<string, object?> Campos,
+    Guid? ModificadoPor = null);
 
 /// <summary>Una página de cambios de una lista.</summary>
 /// <param name="SiguientePagina">Enlace a la página siguiente, o null si es la última.</param>

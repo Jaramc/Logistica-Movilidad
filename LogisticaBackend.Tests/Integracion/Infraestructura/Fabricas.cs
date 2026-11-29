@@ -22,6 +22,10 @@ public static class Fabricas
             ["LimitePeticiones:LoginPorUsuario"] = "5",
         }));
 
+    /// <summary>Base y falso de SharePoint propios para las pruebas de sincronización (bloques 5 a 9).</summary>
+    public static FabricaApi SharePoint(PostgresFixture postgres) =>
+        Cache.GetOrAdd("sharepoint", _ => Crear(postgres, "logistica_sharepoint"));
+
     private static FabricaApi Crear(PostgresFixture postgres, string baseDeDatos, Dictionary<string, string?>? ajustes = null)
     {
         var fabrica = new FabricaApi(postgres, baseDeDatos, ajustes);

@@ -13,9 +13,13 @@ public class AbrirViajeDtoValidator : AbstractValidator<AbrirViajeDto>
         var tope = opciones.Value.TopeValorMonetario;
         RuleFor(x => x.ConductorId).GreaterThan(0).WithMessage("Debe elegir un conductor.");
         RuleFor(x => x.VehiculoId).GreaterThan(0).WithMessage("Debe elegir un vehículo.");
-        RuleFor(x => x.Origen).NotEmpty().MaximumLength(100).WithMessage("El origen es obligatorio (máximo 100 caracteres).");
-        RuleFor(x => x.Destino).NotEmpty().MaximumLength(100).WithMessage("El destino es obligatorio (máximo 100 caracteres).");
-        RuleFor(x => x.Cliente).NotEmpty().MaximumLength(150).WithMessage("El cliente es obligatorio (máximo 150 caracteres).");
+        // WithMessage en cada regla: si solo va al final, un campo vacío recibe el mensaje por defecto en inglés.
+        const string origen = "El origen es obligatorio (máximo 100 caracteres).";
+        const string destino = "El destino es obligatorio (máximo 100 caracteres).";
+        const string cliente = "El cliente es obligatorio (máximo 150 caracteres).";
+        RuleFor(x => x.Origen).NotEmpty().WithMessage(origen).MaximumLength(100).WithMessage(origen);
+        RuleFor(x => x.Destino).NotEmpty().WithMessage(destino).MaximumLength(100).WithMessage(destino);
+        RuleFor(x => x.Cliente).NotEmpty().WithMessage(cliente).MaximumLength(150).WithMessage(cliente);
         RuleFor(x => x.Manifiesto).MaximumLength(50);
         RuleFor(x => x.Flete).InclusiveBetween(0m, tope).WithMessage($"El flete debe estar entre 0 y {tope:N0}.");
         RuleFor(x => x.FechaInicio).Must(f => f <= DateOnly.FromDateTime(reloj.GetUtcNow().UtcDateTime))

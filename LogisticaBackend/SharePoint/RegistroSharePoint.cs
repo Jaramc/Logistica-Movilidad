@@ -42,6 +42,7 @@ public static class RegistroSharePoint
             servicios.AddSingleton(new EstadoIntegracionSharePoint(ModoSharePoint.Falso));
             servicios.AddSingleton<SitioViajesFalso>();
             servicios.AddSingleton<ISitioViajes>(sp => sp.GetRequiredService<SitioViajesFalso>());
+            AgregarSincronizacion(servicios, seccion);
             return servicios;
         }
 
@@ -70,7 +71,18 @@ public static class RegistroSharePoint
             var graph = new GraphServiceClient(fabrica.CreateClient(ClienteGraph), credencial, AlcanceGraph);
             return new SitioViajesGraph(graph, fabrica.CreateClient(ClienteRest), Opciones(sp));
         });
+        AgregarSincronizacion(servicios, seccion);
         return servicios;
+    }
+
+    /// <summary>Ingesta (y, en el bloque 7, publicación). El worker no se inicia si Sincronizacion:Activa = false.</summary>
+    private static void AgregarSincronizacion(IServiceCollection servicios, IConfigurationSection seccion)
+    {
+        servicios.AddScoped<Sincronizacion.SincronizadorSharePoint>();
+        if (seccion.GetValue("Sincronizacion:Activa", true))
+        {
+            servicios.AddHostedService<Sincronizacion.SincronizacionSharePointWorker>();
+        }
     }
 
     private static SharePointOptions Opciones(IServiceProvider sp) => sp.GetRequiredService<IOptions<SharePointOptions>>().Value;

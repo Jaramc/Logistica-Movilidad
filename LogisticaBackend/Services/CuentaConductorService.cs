@@ -59,6 +59,9 @@ public interface ICuentaConductorService
 /// </summary>
 public sealed class CuentaConductorService : ICuentaConductorService
 {
+    public const string MensajePlanillaSinRevisar =
+        "La planilla del viaje no ha sido revisada. Ábrela, corrige lo que haga falta y guárdala antes de aprobar.";
+
     private readonly AppDbContext _db;
     private readonly TimeProvider _reloj;
     private readonly IAuditoriaService _auditoria;
@@ -109,6 +112,12 @@ public sealed class CuentaConductorService : ICuentaConductorService
         {
             throw new ReglaDeNegocioException(StatusCodes.Status422UnprocessableEntity,
                 "El viaje debe tener una planilla guardada y al menos un traslado registrado para poder aprobarse.");
+        }
+        // Solo las planillas que llegan de la app quedan en Pendiente (borrador del OCR): alguien tiene
+        // que revisarlas y guardarlas con el procesador de planillas antes de aprobar.
+        if (viaje.Planilla.EstadoRevision == EstadoRevision.Pendiente)
+        {
+            throw new ReglaDeNegocioException(StatusCodes.Status422UnprocessableEntity, MensajePlanillaSinRevisar);
         }
 
         var anticipoTraslados = CalculadoraLiquidacion.Redondear(viaje.Traslados.Sum(t => t.Valor));

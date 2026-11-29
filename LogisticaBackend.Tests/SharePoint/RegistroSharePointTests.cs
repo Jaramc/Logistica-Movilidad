@@ -115,7 +115,10 @@ public sealed class RegistroSharePointTests : IDisposable
         using var sp = Proveedor(new(), entorno);
         sp.GetRequiredService<ISitioViajes>().ShouldBeOfType<SitioViajesFalso>();
         sp.GetRequiredService<EstadoIntegracionSharePoint>().Modo.ShouldBe(ModoSharePoint.Falso);
-        sp.GetServices<IHostedService>().ShouldNotContain(h => h is AvisoSharePointDeshabilitado);
+        // Se miran los descriptores: resolver los IHostedService exigiría todo Program (TimeProvider…).
+        var servicios = new ServiceCollection();
+        servicios.AddSitioViajes(new ConfigurationBuilder().Build(), new EntornoFalso(entorno));
+        servicios.ShouldNotContain(d => d.ImplementationType == typeof(AvisoSharePointDeshabilitado));
     }
 
     private sealed class RegistroLogFalso : Microsoft.Extensions.Logging.ILogger<AvisoSharePointDeshabilitado>

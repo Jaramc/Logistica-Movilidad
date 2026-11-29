@@ -773,6 +773,12 @@ namespace LogisticaBackend.Data.Migrations
                         .HasColumnType("character varying(10)")
                         .HasColumnName("fuente_lectura");
 
+                    b.Property<string>("HuellaApp")
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .HasColumnName("huella_app")
+                        .IsFixedLength();
+
                     b.Property<string>("MotivoRechazo")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)")
