@@ -27,6 +27,16 @@ public class AppDbContext : IdentityDbContext<Usuario, IdentityRole<Guid>, Guid>
     /// <summary>Solo inserción (ver MovimientoSaldo).</summary>
     public DbSet<MovimientoSaldo> MovimientosSaldo => Set<MovimientoSaldo>();
 
+    // Bandeja de soportes (fase 2)
+    public DbSet<Soporte> Soportes => Set<Soporte>();
+
+    /// <summary>Solo inserción (ver SoporteArchivo).</summary>
+    public DbSet<SoporteArchivo> SoporteArchivos => Set<SoporteArchivo>();
+    public DbSet<ReporteConductor> ReportesConductor => Set<ReporteConductor>();
+    public DbSet<PerfilSharePoint> PerfilesSharePoint => Set<PerfilSharePoint>();
+    public DbSet<SyncEstado> SyncEstados => Set<SyncEstado>();
+    public DbSet<PublicacionPendiente> PublicacionesPendientes => Set<PublicacionPendiente>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -41,6 +51,12 @@ public class AppDbContext : IdentityDbContext<Usuario, IdentityRole<Guid>, Guid>
         modelBuilder.ApplyConfiguration(new TrasladoConfiguration());
         modelBuilder.ApplyConfiguration(new PagoSaldoConfiguration());
         modelBuilder.ApplyConfiguration(new MovimientoSaldoConfiguration());
+        modelBuilder.ApplyConfiguration(new SoporteConfiguration());
+        modelBuilder.ApplyConfiguration(new SoporteArchivoConfiguration());
+        modelBuilder.ApplyConfiguration(new ReporteConductorConfiguration());
+        modelBuilder.ApplyConfiguration(new PerfilSharePointConfiguration());
+        modelBuilder.ApplyConfiguration(new SyncEstadoConfiguration());
+        modelBuilder.ApplyConfiguration(new PublicacionPendienteConfiguration());
 
         // Código corto del conductor (C01, C02, …): una secuencia evita condiciones de carrera al
         // crear conductores en paralelo; ConductoresController la usa para formatear el código.

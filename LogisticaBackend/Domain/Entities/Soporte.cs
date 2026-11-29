@@ -1,0 +1,60 @@
+namespace LogisticaBackend.Domain.Entities;
+
+/// <summary>
+/// Soporte de gasto que el conductor sube desde la app (elemento de la lista Soportes de SharePoint).
+/// La copia de lo que llegó la primera vez queda en <see cref="SnapshotOriginal"/> y nunca se
+/// reemplaza: si el conductor edita el elemento después, se marca <see cref="EditadoDespuesDeEnviar"/>
+/// y el snapshot sigue mandando.
+/// </summary>
+public class Soporte
+{
+    public int Id { get; set; }
+
+    public int ViajeId { get; set; }
+    public Viaje? Viaje { get; set; }
+
+    /// <summary>Id del elemento en la lista Soportes. Único.</summary>
+    public int SpItemId { get; set; }
+
+    // Lo que declara el conductor
+    public TipoSoporte Tipo { get; set; }
+    public decimal ValorConductor { get; set; }
+    public string? CategoriaConductor { get; set; }
+    public string? Nota { get; set; }
+    public string? NombreVendedor { get; set; }
+    public string? DocumentoVendedor { get; set; }
+    public string? CelularVendedor { get; set; }
+
+    /// <summary>Momento en que el conductor tomó la foto (lo envía la app).</summary>
+    public DateTime? CapturadoEn { get; set; }
+
+    /// <summary>Momento en que el backend lo ingresó por primera vez.</summary>
+    public DateTime RecibidoEn { get; set; } = DateTime.UtcNow;
+
+    public EstadoSoporte Estado { get; set; } = EstadoSoporte.Recibido;
+
+    // Lo que leyó el sistema (bloque 6)
+    public decimal? ValorLeido { get; set; }
+    public string? NitProveedor { get; set; }
+    public string? DvProveedor { get; set; }
+    public string? NombreProveedor { get; set; }
+    public string? Cufe { get; set; }
+    public FuenteLectura FuenteLectura { get; set; } = FuenteLectura.Ninguna;
+
+    /// <summary>Entre 0 y 1. Null si no hubo lectura.</summary>
+    public decimal? ConfianzaLectura { get; set; }
+
+    // Revisión de la administración (bloque 8)
+    public decimal? ValorAceptado { get; set; }
+    public string? MotivoRechazo { get; set; }
+
+    public bool EditadoDespuesDeEnviar { get; set; }
+
+    /// <summary>JSON (jsonb) con los campos y los SHA-256 de los adjuntos tal como llegaron la primera vez.</summary>
+    public string SnapshotOriginal { get; set; } = "{}";
+
+    /// <summary>Token de concurrencia (xmin).</summary>
+    public uint Version { get; set; }
+
+    public ICollection<SoporteArchivo> Archivos { get; set; } = new List<SoporteArchivo>();
+}

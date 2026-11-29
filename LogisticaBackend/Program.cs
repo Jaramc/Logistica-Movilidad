@@ -76,6 +76,17 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IAuditoriaService, AuditoriaService>();
 builder.Services.AddScoped<ICuentaConductorService, CuentaConductorService>();
 
+// Almacén de fotos de soportes y planillas (fase 2). La ruta se resuelve aquí para que la app no
+// arranque si falta en Production o si cae dentro de la carpeta de la aplicación.
+builder.Services.AddOptions<AlmacenOptions>()
+    .Bind(builder.Configuration.GetSection(AlmacenOptions.SectionName))
+    .Validate(o => o.TamanoMaximoBytes > 0, "Almacen: TamanoMaximoBytes debe ser positivo.")
+    .ValidateOnStart();
+var opcionesAlmacen = builder.Configuration.GetSection(AlmacenOptions.SectionName).Get<AlmacenOptions>() ?? new AlmacenOptions();
+var rutaAlmacen = opcionesAlmacen.RutaEfectiva(builder.Environment);
+builder.Services.AddSingleton<IAlmacenArchivos>(sp =>
+    new AlmacenArchivosDisco(rutaAlmacen, sp.GetRequiredService<IOptions<AlmacenOptions>>().Value.TamanoMaximoBytes));
+
 // 7. Base de Datos PostgreSQL con Entity Framework Core (obligatoria).
 // En Production se niega a arrancar si falta la cadena o contiene valores de ejemplo.
 builder.Services.AddDbContext<AppDbContext>((sp, options) => options.UseNpgsql(

@@ -36,6 +36,8 @@ public class FabricaApi : WebApplicationFactory<Program>
             ["LimitePeticiones:LoginPorUsuario"] = "10000",
             ["LimitePeticiones:OcrPorUsuario"] = "10000",
             ["LimitePeticiones:GlobalPorCliente"] = "100000",
+            // Almacén de fotos en una carpeta temporal propia de cada fábrica.
+            ["Almacen:Ruta"] = Path.Combine(Path.GetTempPath(), "lm-almacen-pruebas", Guid.NewGuid().ToString("N")),
         };
         foreach (var (clave, valor) in ajustes ?? new())
         {
