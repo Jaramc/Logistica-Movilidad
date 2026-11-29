@@ -41,6 +41,15 @@ public class Soporte
     public string? Cufe { get; set; }
     public FuenteLectura FuenteLectura { get; set; } = FuenteLectura.Ninguna;
 
+    /// <summary>Fecha de la factura o del tiquete, leída del QR o por Azure.</summary>
+    public DateOnly? FechaFactura { get; set; }
+
+    /// <summary>Número de la factura (NumFac del QR o InvoiceId de Azure).</summary>
+    public string? NumeroFactura { get; set; }
+
+    /// <summary>Fallos transitorios al leerlo. Al llegar al tope pasa a Leido sin lectura con la marca LecturaFallida.</summary>
+    public int IntentosLectura { get; set; }
+
     /// <summary>Entre 0 y 1. Null si no hubo lectura.</summary>
     public decimal? ConfianzaLectura { get; set; }
 
@@ -70,4 +79,6 @@ public class Soporte
     public uint Version { get; set; }
 
     public ICollection<SoporteArchivo> Archivos { get; set; } = new List<SoporteArchivo>();
+
+    public ICollection<SoporteMarca> Marcas { get; set; } = new List<SoporteMarca>();
 }

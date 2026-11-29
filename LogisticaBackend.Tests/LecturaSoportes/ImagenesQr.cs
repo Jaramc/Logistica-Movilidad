@@ -1,0 +1,89 @@
+using System.Security.Cryptography;
+using System.Text;
+using SkiaSharp;
+using ZXing;
+using ZXing.Common;
+
+namespace LogisticaBackend.Tests.LecturaSoportes;
+
+/// <summary>Genera en la prueba fotos con un QR (o sin él) y textos sintéticos de facturas de la DIAN. Datos ficticios.</summary>
+public static class ImagenesQr
+{
+    /// <summary>CUFE ficticio de 96 caracteres hexadecimales (SHA-384 de una semilla).</summary>
+    public static string Cufe(string semilla) => Convert.ToHexStringLower(SHA384.HashData(Encoding.UTF8.GetBytes(semilla)));
+
+    /// <summary>Texto del QR con claves, como lo imprime una factura electrónica (formato 1).</summary>
+    public static string TextoConClaves(string nit = "900123456", decimal total = 18_700m, string? cufe = null, string numero = "SETP990000002", string fecha = "2026-11-02") =>
+        $"""
+        NumFac: {numero}
+        FecFac: {fecha}
+        HorFac: 10:53:10-05:00
+        NitFac: {nit}
+        DocAdq: 222222222222
+        ValFac: {total - 2_985.71m:0.00}
+        ValIva: 2985.71
+        ValOtroIm: 0.00
+        ValTolFac: {total:0.00}
+        CUFE: {cufe ?? Cufe(numero)}
+        QRCode: https://catalogo-vpfe.dian.gov.co/document/searchqr?documentkey={cufe ?? Cufe(numero)}
+        """.Replace(",", ".", StringComparison.Ordinal);
+
+    /// <summary>Solo la URL de consulta (formato 2).</summary>
+    public static string Url(string cufe) => $"https://catalogo-vpfe.dian.gov.co/document/searchqr?documentkey={cufe}";
+
+    /// <summary>PNG con solo el QR.</summary>
+    public static byte[] Png(string texto, int lado = 400)
+    {
+        using var qr = Qr(texto, lado);
+        return Codificar(qr, SKEncodedImageFormat.Png);
+    }
+
+    /// <summary>"Foto" JPEG de un tiquete: fondo gris con ruido y el QR en una esquina, con margen variable.</summary>
+    public static byte[] FotoConQr(string texto, int margen = 120, int ancho = 1200, int alto = 1600)
+    {
+        using var foto = Fondo(ancho, alto);
+        using var qr = Qr(texto, 420);
+        using (var lienzo = new SKCanvas(foto))
+        {
+            lienzo.DrawImage(SKImage.FromBitmap(qr), margen, alto - 420 - margen, new SKSamplingOptions(SKFilterMode.Nearest));
+        }
+        return Codificar(foto, SKEncodedImageFormat.Jpeg);
+    }
+
+    /// <summary>JPEG sin ningún QR (cada llamada es distinta).</summary>
+    public static byte[] FotoSinQr(int ancho = 800, int alto = 600)
+    {
+        using var foto = Fondo(ancho, alto);
+        return Codificar(foto, SKEncodedImageFormat.Jpeg);
+    }
+
+    private static SKBitmap Qr(string texto, int lado)
+    {
+        var escritor = new ZXing.SkiaSharp.BarcodeWriter
+        {
+            Format = BarcodeFormat.QR_CODE,
+            Options = new EncodingOptions { Width = lado, Height = lado, Margin = 2 },
+        };
+        return escritor.Write(texto);
+    }
+
+    private static SKBitmap Fondo(int ancho, int alto)
+    {
+        var bitmap = new SKBitmap(ancho, alto);
+        using var lienzo = new SKCanvas(bitmap);
+        lienzo.Clear(new SKColor(235, 235, 230));
+        using var pincel = new SKPaint { Color = new SKColor(90, 90, 90), StrokeWidth = 3 };
+        for (var i = 0; i < 40; i++)
+        {
+            lienzo.DrawLine(Random.Shared.Next(ancho), Random.Shared.Next(alto / 2), Random.Shared.Next(ancho), Random.Shared.Next(alto / 2), pincel);
+        }
+        return bitmap;
+    }
+
+    private static byte[] Codificar(SKBitmap bitmap, SKEncodedImageFormat formato)
+    {
+        using var imagen = SKImage.FromBitmap(bitmap);
+        using var datos = imagen.Encode(formato, 92);
+        return datos.ToArray();
+    }
+}

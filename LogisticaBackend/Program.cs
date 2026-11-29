@@ -46,8 +46,8 @@ builder.Services.AddValidatorsFromAssemblyContaining<GuardarPlanillaDtoValidator
 
 // 4. Configuración Fuertemente Tipada de Azure Document Intelligence
 // Se lee de user-secrets (desarrollo) o de variables de entorno AzureDocumentIntelligence__*.
-builder.Services.AddOptions<AzureOcrOptions>()
-    .Bind(builder.Configuration.GetSection(AzureOcrOptions.SectionName));
+// En Production la app no arranca sin Azure (ValidateOnStart), igual que con el almacén.
+builder.Services.AddOpcionesAzureOcr(builder.Configuration);
 
 // 5. Inyección Singleton de DocumentAnalysisClient (Reutilización de Sockets HTTP)
 builder.Services.AddSingleton(sp =>
@@ -76,6 +76,10 @@ builder.Services.AddScoped<IExcelExportService, ExcelExportService>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IAuditoriaService, AuditoriaService>();
 builder.Services.AddScoped<ICuentaConductorService, CuentaConductorService>();
+
+// Lectura de soportes (fase 2, bloque 6): QR de la DIAN con ZXing.Net y, si falta, Azure (prebuilt).
+builder.Services.AddScoped<LogisticaBackend.Services.LecturaSoportes.ILectorDocumentosAzure, LogisticaBackend.Services.LecturaSoportes.LectorDocumentosAzure>();
+builder.Services.AddScoped<LogisticaBackend.Services.LecturaSoportes.LectorSoportes>();
 
 // Almacén de fotos de soportes y planillas (fase 2). La ruta se resuelve aquí para que la app no
 // arranque si falta en Production o si cae dentro de la carpeta de la aplicación.

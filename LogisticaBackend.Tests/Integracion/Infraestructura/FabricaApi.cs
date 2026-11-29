@@ -20,6 +20,9 @@ public class FabricaApi : WebApplicationFactory<Program>
 
     public OcrFalso Ocr { get; } = new();
 
+    /// <summary>Azure de los soportes (bloque 6).</summary>
+    public AzureSoportesFalso AzureSoportes { get; } = new();
+
     /// <summary>Desarmada por defecto; las pruebas de concurrencia la arman.</summary>
     public BarreraBloqueoConductor BarreraBloqueo { get; } = new();
 
@@ -60,6 +63,8 @@ public class FabricaApi : WebApplicationFactory<Program>
         {
             servicios.RemoveAll<IPlanillaOcrService>();
             servicios.AddSingleton<IPlanillaOcrService>(Ocr);
+            servicios.RemoveAll<LogisticaBackend.Services.LecturaSoportes.ILectorDocumentosAzure>();
+            servicios.AddSingleton<LogisticaBackend.Services.LecturaSoportes.ILectorDocumentosAzure>(AzureSoportes);
             servicios.ConfigureDbContext<AppDbContext>(o => o.AddInterceptors(BarreraBloqueo));
         });
     }

@@ -20,4 +20,6 @@ public static class RestriccionesBandeja
 
     public const string PerfilConductorUnico = "ux_perfiles_sharepoint_conductor_id";
     public const string PerfilSpItemIdUnico = "ux_perfiles_sharepoint_sp_item_id";
+
+    public const string MarcaUnicaPorTipo = "ux_soporte_marcas_soporte_tipo";
 }

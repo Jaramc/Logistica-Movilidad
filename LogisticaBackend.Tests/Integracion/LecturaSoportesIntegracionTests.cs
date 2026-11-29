@@ -1,0 +1,342 @@
+using LogisticaBackend.Data;
+using LogisticaBackend.Domain.Entities;
+using LogisticaBackend.Services.LecturaSoportes;
+using LogisticaBackend.SharePoint;
+using LogisticaBackend.SharePoint.Sincronizacion;
+using LogisticaBackend.Tests.Integracion.Infraestructura;
+using LogisticaBackend.Tests.LecturaSoportes;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Shouldly;
+
+namespace LogisticaBackend.Tests.Integracion;
+
+using Soporte = LogisticaBackend.Domain.Entities.Soporte;
+
+/// <summary>Bloque 6 de la fase 2: lectura de soportes (QR, Azure falso y marcas) después de la ingesta.</summary>
+[Collection(ColeccionIntegracion.Nombre)]
+public class LecturaSoportesIntegracionTests
+{
+    private readonly FabricaApi _fabrica;
+    private readonly SitioViajesFalso _sitio;
+    private readonly AzureSoportesFalso _azure;
+
+    public LecturaSoportesIntegracionTests(PostgresFixture postgres)
+    {
+        _fabrica = Fabricas.SharePoint(postgres);
+        _sitio = _fabrica.Services.GetRequiredService<SitioViajesFalso>();
+        _azure = _fabrica.AzureSoportes;
+        _azure.Disponible = true;
+        _azure.PorDefecto = null;
+        _azure.FallarUnaVez = null;
+        _azure.FallarSiempre = null;
+    }
+
+    private Task<ResultadoSincronizacion> CicloAsync() =>
+        Sembrador.EnScopeAsync(_fabrica, sp => sp.GetRequiredService<SincronizadorSharePoint>().EjecutarCicloAsync());
+
+    private Task<T> DbAsync<T>(Func<AppDbContext, Task<T>> consulta) =>
+        Sembrador.EnScopeAsync(_fabrica, sp => consulta(sp.GetRequiredService<AppDbContext>()));
+
+    /// <summary>Conductor vinculado con un viaje abierto ya ingresado.</summary>
+    private async Task<(Guid Oid, int ConductorId, int ViajeItem)> ViajeAsync()
+    {
+        var oid = Guid.NewGuid();
+        var letras = string.Concat(Enumerable.Range(0, 3).Select(_ => (char)('A' + Random.Shared.Next(26))));
+        var placa = $"{letras}{Random.Shared.Next(0, 1000):000}";
+        var conductorId = await DbAsync(async db =>
+        {
+            var c = new Conductor
+            {
+                Codigo = $"L{Random.Shared.Next(1_000_000, 9_999_999)}", NombreCompleto = "CONDUCTOR LECTURA",
+                Cedula = Random.Shared.Next(100_000_000, 999_999_999).ToString(), EntraObjectId = oid,
+            };
+            db.Conductores.Add(c);
+            db.Vehiculos.Add(new Vehiculo { Placa = placa });
+            await db.SaveChangesAsync();
+            return c.Id;
+        });
+        var placaItem = await _sitio.CrearPlacaAsync(placa);
+        var viajeItem = _sitio.CrearComo(oid, ListaSitio.Viajes, new Dictionary<string, object?>
+        {
+            [CamposSp.PlacaLookupId] = placaItem, [CamposSp.Origen] = "BOGOTA", [CamposSp.Destino] = "CALI",
+            [CamposSp.Cliente] = "CLIENTE", [CamposSp.Flete] = 1_000_000, [CamposSp.FechaInicio] = "2026-11-01T05:00:00Z",
+            [CamposSp.EstadoApp] = CamposSp.EstadoAppAbierto,
+        });
+        await CicloAsync();
+        return (oid, conductorId, viajeItem);
+    }
+
+    private int Soporte_(Guid oid, int viajeItem, string tipo, decimal valor, params byte[][] fotos)
+    {
+        var item = _sitio.CrearComo(oid, ListaSitio.Soportes, new Dictionary<string, object?>
+        {
+            [CamposSp.ViajeLookupId] = viajeItem, [CamposSp.Tipo] = tipo, [CamposSp.ValorConductor] = valor,
+        });
+        for (var i = 0; i < fotos.Length; i++) _sitio.Adjuntar(ListaSitio.Soportes, item, $"foto{i}.jpg", fotos[i]);
+        return item;
+    }
+
+    private Task<Soporte> SoporteAsync(int spItemId) =>
+        DbAsync(db => db.Soportes.AsNoTracking().Include(s => s.Marcas).SingleAsync(s => s.SpItemId == spItemId));
+
+    [Fact]
+    public async Task FacturaConQr_SeLeePorQrSinLlamarAAzure()
+    {
+        var (oid, conductorId, viajeItem) = await ViajeAsync();
+        var cufe = ImagenesQr.Cufe($"qr-{Guid.NewGuid()}");
+        var item = Soporte_(oid, viajeItem, "FacturaElectronica", 18_700m, ImagenesQr.FotoConQr(ImagenesQr.TextoConClaves(total: 18_700m, cufe: cufe)));
+        var llamadasAntes = _azure.Llamadas.Count;
+
+        var resultado = await CicloAsync();
+
+        var s = await SoporteAsync(item);
+        s.Estado.ShouldBe(EstadoSoporte.Leido);
+        s.FuenteLectura.ShouldBe(FuenteLectura.QR);
+        s.ValorLeido.ShouldBe(18_700m);
+        s.NitProveedor.ShouldBe("900123456");
+        s.DvProveedor.ShouldBe("8");
+        s.Cufe.ShouldBe(cufe);
+        s.ConfianzaLectura.ShouldBe(1m);
+        s.Marcas.ShouldBeEmpty();
+        _azure.Llamadas.Count.ShouldBe(llamadasAntes);
+        resultado.SoportesLeidos.ShouldBeGreaterThanOrEqualTo(1);
+        (await DbAsync(db => db.PublicacionesPendientes.CountAsync(p => p.ConductorId == conductorId && p.Motivo == "SoporteLeido"))).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task TiqueteSinQr_SeLeeConAzure()
+    {
+        var (oid, _, viajeItem) = await ViajeAsync();
+        var foto = ImagenesQr.FotoSinQr();
+        _azure.Programar(foto, new LecturaAzure(18_700m, "800.197.268-4", "PEAJE DE PRUEBA", new DateOnly(2026, 11, 2), 0.912345m));
+        var item = Soporte_(oid, viajeItem, "TiquetePeaje", 18_700m, foto);
+
+        await CicloAsync();
+
+        var s = await SoporteAsync(item);
+        s.Estado.ShouldBe(EstadoSoporte.Leido);
+        s.FuenteLectura.ShouldBe(FuenteLectura.Azure);
+        s.ValorLeido.ShouldBe(18_700m);
+        s.NitProveedor.ShouldBe("800197268");
+        s.DvProveedor.ShouldBe("4");
+        s.NombreProveedor.ShouldBe("PEAJE DE PRUEBA");
+        s.ConfianzaLectura.ShouldBe(0.9123m);
+        s.Cufe.ShouldBeNull();
+        _azure.Llamadas.ShouldContain(TipoSoporte.TiquetePeaje);
+    }
+
+    [Fact]
+    public async Task QrSoloConUrl_ConservaElCufeYCompletaConAzure()
+    {
+        var (oid, _, viajeItem) = await ViajeAsync();
+        var cufe = ImagenesQr.Cufe($"url-{Guid.NewGuid()}");
+        var foto = ImagenesQr.FotoConQr(ImagenesQr.Url(cufe));
+        _azure.Programar(foto, new LecturaAzure(52_000m, "900123456", "PROVEEDOR UNO", null, 0.8m));
+        var item = Soporte_(oid, viajeItem, "FacturaElectronica", 52_000m, foto);
+
+        await CicloAsync();
+
+        var s = await SoporteAsync(item);
+        s.FuenteLectura.ShouldBe(FuenteLectura.Azure);
+        s.Cufe.ShouldBe(cufe);
+        s.ValorLeido.ShouldBe(52_000m);
+        s.NitProveedor.ShouldBe("900123456");
+        s.DvProveedor.ShouldBe("8"); // calculado
+    }
+
+    [Fact]
+    public async Task ReciboInformal_QuedaLeidoSinLectura()
+    {
+        var (oid, _, viajeItem) = await ViajeAsync();
+        var llamadasAntes = _azure.Llamadas.Count;
+        var item = Soporte_(oid, viajeItem, "ReciboInformal", 30_000m, ImagenesQr.FotoSinQr());
+
+        await CicloAsync();
+
+        var s = await SoporteAsync(item);
+        s.Estado.ShouldBe(EstadoSoporte.Leido);
+        s.FuenteLectura.ShouldBe(FuenteLectura.Ninguna);
+        s.ValorLeido.ShouldBeNull();
+        _azure.Llamadas.Count.ShouldBe(llamadasAntes);
+    }
+
+    [Fact]
+    public async Task AzureNoDisponible_QuedaLeidoSinLectura()
+    {
+        _azure.Disponible = false;
+        try
+        {
+            var (oid, _, viajeItem) = await ViajeAsync();
+            var item = Soporte_(oid, viajeItem, "ReciboPOS", 12_000m, ImagenesQr.FotoSinQr());
+
+            await CicloAsync();
+
+            var s = await SoporteAsync(item);
+            s.Estado.ShouldBe(EstadoSoporte.Leido);
+            s.FuenteLectura.ShouldBe(FuenteLectura.Ninguna);
+        }
+        finally
+        {
+            _azure.Disponible = true;
+        }
+    }
+
+    [Fact]
+    public async Task AzureConFalloTransitorio_SeReintentaEnElSiguienteCiclo()
+    {
+        var (oid, _, viajeItem) = await ViajeAsync();
+        var foto = ImagenesQr.FotoSinQr();
+        _azure.Programar(foto, new LecturaAzure(12_000m, null, "TIENDA", null, 0.7m));
+        _azure.FallarUnaVez = new Azure.RequestFailedException(503, "No disponible");
+        var item = Soporte_(oid, viajeItem, "ReciboPOS", 12_000m, foto);
+
+        await CicloAsync();
+        (await SoporteAsync(item)).Estado.ShouldBe(EstadoSoporte.Recibido);
+
+        await CicloAsync();
+        var s = await SoporteAsync(item);
+        s.Estado.ShouldBe(EstadoSoporte.Leido);
+        s.FuenteLectura.ShouldBe(FuenteLectura.Azure);
+        s.ValorLeido.ShouldBe(12_000m);
+    }
+
+    [Fact]
+    public async Task Marcas_FotoRepetida_CufeRepetido_YValorDistinto()
+    {
+        var (oid, _, viajeItem) = await ViajeAsync();
+        var cufe = ImagenesQr.Cufe($"marcas-{Guid.NewGuid()}");
+        var texto = ImagenesQr.TextoConClaves(total: 50_000m, cufe: cufe);
+
+        var foto = ImagenesQr.FotoSinQr();
+        _azure.Programar(foto, new LecturaAzure(20_000m, null, "TIENDA", null, 0.9m));
+        var primero = Soporte_(oid, viajeItem, "ReciboPOS", 20_000m, foto);
+        var mismaFoto = Soporte_(oid, viajeItem, "ReciboPOS", 20_500m, foto);              // dentro de la tolerancia
+
+        var facturaA = Soporte_(oid, viajeItem, "FacturaElectronica", 50_000m, ImagenesQr.FotoConQr(texto, margen: 100));
+        var facturaB = Soporte_(oid, viajeItem, "FacturaElectronica", 50_000m, ImagenesQr.FotoConQr(texto, margen: 200)); // otra foto, mismo CUFE
+        var valorDistinto = Soporte_(oid, viajeItem, "FacturaElectronica", 60_000m,
+            ImagenesQr.FotoConQr(ImagenesQr.TextoConClaves(total: 58_000m, cufe: ImagenesQr.Cufe($"otro-{Guid.NewGuid()}"))));
+
+        await CicloAsync();
+
+        (await SoporteAsync(primero)).Marcas.ShouldBeEmpty();
+        var repetida = await SoporteAsync(mismaFoto);
+        repetida.Marcas.Select(m => m.Tipo).ShouldBe([TipoMarcaSoporte.FotoRepetida]);
+        repetida.Marcas.First().Detalle.ShouldContain("Misma foto que el soporte #");
+
+        (await SoporteAsync(facturaA)).Marcas.ShouldBeEmpty();
+        var cufeRepetido = await SoporteAsync(facturaB);
+        cufeRepetido.Marcas.Select(m => m.Tipo).ShouldBe([TipoMarcaSoporte.CufeRepetido]);
+
+        var distinto = await SoporteAsync(valorDistinto);
+        distinto.Marcas.Select(m => m.Tipo).ShouldBe([TipoMarcaSoporte.ValorDistinto]);
+        distinto.Marcas.First().Detalle.ShouldBe("El conductor escribió $60.000 y se leyó $58.000.");
+        distinto.Estado.ShouldBe(EstadoSoporte.Leido); // las marcas no bloquean
+    }
+
+    [Fact]
+    public async Task FechaYNumeroDeFactura_SeGuardanYLaFechaFueraDelViajeSeMarca()
+    {
+        var (oid, _, viajeItem) = await ViajeAsync(); // FechaInicio 2026-11-01, abierto (fin = hoy)
+        string Cufe() => ImagenesQr.Cufe($"fecha-{Guid.NewGuid()}");
+
+        var dentro = Soporte_(oid, viajeItem, "FacturaElectronica", 10_000m,
+            ImagenesQr.FotoConQr(ImagenesQr.TextoConClaves(total: 10_000m, cufe: Cufe(), numero: "FE100", fecha: "2026-11-02")));
+        var unDiaAntes = Soporte_(oid, viajeItem, "FacturaElectronica", 10_000m,
+            ImagenesQr.FotoConQr(ImagenesQr.TextoConClaves(total: 10_000m, cufe: Cufe(), numero: "FE101", fecha: "2026-10-31")));
+        var dosDiasAntes = Soporte_(oid, viajeItem, "FacturaElectronica", 10_000m,
+            ImagenesQr.FotoConQr(ImagenesQr.TextoConClaves(total: 10_000m, cufe: Cufe(), numero: "FE102", fecha: "2026-10-30")));
+        var futura = Soporte_(oid, viajeItem, "FacturaElectronica", 10_000m,
+            ImagenesQr.FotoConQr(ImagenesQr.TextoConClaves(total: 10_000m, cufe: Cufe(), numero: "FE103", fecha: "2027-01-15")));
+
+        var fotoAzure = ImagenesQr.FotoSinQr();
+        _azure.Programar(fotoAzure, new LecturaAzure(10_000m, null, "TIENDA", new DateOnly(2026, 10, 1), 0.9m, "POS-7"));
+        var porAzure = Soporte_(oid, viajeItem, "ReciboPOS", 10_000m, fotoAzure);
+
+        await CicloAsync();
+
+        var s = await SoporteAsync(dentro);
+        s.FechaFactura.ShouldBe(new DateOnly(2026, 11, 2));
+        s.NumeroFactura.ShouldBe("FE100");
+        s.Marcas.ShouldBeEmpty();
+        (await SoporteAsync(unDiaAntes)).Marcas.ShouldBeEmpty(); // un día de tolerancia
+
+        var antes = await SoporteAsync(dosDiasAntes);
+        antes.Marcas.Select(m => m.Tipo).ShouldBe([TipoMarcaSoporte.FechaFueraDelViaje]);
+        antes.Marcas.First().Detalle.ShouldBe("La factura es del 30/10/2026 y el viaje va del 01/11/2026 a hoy.");
+        (await SoporteAsync(futura)).Marcas.Select(m => m.Tipo).ShouldBe([TipoMarcaSoporte.FechaFueraDelViaje]);
+
+        var azure = await SoporteAsync(porAzure);
+        azure.FechaFactura.ShouldBe(new DateOnly(2026, 10, 1));
+        azure.NumeroFactura.ShouldBe("POS-7");
+        azure.Marcas.Select(m => m.Tipo).ShouldBe([TipoMarcaSoporte.FechaFueraDelViaje]);
+    }
+
+    [Fact]
+    public async Task AzureConFallosTransitorios_AlDecimoIntentoQuedaLeidoSinLecturaConMarca()
+    {
+        var (oid, conductorId, viajeItem) = await ViajeAsync();
+        _azure.FallarSiempre = new Azure.RequestFailedException(503, "No disponible");
+        try
+        {
+            var item = Soporte_(oid, viajeItem, "TiquetePeaje", 9_000m, ImagenesQr.FotoSinQr());
+
+            for (var ciclo = 1; ciclo < LectorSoportes.MaximoIntentos; ciclo++)
+            {
+                await CicloAsync();
+            }
+            var casi = await SoporteAsync(item);
+            casi.Estado.ShouldBe(EstadoSoporte.Recibido);
+            casi.IntentosLectura.ShouldBe(LectorSoportes.MaximoIntentos - 1);
+
+            await CicloAsync();
+
+            var s = await SoporteAsync(item);
+            s.Estado.ShouldBe(EstadoSoporte.Leido);
+            s.IntentosLectura.ShouldBe(LectorSoportes.MaximoIntentos);
+            s.FuenteLectura.ShouldBe(FuenteLectura.Ninguna);
+            s.ValorLeido.ShouldBeNull();
+            var marca = s.Marcas.ShouldHaveSingleItem();
+            marca.Tipo.ShouldBe(TipoMarcaSoporte.LecturaFallida);
+            marca.Detalle.ShouldBe("No se pudo leer después de 10 intentos.");
+            (await DbAsync(db => db.PublicacionesPendientes.CountAsync(p => p.ConductorId == conductorId && p.Motivo == "SoporteLeido"))).ShouldBe(1);
+
+            await CicloAsync(); // ya no se reintenta
+            (await SoporteAsync(item)).IntentosLectura.ShouldBe(LectorSoportes.MaximoIntentos);
+        }
+        finally
+        {
+            _azure.FallarSiempre = null;
+        }
+    }
+
+    [Fact]
+    public async Task Lector_TomaPrimeroLosDeMenosIntentos()
+    {
+        var (oid, _, viajeItem) = await ViajeAsync();
+        _azure.FallarSiempre = new Azure.RequestFailedException(503, "No disponible");
+        int atascado, nuevo;
+        try
+        {
+            atascado = Soporte_(oid, viajeItem, "ReciboPOS", 5_000m, ImagenesQr.FotoSinQr());
+            nuevo = Soporte_(oid, viajeItem, "ReciboPOS", 6_000m, ImagenesQr.FotoSinQr());
+            await CicloAsync(); // los dos quedan en Recibido con un intento
+        }
+        finally
+        {
+            _azure.FallarSiempre = null;
+        }
+        await DbAsync(db => db.Soportes.Where(s => s.SpItemId == atascado).ExecuteUpdateAsync(u => u.SetProperty(s => s.IntentosLectura, 5)));
+        await DbAsync(db => db.Soportes.Where(s => s.SpItemId == nuevo).ExecuteUpdateAsync(u => u.SetProperty(s => s.IntentosLectura, 0)));
+        // Que no haya otros pendientes delante (de otras pruebas) con menos intentos.
+        await DbAsync(db => db.Soportes.Where(s => s.Estado == EstadoSoporte.Recibido && s.SpItemId != atascado && s.SpItemId != nuevo)
+            .ExecuteUpdateAsync(u => u.SetProperty(s => s.IntentosLectura, 9)));
+
+        var leidos = await Sembrador.EnScopeAsync(_fabrica, sp => sp.GetRequiredService<LectorSoportes>().LeerPendientesAsync(1));
+
+        leidos.ShouldBe(1);
+        (await SoporteAsync(nuevo)).Estado.ShouldBe(EstadoSoporte.Leido);       // el de menos intentos primero, aunque sea posterior
+        (await SoporteAsync(atascado)).Estado.ShouldBe(EstadoSoporte.Recibido);
+    }
+}

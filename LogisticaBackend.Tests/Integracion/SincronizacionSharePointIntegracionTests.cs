@@ -387,7 +387,7 @@ public class SincronizacionSharePointIntegracionTests
 
         var soporte = await DbAsync(db => db.Soportes.AsNoTracking().Include(s => s.Archivos).SingleAsync(s => s.SpItemId == item));
         soporte.ViajeId.ShouldBe(viajeId);
-        soporte.Estado.ShouldBe(EstadoSoporte.Recibido);
+        soporte.Estado.ShouldBe(EstadoSoporte.Leido); // el lector (bloque 6) corre en el mismo ciclo
         soporte.Tipo.ShouldBe(TipoSoporte.TiquetePeaje);
         soporte.ValorConductor.ShouldBe(18_700m);
         soporte.CategoriaConductor.ShouldBe("PEAJES");

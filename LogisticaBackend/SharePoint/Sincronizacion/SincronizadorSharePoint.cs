@@ -5,6 +5,7 @@ using LogisticaBackend.Domain.Entities;
 using LogisticaBackend.DTOs;
 using LogisticaBackend.Interfaces;
 using LogisticaBackend.Services;
+using LogisticaBackend.Services.LecturaSoportes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -15,7 +16,8 @@ namespace LogisticaBackend.SharePoint.Sincronizacion;
 public record ResumenLista(ListaSitio Lista, int Procesados, int ConError, bool DeltaAvanzado, string? UltimoError);
 
 /// <param name="Ejecutado">false si otro proceso tenía el advisory lock y este ciclo no hizo nada.</param>
-public record ResultadoSincronizacion(bool Ejecutado, IReadOnlyList<ResumenLista> Listas)
+/// <param name="SoportesLeidos">Soportes que el lector pasó a Leido en este ciclo.</param>
+public record ResultadoSincronizacion(bool Ejecutado, IReadOnlyList<ResumenLista> Listas, int SoportesLeidos = 0)
 {
     public static readonly ResultadoSincronizacion Ocupado = new(false, []);
 }
@@ -49,6 +51,10 @@ public sealed partial class SincronizadorSharePoint
     private readonly LiquidacionesOptions _reglas;
     private readonly TimeProvider _reloj;
     private readonly ILogger<SincronizadorSharePoint> _log;
+    private readonly LectorSoportes _lector;
+
+    /// <summary>Soportes que se leen como máximo por ciclo (cada lectura puede ir a Azure).</summary>
+    public const int LecturasPorCiclo = 50;
 
     // Cachés del ciclo (el sincronizador es scoped: uno por ciclo).
     private readonly Dictionary<Guid, Conductor?> _conductores = [];
@@ -56,8 +62,9 @@ public sealed partial class SincronizadorSharePoint
 
     public SincronizadorSharePoint(AppDbContext db, ISitioViajes sitio, IAlmacenArchivos almacen, IPlanillaOcrService ocr,
         ICuentaConductorService cuenta, IAuditoriaService auditoria, IValidator<AbrirViajeDto> validadorViaje,
-        IOptions<LiquidacionesOptions> reglas, TimeProvider reloj, ILogger<SincronizadorSharePoint> log)
+        IOptions<LiquidacionesOptions> reglas, TimeProvider reloj, ILogger<SincronizadorSharePoint> log, LectorSoportes lector)
     {
+        _lector = lector;
         _db = db;
         _sitio = sitio;
         _almacen = almacen;
@@ -92,7 +99,9 @@ public sealed partial class SincronizadorSharePoint
                 {
                     resumen.Add(await ProcesarListaAsync(lista, cancellationToken));
                 }
-                return new ResultadoSincronizacion(true, resumen);
+                // Bloque 6: los soportes recién ingresados se leen en el mismo ciclo.
+                var leidos = await _lector.LeerPendientesAsync(LecturasPorCiclo, cancellationToken);
+                return new ResultadoSincronizacion(true, resumen, leidos);
             }
             finally
             {

@@ -41,6 +41,9 @@ public class SoporteConfiguration : IEntityTypeConfiguration<Soporte>
         builder.Property(x => x.Cufe).HasColumnName("cufe").HasMaxLength(120);
         builder.Property(x => x.FuenteLectura).HasColumnName("fuente_lectura").HasConversion<string>().HasMaxLength(10).IsRequired();
         builder.Property(x => x.ConfianzaLectura).HasColumnName("confianza_lectura").HasPrecision(5, 4);
+        builder.Property(x => x.FechaFactura).HasColumnName("fecha_factura").HasColumnType("date");
+        builder.Property(x => x.NumeroFactura).HasColumnName("numero_factura").HasMaxLength(50);
+        builder.Property(x => x.IntentosLectura).HasColumnName("intentos_lectura").HasDefaultValue(0).IsRequired();
 
         builder.Property(x => x.ValorAceptado).HasColumnName("valor_aceptado").HasPrecision(14, 2);
         builder.Property(x => x.MotivoRechazo).HasColumnName("motivo_rechazo").HasMaxLength(300);
@@ -54,7 +57,26 @@ public class SoporteConfiguration : IEntityTypeConfiguration<Soporte>
 
         builder.HasIndex(x => x.SpItemId).IsUnique().HasDatabaseName(RestriccionesBandeja.SoporteSpItemIdUnico);
         builder.HasIndex(x => x.ViajeId).HasDatabaseName("ix_soportes_viaje_id");
+        // El lector toma los pendientes con menos intentos primero.
+        builder.HasIndex(x => new { x.IntentosLectura, x.Id }).HasDatabaseName("ix_soportes_pendientes_lectura").HasFilter("estado = 'Recibido'");
         builder.HasIndex(x => x.Cufe).HasDatabaseName("ix_soportes_cufe").HasFilter("cufe IS NOT NULL");
+    }
+}
+
+public class SoporteMarcaConfiguration : IEntityTypeConfiguration<SoporteMarca>
+{
+    public void Configure(EntityTypeBuilder<SoporteMarca> builder)
+    {
+        builder.ToTable("soporte_marcas");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Id).HasColumnName("id").UseIdentityByDefaultColumn();
+        builder.Property(x => x.SoporteId).HasColumnName("soporte_id").IsRequired();
+        builder.Property(x => x.Tipo).HasColumnName("tipo").HasConversion<string>().HasMaxLength(20).IsRequired();
+        builder.Property(x => x.Detalle).HasColumnName("detalle").HasMaxLength(300).IsRequired();
+        builder.Property(x => x.CreadaEn).HasColumnName("creada_en").HasColumnType("timestamp with time zone").IsRequired();
+
+        builder.HasOne(x => x.Soporte).WithMany(s => s.Marcas).HasForeignKey(x => x.SoporteId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => new { x.SoporteId, x.Tipo }).IsUnique().HasDatabaseName(RestriccionesBandeja.MarcaUnicaPorTipo);
     }
 }
 
