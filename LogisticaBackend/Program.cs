@@ -14,6 +14,7 @@ using LogisticaBackend.Data;
 using LogisticaBackend.Interfaces;
 using LogisticaBackend.Middleware;
 using LogisticaBackend.Services;
+using LogisticaBackend.SharePoint;
 using LogisticaBackend.Validators;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -84,6 +85,11 @@ builder.Services.AddOptions<AlmacenOptions>()
     .ValidateOnStart();
 var opcionesAlmacen = builder.Configuration.GetSection(AlmacenOptions.SectionName).Get<AlmacenOptions>() ?? new AlmacenOptions();
 var rutaAlmacen = opcionesAlmacen.RutaEfectiva(builder.Environment);
+// Sitio Viajes de SharePoint (fase 2). Con SharePoint:Habilitado = false (por defecto) usa el
+// falso en memoria fuera de Production (CI y desarrollo sin tenant); en Production no hace nada
+// y avisa en el log.
+builder.Services.AddSitioViajes(builder.Configuration, builder.Environment);
+
 builder.Services.AddSingleton<IAlmacenArchivos>(sp =>
     new AlmacenArchivosDisco(rutaAlmacen, sp.GetRequiredService<IOptions<AlmacenOptions>>().Value.TamanoMaximoBytes));
 
