@@ -49,7 +49,7 @@ describe('ViajesPage: abrir un viaje', () => {
     let cuerpoEnviado: Record<string, unknown> | null = null;
     servidor.use(
       http.get('/api/viajes', () => HttpResponse.json({ items: [], totalCount: 0, page: 1, pageSize: 20, totalPages: 0 })),
-      http.get('/api/conductores', () => HttpResponse.json([{ id: 5, codigo: 'C05', nombreCompleto: 'PEDRO PEREZ', cedula: '••••1234', activo: true, creadoEn: '2026-01-01', saldo: 0, tieneMovimientos: false, partidasPendientes: [] }])),
+      http.get('/api/conductores', () => HttpResponse.json([{ id: 5, codigo: 'C05', nombreCompleto: 'PEDRO PEREZ', cedula: '••••1234', cuentaMicrosoft: null, cuentaVinculada: false, activo: true, creadoEn: '2026-01-01', saldo: 0, tieneMovimientos: false, partidasPendientes: [] }])),
       http.get('/api/vehiculos', () => HttpResponse.json([{ id: 9, placa: 'STW514', tipo: 'Tractomula', categoriaPeaje: null, activo: true }])),
       http.post('/api/viajes', async ({ request }) => {
         cuerpoEnviado = (await request.json()) as Record<string, unknown>;

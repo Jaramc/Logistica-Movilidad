@@ -19,7 +19,8 @@ public record ViajeDetalleDto(
     int Id, int ConductorId, string ConductorCodigo, string ConductorNombre, int VehiculoId, string Placa,
     string Origen, string Destino, string Cliente, string? Manifiesto, decimal Flete,
     DateOnly FechaInicio, DateOnly? FechaFin, string Estado, decimal? SaldoViaje, decimal? Pendiente,
-    decimal AnticipoTraslados, int? PlanillaId, List<TrasladoDto> Traslados
+    decimal AnticipoTraslados, int? PlanillaId, List<TrasladoDto> Traslados,
+    decimal? AnticipoDeclarado = null, bool DesdeApp = false
 );
 
 public record AprobarViajeRespuestaDto(ViajeDetalleDto Viaje, List<string>? Advertencias);

@@ -11,6 +11,7 @@ public class ViajeConfiguration : IEntityTypeConfiguration<Viaje>
         builder.ToTable("viajes", t =>
         {
             t.HasCheckConstraint(RestriccionesCatalogos.FechasEnOrden, "fecha_fin IS NULL OR fecha_fin >= fecha_inicio");
+            t.HasCheckConstraint(RestriccionesCatalogos.AnticipoDeclaradoNoNegativo, "anticipo_declarado IS NULL OR anticipo_declarado >= 0");
         });
 
         builder.HasKey(x => x.Id);
@@ -25,6 +26,8 @@ public class ViajeConfiguration : IEntityTypeConfiguration<Viaje>
         builder.Property(x => x.Manifiesto).HasColumnName("manifiesto").HasMaxLength(50);
 
         builder.Property(x => x.Flete).HasColumnName("flete").HasPrecision(14, 2).HasDefaultValue(0m).IsRequired();
+        builder.Property(x => x.AnticipoDeclarado).HasColumnName("anticipo_declarado").HasPrecision(14, 2);
+        builder.Property(x => x.SpItemId).HasColumnName("sp_item_id");
 
         builder.Property(x => x.FechaInicio).HasColumnName("fecha_inicio").HasColumnType("date").IsRequired();
         builder.Property(x => x.FechaFin).HasColumnName("fecha_fin").HasColumnType("date");
@@ -47,6 +50,10 @@ public class ViajeConfiguration : IEntityTypeConfiguration<Viaje>
         builder.HasOne<Domain.Entities.Usuario>().WithMany().HasForeignKey(x => x.AprobadoPorUsuarioId).OnDelete(DeleteBehavior.Restrict);
 
         builder.HasMany(x => x.Traslados).WithOne(t => t.Viaje).HasForeignKey(t => t.ViajeId).OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasIndex(x => x.SpItemId).IsUnique()
+            .HasDatabaseName(RestriccionesCatalogos.ViajeSpItemIdUnico)
+            .HasFilter("sp_item_id IS NOT NULL");
 
         // Solo un viaje Abierto o EnRevision por conductor, y otro por vehículo: evita abrir un segundo
         // viaje mientras el primero no se aprueba o se reabre.

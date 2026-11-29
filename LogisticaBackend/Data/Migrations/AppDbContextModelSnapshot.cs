@@ -62,6 +62,10 @@ namespace LogisticaBackend.Data.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("cuenta_microsoft");
 
+                    b.Property<Guid?>("EntraObjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("entra_object_id");
+
                     b.Property<string>("NombreCompleto")
                         .IsRequired()
                         .HasMaxLength(150)
@@ -77,6 +81,11 @@ namespace LogisticaBackend.Data.Migrations
                     b.HasIndex("Codigo")
                         .IsUnique()
                         .HasDatabaseName("ux_conductores_codigo");
+
+                    b.HasIndex("EntraObjectId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_conductores_entra_object_id")
+                        .HasFilter("entra_object_id IS NOT NULL");
 
                     b.ToTable("conductores", null, t =>
                         {
@@ -782,6 +791,11 @@ namespace LogisticaBackend.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("actualizado_en");
 
+                    b.Property<decimal?>("AnticipoDeclarado")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("anticipo_declarado");
+
                     b.Property<DateTime?>("AprobadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("aprobado_en");
@@ -847,6 +861,10 @@ namespace LogisticaBackend.Data.Migrations
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("saldo_viaje");
 
+                    b.Property<int?>("SpItemId")
+                        .HasColumnType("integer")
+                        .HasColumnName("sp_item_id");
+
                     b.Property<int>("VehiculoId")
                         .HasColumnType("integer")
                         .HasColumnName("vehiculo_id");
@@ -868,6 +886,11 @@ namespace LogisticaBackend.Data.Migrations
 
                     b.HasIndex("CreadoPorUsuarioId");
 
+                    b.HasIndex("SpItemId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_viajes_sp_item_id")
+                        .HasFilter("sp_item_id IS NOT NULL");
+
                     b.HasIndex("VehiculoId")
                         .IsUnique()
                         .HasDatabaseName("ux_viajes_vehiculo_abierto")
@@ -875,6 +898,8 @@ namespace LogisticaBackend.Data.Migrations
 
                     b.ToTable("viajes", null, t =>
                         {
+                            t.HasCheckConstraint("ck_viajes_anticipo_declarado_no_negativo", "anticipo_declarado IS NULL OR anticipo_declarado >= 0");
+
                             t.HasCheckConstraint("ck_viajes_fechas_en_orden", "fecha_fin IS NULL OR fecha_fin >= fecha_inicio");
                         });
                 });

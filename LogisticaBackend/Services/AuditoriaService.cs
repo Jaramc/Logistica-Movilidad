@@ -32,6 +32,8 @@ public static class AccionesAuditoria
     public const string ConductorCreado = "ConductorCreado";
     public const string ConductorActualizado = "ConductorActualizado";
     public const string ConductorDesactivado = "ConductorDesactivado";
+    public const string CuentaMicrosoftVinculada = "CuentaMicrosoftVinculada";
+    public const string CuentaMicrosoftDesvinculada = "CuentaMicrosoftDesvinculada";
     public const string VehiculoCreado = "VehiculoCreado";
     public const string VehiculoDesactivado = "VehiculoDesactivado";
     public const string ViajeAbierto = "ViajeAbierto";

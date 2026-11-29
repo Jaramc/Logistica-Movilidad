@@ -15,6 +15,10 @@ export interface Conductor {
   nombreCompleto: string;
   /** Enmascarada ("••••3223") salvo para el rol Administrador. */
   cedula: string;
+  /** UPN de Microsoft 365, enmascarado ("c•••••••••@ejemplo.com") salvo para el rol Administrador. */
+  cuentaMicrosoft: string | null;
+  /** true si el conductor tiene vinculado su id de objeto de Entra. */
+  cuentaVinculada: boolean;
   activo: boolean;
   creadoEn: string;
   /** Con signo: positivo = la empresa le debe al conductor. */

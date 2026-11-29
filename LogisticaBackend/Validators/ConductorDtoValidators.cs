@@ -25,6 +25,23 @@ public class ActualizarConductorDtoValidator : AbstractValidator<ActualizarCondu
     }
 }
 
+public class VincularCuentaMicrosoftDtoValidator : AbstractValidator<VincularCuentaMicrosoftDto>
+{
+    public VincularCuentaMicrosoftDtoValidator()
+    {
+        RuleFor(x => x).Must(x => (x.EntraObjectId is null) == string.IsNullOrWhiteSpace(x.CuentaMicrosoft))
+            .WithName("cuentaMicrosoft")
+            .WithMessage("El id de objeto y la cuenta van juntos: los dos para vincular o ninguno para desvincular.");
+        RuleFor(x => x.EntraObjectId).NotEqual(Guid.Empty).When(x => x.EntraObjectId is not null)
+            .WithMessage("El id de objeto de Entra no es válido.");
+        RuleFor(x => x.CuentaMicrosoft!)
+            .MaximumLength(200).WithMessage("La cuenta no puede exceder 200 caracteres.")
+            // Acepta espacios en los extremos: el controlador los recorta antes de guardar.
+            .Matches(@"^\s*[^@\s]+@[^@\s]+\.[^@\s]+\s*$").WithMessage("La cuenta debe ser un UPN, por ejemplo conductor1@ejemplo.com.")
+            .When(x => !string.IsNullOrWhiteSpace(x.CuentaMicrosoft));
+    }
+}
+
 public class SaldoInicialDtoValidator : AbstractValidator<SaldoInicialDto>
 {
     public SaldoInicialDtoValidator(IOptions<LiquidacionesOptions> opciones)

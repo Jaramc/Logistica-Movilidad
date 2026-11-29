@@ -21,6 +21,12 @@ public class Viaje
 
     public decimal Flete { get; set; }
 
+    /// <summary>Anticipo que el conductor declara en la app al abrir el viaje. Solo informativo: el saldo usa los traslados.</summary>
+    public decimal? AnticipoDeclarado { get; set; }
+
+    /// <summary>Id del elemento de la lista Viajes de SharePoint si el viaje se abrió desde la app. Único cuando no es nulo.</summary>
+    public int? SpItemId { get; set; }
+
     public DateOnly FechaInicio { get; set; }
     public DateOnly? FechaFin { get; set; }
 

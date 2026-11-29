@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using LogisticaBackend.Auth;
 using LogisticaBackend.Data;
 using LogisticaBackend.Domain.Entities;
+using LogisticaBackend.Domain.Services;
 using LogisticaBackend.DTOs;
 using LogisticaBackend.Middleware;
 using LogisticaBackend.Services;
@@ -107,6 +108,44 @@ public class ConductoresController : ControllerBase
         return Ok(await ADtoAsync(conductor, cancellationToken));
     }
 
+    /// <summary>
+    /// Vincula (o desvincula, con los dos campos nulos) la cuenta de Microsoft 365 del conductor.
+    /// Un mismo id de objeto no puede quedar en dos conductores: 409.
+    /// </summary>
+    [HttpPut("{id:int}/cuenta-microsoft")]
+    [Authorize(Policy = Politicas.SoloAdministrador)]
+    [ProducesResponseType(typeof(ConductorDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status422UnprocessableEntity)]
+    public async Task<IActionResult> VincularCuentaMicrosoft(int id, [FromBody] VincularCuentaMicrosoftDto dto, CancellationToken cancellationToken)
+    {
+        var conductor = await _db.Conductores.FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
+        if (conductor is null) return NoEncontrado();
+
+        var anterior = conductor.EntraObjectId;
+        conductor.EntraObjectId = dto.EntraObjectId;
+        conductor.CuentaMicrosoft = string.IsNullOrWhiteSpace(dto.CuentaMicrosoft) ? null : dto.CuentaMicrosoft.Trim().ToLowerInvariant();
+
+        try
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (EsViolacionUnica(ex, Data.Configurations.RestriccionesCatalogos.EntraObjectIdUnico))
+        {
+            return Problemas.Validacion(HttpContext,
+                new Dictionary<string, string[]> { ["entraObjectId"] = new[] { "Esa cuenta de Microsoft ya está vinculada a otro conductor." } },
+                StatusCodes.Status409Conflict, "Cuenta ya vinculada", "Esa cuenta de Microsoft ya está vinculada a otro conductor.");
+        }
+
+        // Se audita el id de objeto (no el UPN) para no copiar datos personales en la bitácora.
+        var accion = dto.EntraObjectId is null ? AccionesAuditoria.CuentaMicrosoftDesvinculada : AccionesAuditoria.CuentaMicrosoftVinculada;
+        await _auditoria.RegistrarAsync(accion, true, IdActual(), "Conductor", conductor.Id.ToString(),
+            new { EntraObjectIdAnterior = anterior, EntraObjectIdNuevo = conductor.EntraObjectId }, cancellationToken);
+
+        return Ok(await ADtoAsync(conductor, cancellationToken));
+    }
+
     /// <summary>Nunca se borra un conductor: solo se desactiva.</summary>
     [HttpPost("{id:int}/desactivar")]
     [Authorize(Policy = Politicas.SoloAdministrador)]
@@ -186,7 +225,8 @@ public class ConductoresController : ControllerBase
                 .ToList();
         }
 
-        return new ConductorDto(c.Id, c.Codigo, c.NombreCompleto, Enmascarar(c.Cedula), c.Activo, c.CreadoEn, saldo, tieneMovimientos, partidas);
+        return new ConductorDto(c.Id, c.Codigo, c.NombreCompleto, Enmascarar(c.Cedula), EnmascararCuenta(c.CuentaMicrosoft),
+            c.EntraObjectId is not null, c.Activo, c.CreadoEn, saldo, tieneMovimientos, partidas);
     }
 
     private static MovimientoSaldoDto ADto(MovimientoSaldo m) =>
@@ -198,6 +238,18 @@ public class ConductoresController : ControllerBase
         if (User.IsInRole(Roles.Administrador) || cedula.Length <= 4) return cedula;
         return new string('•', cedula.Length - 4) + cedula[^4..];
     }
+
+    /// <summary>"c•••••••••@ejemplo.com": primera letra y dominio, salvo para el rol Administrador.</summary>
+    private string? EnmascararCuenta(string? cuenta)
+    {
+        if (cuenta is null || User.IsInRole(Roles.Administrador)) return cuenta;
+        return EnmascaradoCuenta.Aplicar(cuenta);
+    }
+
+    private static bool EsViolacionUnica(DbUpdateException ex, string restriccion) =>
+        ex.InnerException is Npgsql.PostgresException pg
+        && pg.SqlState == Npgsql.PostgresErrorCodes.UniqueViolation
+        && pg.ConstraintName == restriccion;
 
     private Guid? IdActual()
     {

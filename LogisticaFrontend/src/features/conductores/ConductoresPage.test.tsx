@@ -15,7 +15,7 @@ afterEach(() => {
 afterAll(() => servidor.close());
 
 const CONDUCTOR_SIN_MOVIMIENTOS = {
-  id: 3, codigo: 'C03', nombreCompleto: 'CONDUCTOR PRUEBA', cedula: '••••1234', activo: true, creadoEn: '2026-01-01',
+  id: 3, codigo: 'C03', nombreCompleto: 'CONDUCTOR PRUEBA', cedula: '••••1234', cuentaMicrosoft: null, cuentaVinculada: false, activo: true, creadoEn: '2026-01-01',
   saldo: 0, tieneMovimientos: false, partidasPendientes: [],
 };
 
