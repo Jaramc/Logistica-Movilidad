@@ -60,6 +60,12 @@ public class Soporte
     /// </summary>
     public string? HuellaApp { get; set; }
 
+    /// <summary>
+    /// lastModifiedDateTime del elemento la última vez que se procesó. Si después hay una versión
+    /// hecha por un usuario, el elemento se revisa aunque la última escritura sea del backend.
+    /// </summary>
+    public DateTime? UltimaModificacionVista { get; set; }
+
     /// <summary>Token de concurrencia (xmin).</summary>
     public uint Version { get; set; }
 

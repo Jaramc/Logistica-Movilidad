@@ -36,6 +36,10 @@ public record PaginaCambios(IReadOnlyList<ElementoSp> Elementos, string? Siguien
 
 public record AdjuntoSp(string Nombre);
 
+/// <summary>Versión del historial de un elemento.</summary>
+/// <param name="ModificadoPor">Usuario que hizo esa versión; null si la hizo una aplicación (el backend).</param>
+public record VersionSp(string Id, DateTimeOffset? ModificadoEn, Guid? ModificadoPor);
+
 /// <summary>
 /// Error al hablar con SharePoint después de agotar los reintentos. <see cref="EsLimite"/> indica
 /// que el servicio pidió esperar (429 o 503): el siguiente ciclo lo vuelve a intentar.
@@ -64,6 +68,12 @@ public interface ISitioViajes
     Task<ElementoSp?> LeerElementoAsync(ListaSitio lista, int id, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<AdjuntoSp>> ListarAdjuntosAsync(ListaSitio lista, int id, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Historial de versiones del elemento (GET …/items/{id}/versions). Sirve para saber si un
+    /// usuario lo cambió aunque la última escritura haya sido del backend.
+    /// </summary>
+    Task<IReadOnlyList<VersionSp>> ListarVersionesAsync(ListaSitio lista, int id, CancellationToken cancellationToken = default);
 
     /// <summary>Descarga un adjunto. Quien llama debe cerrar el stream.</summary>
     Task<Stream> DescargarAdjuntoAsync(ListaSitio lista, int id, string nombreAdjunto, CancellationToken cancellationToken = default);

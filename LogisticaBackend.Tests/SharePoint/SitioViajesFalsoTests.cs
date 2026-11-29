@@ -137,6 +137,35 @@ public class SitioViajesFalsoTests
     }
 
     [Fact]
+    public async Task Versiones_RegistranQuienHizoCadaCambioEnOrden()
+    {
+        var sitio = new SitioViajesFalso();
+        var id = sitio.CrearComo(C01, ListaSitio.Soportes, new Dictionary<string, object?> { [CamposSp.Tipo] = "ReciboPOS" });
+        sitio.Adjuntar(ListaSitio.Soportes, id, "a.jpg", [0xFF, 0xD8, 0xFF, 1]);
+        await sitio.ActualizarCamposAsync(ListaSitio.Soportes, id, new Dictionary<string, object?> { [CamposSp.EstadoSistema] = "Recibido" });
+
+        var versiones = await sitio.ListarVersionesAsync(ListaSitio.Soportes, id);
+
+        versiones.Select(v => v.ModificadoPor).ShouldBe([null, C01, C01]); // la más reciente primero
+        versiones.Select(v => v.Id).ShouldBe(["3.0", "2.0", "1.0"]);
+        versiones[0].ModificadoEn!.Value.ShouldBeGreaterThan(versiones[1].ModificadoEn!.Value);
+        versiones[1].ModificadoEn!.Value.ShouldBeGreaterThan(versiones[2].ModificadoEn!.Value);
+    }
+
+    [Fact]
+    public async Task AdjuntarConNombreRepetido_DejaDosAdjuntosConElMismoNombre()
+    {
+        var sitio = new SitioViajesFalso();
+        var id = sitio.CrearComo(C01, ListaSitio.Soportes, new Dictionary<string, object?>());
+        sitio.Adjuntar(ListaSitio.Soportes, id, "foto.jpg", [0xFF, 0xD8, 0xFF, 1]);
+        sitio.Adjuntar(ListaSitio.Soportes, id, "foto.jpg", [0xFF, 0xD8, 0xFF, 2]); // Adjuntar normal reemplaza
+        (await sitio.ListarAdjuntosAsync(ListaSitio.Soportes, id)).Count.ShouldBe(1);
+
+        sitio.AdjuntarConNombreRepetido(ListaSitio.Soportes, id, "FOTO.jpg", [0xFF, 0xD8, 0xFF, 3]);
+        (await sitio.ListarAdjuntosAsync(ListaSitio.Soportes, id)).Count.ShouldBe(2);
+    }
+
+    [Fact]
     public async Task EnlaceDeOtraLista_SeRechaza()
     {
         var sitio = new SitioViajesFalso();

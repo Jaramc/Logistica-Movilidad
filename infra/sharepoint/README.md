@@ -144,6 +144,13 @@ El backend usa Microsoft Graph para elementos, cambios (delta) y actualización 
    ```
 
 6. Como el conductor, abre el elemento y confirma que ve `MensajeSistema`.
+7. **Historial de versiones** (lo usa la sincronización para no confundir sus propias escrituras con las del conductor). Como el conductor, reemplaza un adjunto por otro con el mismo nombre; luego, como la app:
+
+   ```powershell
+   Invoke-PnPGraphMethod -Url "v1.0/sites/$sitio/lists/$lista/items/<id>/versions" -Method Get
+   ```
+
+   La versión más reciente debe tener `lastModifiedBy.user` con el conductor. Si el cambio de adjunto no generara una versión, avísale a quien mantiene el backend: la detección de fotos reemplazadas con el mismo nombre dependería solo de la huella.
 
 **Si los pasos 3 a 5 funcionan**, `write` alcanza y se queda así (menor privilegio). **Si alguno falla** (lista vacía, 403 o *Access denied*), vuelve a correr el script 2 con `-Rol manage -ClientId <client id del backend>` y repite la prueba. Si `manage` tampoco alcanza, la siguiente opción es `fullcontrol`. Piénsalo antes de usarla, porque le daría a la app control de los permisos del sitio.
 

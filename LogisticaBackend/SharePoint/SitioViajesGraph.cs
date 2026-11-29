@@ -83,6 +83,24 @@ public sealed class SitioViajesGraph : ISitioViajes
                 .ToList();
         }, cancellationToken);
 
+    public Task<IReadOnlyList<VersionSp>> ListarVersionesAsync(ListaSitio lista, int id, CancellationToken cancellationToken = default) =>
+        EjecutarAsync<IReadOnlyList<VersionSp>>($"listar las versiones del elemento {id} de {lista}", async () =>
+        {
+            var versiones = new List<VersionSp>();
+            var builder = Lista(lista).Items[id.ToString()].Versions;
+            var pagina = await builder.GetAsync(cancellationToken: cancellationToken);
+            while (pagina is not null)
+            {
+                versiones.AddRange((pagina.Value ?? []).Select(v => new VersionSp(
+                    v.Id ?? string.Empty,
+                    v.LastModifiedDateTime,
+                    Guid.TryParse(v.LastModifiedBy?.User?.Id, out var usuario) ? usuario : null)));
+                if (pagina.OdataNextLink is not { } siguiente) break;
+                pagina = await builder.WithUrl(siguiente).GetAsync(cancellationToken: cancellationToken);
+            }
+            return versiones;
+        }, cancellationToken);
+
     public Task<Stream> DescargarAdjuntoAsync(ListaSitio lista, int id, string nombreAdjunto, CancellationToken cancellationToken = default) =>
         EjecutarAsync<Stream>($"descargar un adjunto del elemento {id} de {lista}", async () =>
         {

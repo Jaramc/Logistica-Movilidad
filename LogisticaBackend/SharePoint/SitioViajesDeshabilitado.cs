@@ -35,6 +35,9 @@ public sealed class SitioViajesDeshabilitado : ISitioViajes
     public Task<IReadOnlyList<AdjuntoSp>> ListarAdjuntosAsync(ListaSitio lista, int id, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<AdjuntoSp>>([]);
 
+    public Task<IReadOnlyList<VersionSp>> ListarVersionesAsync(ListaSitio lista, int id, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<VersionSp>>([]);
+
     public Task<Stream> DescargarAdjuntoAsync(ListaSitio lista, int id, string nombreAdjunto, CancellationToken cancellationToken = default) =>
         throw new SitioViajesException(EstadoIntegracionSharePoint.MensajeDeshabilitada + ".");
 

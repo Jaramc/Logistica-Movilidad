@@ -823,6 +823,10 @@ namespace LogisticaBackend.Data.Migrations
                         .HasColumnType("character varying(30)")
                         .HasColumnName("tipo");
 
+                    b.Property<DateTime?>("UltimaModificacionVista")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ultima_modificacion_vista");
+
                     b.Property<decimal?>("ValorAceptado")
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)")

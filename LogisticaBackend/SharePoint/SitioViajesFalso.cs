@@ -26,6 +26,7 @@ public sealed class SitioViajesFalso : ISitioViajes
     private string? _operacionQueFalla;
     private int _codigoFallo = 429;
     private int _llamadasAntesDeFallar;
+    private DateTimeOffset _ultimoInstante = DateTimeOffset.MinValue;
 
     /// <summary>Elementos por página en el delta (pequeño en las pruebas para tener varias páginas).</summary>
     public int TamanoPagina { get; set; } = 200;
@@ -38,7 +39,9 @@ public sealed class SitioViajesFalso : ISitioViajes
         public DateTimeOffset ModificadoEn { get; set; }
         public Guid? ModificadoPor { get; set; }
         public Dictionary<string, object?> Campos { get; set; } = new(StringComparer.Ordinal);
-        public Dictionary<string, byte[]> Adjuntos { get; } = new(StringComparer.OrdinalIgnoreCase);
+        // Lista y no diccionario: así se puede simular un nombre repetido (SharePoint no debería permitirlo).
+        public List<(string Nombre, byte[] Contenido)> Adjuntos { get; } = [];
+        public List<VersionSp> Versiones { get; } = [];
         public bool Eliminado { get; set; }
         public long Version { get; set; }
     }
@@ -51,12 +54,14 @@ public sealed class SitioViajesFalso : ISitioViajes
         lock (_candado)
         {
             var id = _siguienteId[lista]++;
-            var ahora = DateTimeOffset.UtcNow;
-            _listas[lista][id] = new ElementoFalso
+            var ahora = Instante();
+            var elemento = new ElementoFalso
             {
                 Id = id, CreadoPor = usuario, CreadoEn = ahora, ModificadoEn = ahora, ModificadoPor = usuario,
                 Campos = Normalizar(campos), Version = ++_version,
             };
+            elemento.Versiones.Add(new VersionSp("1.0", ahora, usuario == IdAplicacion ? null : usuario));
+            _listas[lista][id] = elemento;
             return id;
         }
     }
@@ -77,7 +82,19 @@ public sealed class SitioViajesFalso : ISitioViajes
         lock (_candado)
         {
             var e = Obtener(lista, id);
-            e.Adjuntos[nombre] = contenido.ToArray();
+            e.Adjuntos.RemoveAll(a => string.Equals(a.Nombre, nombre, StringComparison.OrdinalIgnoreCase));
+            e.Adjuntos.Add((nombre, contenido.ToArray()));
+            Tocar(e, e.CreadoPor);
+        }
+    }
+
+    /// <summary>Agrega un adjunto aunque ya exista otro con el mismo nombre (anomalía que la ingesta debe rechazar).</summary>
+    public void AdjuntarConNombreRepetido(ListaSitio lista, int id, string nombre, byte[] contenido)
+    {
+        lock (_candado)
+        {
+            var e = Obtener(lista, id);
+            e.Adjuntos.Add((nombre, contenido.ToArray()));
             Tocar(e, e.CreadoPor);
         }
     }
@@ -87,7 +104,7 @@ public sealed class SitioViajesFalso : ISitioViajes
         lock (_candado)
         {
             var e = Obtener(lista, id);
-            e.Adjuntos.Remove(nombre);
+            e.Adjuntos.RemoveAll(a => string.Equals(a.Nombre, nombre, StringComparison.OrdinalIgnoreCase));
             Tocar(e, e.CreadoPor);
         }
     }
@@ -191,7 +208,18 @@ public sealed class SitioViajesFalso : ISitioViajes
         lock (_candado)
         {
             Registrar("ListarAdjuntos");
-            return Task.FromResult<IReadOnlyList<AdjuntoSp>>(ObtenerVigente(lista, id).Adjuntos.Keys.Order(StringComparer.Ordinal).Select(n => new AdjuntoSp(n)).ToList());
+            return Task.FromResult<IReadOnlyList<AdjuntoSp>>(ObtenerVigente(lista, id).Adjuntos
+                .Select(a => a.Nombre).Order(StringComparer.Ordinal).Select(n => new AdjuntoSp(n)).ToList());
+        }
+    }
+
+    public Task<IReadOnlyList<VersionSp>> ListarVersionesAsync(ListaSitio lista, int id, CancellationToken cancellationToken = default)
+    {
+        lock (_candado)
+        {
+            Registrar("ListarVersiones");
+            // Como Graph: la más reciente primero.
+            return Task.FromResult<IReadOnlyList<VersionSp>>(ObtenerVigente(lista, id).Versiones.AsEnumerable().Reverse().ToList());
         }
     }
 
@@ -200,11 +228,13 @@ public sealed class SitioViajesFalso : ISitioViajes
         lock (_candado)
         {
             Registrar("DescargarAdjunto");
-            if (!ObtenerVigente(lista, id).Adjuntos.TryGetValue(nombreAdjunto, out var bytes))
+            var adjunto = ObtenerVigente(lista, id).Adjuntos
+                .FirstOrDefault(a => string.Equals(a.Nombre, nombreAdjunto, StringComparison.OrdinalIgnoreCase));
+            if (adjunto.Contenido is null)
             {
                 throw new SitioViajesException("Adjunto no encontrado.", 404);
             }
-            return Task.FromResult<Stream>(new MemoryStream(bytes, writable: false));
+            return Task.FromResult<Stream>(new MemoryStream(adjunto.Contenido, writable: false));
         }
     }
 
@@ -276,9 +306,18 @@ public sealed class SitioViajesFalso : ISitioViajes
 
     private void Tocar(ElementoFalso e, Guid? modificadoPor)
     {
-        e.ModificadoEn = DateTimeOffset.UtcNow;
+        e.ModificadoEn = Instante();
         e.ModificadoPor = modificadoPor;
         e.Version = ++_version;
+        e.Versiones.Add(new VersionSp($"{e.Versiones.Count + 1}.0", e.ModificadoEn, modificadoPor));
+    }
+
+    /// <summary>Hora en milisegundos enteros y siempre creciente (dos cambios seguidos nunca empatan).</summary>
+    private DateTimeOffset Instante()
+    {
+        var ahora = DateTimeOffset.FromUnixTimeMilliseconds(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        _ultimoInstante = ahora > _ultimoInstante ? ahora : _ultimoInstante.AddMilliseconds(1);
+        return _ultimoInstante;
     }
 
     private static ElementoSp AElemento(ElementoFalso e) => new(

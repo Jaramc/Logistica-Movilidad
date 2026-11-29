@@ -173,6 +173,11 @@ public sealed partial class SincronizadorSharePoint
             await AvisarViajeAsync(e, "Adjunta la foto de la planilla para enviar el viaje a revisión.", ct);
             return;
         }
+        if (TieneNombresRepetidos(adjuntos))
+        {
+            await AvisarViajeAsync(e, MensajeNombresRepetidos, ct);
+            return;
+        }
 
         var guardados = new List<(string Nombre, Interfaces.ArchivoAlmacenado Archivo)>();
         foreach (var adjunto in adjuntos)
@@ -309,6 +314,11 @@ public sealed partial class SincronizadorSharePoint
             await RechazarSoporteAsync(e, "Adjunta la foto del soporte.", ct, estado: "Pendiente");
             return;
         }
+        if (TieneNombresRepetidos(adjuntos))
+        {
+            await RechazarSoporteAsync(e, MensajeNombresRepetidos, ct);
+            return;
+        }
         var guardados = new List<(string Nombre, Interfaces.ArchivoAlmacenado Archivo)>();
         foreach (var adjunto in adjuntos)
         {
@@ -336,6 +346,7 @@ public sealed partial class SincronizadorSharePoint
             Estado = EstadoSoporte.Recibido,
             SnapshotOriginal = SnapshotSoporte.Crear(e.Campos, guardados.Select(g => new AdjuntoRecibido(g.Nombre, g.Archivo.Sha256))),
             HuellaApp = SnapshotSoporte.Huella(e.Campos, adjuntos.Select(a => a.Nombre)),
+            UltimaModificacionVista = e.ModificadoEn?.UtcDateTime,
         };
         foreach (var (nombre, archivo) in guardados.DistinctBy(g => g.Archivo.Sha256))
         {
@@ -351,16 +362,31 @@ public sealed partial class SincronizadorSharePoint
 
     /// <summary>
     /// Un soporte ya recibido volvió a aparecer en el delta. Si la huella de los campos de la app no
-    /// cambió y el último cambio lo hizo la aplicación, es una escritura del propio backend: se
-    /// ignora. Si no, se compara con el snapshot (campos y SHA-256 de los adjuntos): si difiere se
-    /// marca EditadoDespuesDeEnviar, los archivos nuevos se agregan sin borrar los originales y se
-    /// audita el antes y el después. El snapshot nunca se toca.
+    /// cambió y el último cambio lo hizo la aplicación, se consulta el historial de versiones: si no
+    /// hay ninguna versión de un usuario posterior a la última procesada, es una escritura del propio
+    /// backend y se ignora. Si la hay (por ejemplo, el conductor reemplazó una foto por otra con el
+    /// mismo nombre y luego escribió el backend), o si la huella cambió, se compara con el snapshot
+    /// (campos y SHA-256 de los adjuntos): si difiere se marca EditadoDespuesDeEnviar, los archivos
+    /// nuevos se agregan sin borrar los originales y se audita el antes y el después. El snapshot
+    /// nunca se toca.
     /// </summary>
     private async Task RevisarEdicionAsync(Soporte soporte, ElementoSp e, CancellationToken ct)
     {
         var adjuntos = await _sitio.ListarAdjuntosAsync(ListaSitio.Soportes, e.Id, ct);
         var huella = SnapshotSoporte.Huella(e.Campos, adjuntos.Select(a => a.Nombre));
-        if (huella == soporte.HuellaApp && e.ModificadoPor is null) return;
+        var vistaAnterior = soporte.UltimaModificacionVista;
+        soporte.UltimaModificacionVista = e.ModificadoEn?.UtcDateTime ?? vistaAnterior;
+
+        if (huella == soporte.HuellaApp && e.ModificadoPor is null
+            && !await EditadoPorUsuarioDesdeAsync(e.Id, vistaAnterior, ct))
+        {
+            return;
+        }
+        if (TieneNombresRepetidos(adjuntos))
+        {
+            // Ya está recibido: no se reescribe su estado en SharePoint; queda como error auditado.
+            throw new InvalidOperationException("El soporte tiene adjuntos con nombre repetido; no se puede comparar con el snapshot.");
+        }
 
         var codigo = await _db.Viajes.Where(v => v.Id == soporte.ViajeId).Select(v => v.Conductor!.Codigo).FirstAsync(ct);
         var actuales = new HashSet<string>(StringComparer.Ordinal);
@@ -399,6 +425,14 @@ public sealed partial class SincronizadorSharePoint
                     archivosNuevos = nuevos.Select(n => n.Archivo.Sha256),
                 }, ct);
         }
+    }
+
+    /// <summary>¿Hay alguna versión hecha por un usuario después de la última modificación procesada?</summary>
+    private async Task<bool> EditadoPorUsuarioDesdeAsync(int spItemId, DateTime? vistaAnterior, CancellationToken ct)
+    {
+        var versiones = await _sitio.ListarVersionesAsync(ListaSitio.Soportes, spItemId, ct);
+        return versiones.Any(v => v.ModificadoPor is not null
+            && (vistaAnterior is null || v.ModificadoEn is null || v.ModificadoEn.Value.UtcDateTime > vistaAnterior.Value));
     }
 
     // ------------------------------------------------------------------ Reportes

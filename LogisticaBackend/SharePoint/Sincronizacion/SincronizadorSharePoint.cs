@@ -259,6 +259,15 @@ public sealed partial class SincronizadorSharePoint
         _ => Equals(actual, nuevo),
     };
 
+    /// <summary>
+    /// SharePoint no debería permitir dos adjuntos con el mismo nombre en un elemento; si pasa, no
+    /// se sabe cuál es cuál al descargarlos por nombre, así que la ingesta lo rechaza.
+    /// </summary>
+    public static bool TieneNombresRepetidos(IEnumerable<AdjuntoSp> adjuntos) =>
+        adjuntos.GroupBy(a => a.Nombre, StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1);
+
+    public const string MensajeNombresRepetidos = "Hay fotos con el mismo nombre. Quita la repetida y vuelve a guardar.";
+
     /// <summary>Descarga un adjunto y lo guarda en el almacén. Null si el contenido no es un tipo permitido.</summary>
     private async Task<(string Nombre, ArchivoAlmacenado Archivo)?> GuardarAdjuntoAsync(
         ListaSitio lista, int spItemId, string nombre, string codigoConductor, int viajeId, CancellationToken ct)

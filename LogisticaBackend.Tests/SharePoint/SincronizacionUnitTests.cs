@@ -124,6 +124,14 @@ public class SincronizacionUnitTests
     [InlineData("abcdefghij", 4, "abcd")]
     public void Recortar(string? texto, int maximo, string? esperado) => PlanillaDesdeApp.Recortar(texto, maximo).ShouldBe(esperado);
 
+    [Fact]
+    public void NombresRepetidos_SinDistinguirMayusculas()
+    {
+        SincronizadorSharePoint.TieneNombresRepetidos([new("a.jpg"), new("b.jpg")]).ShouldBeFalse();
+        SincronizadorSharePoint.TieneNombresRepetidos([new("a.jpg"), new("A.JPG")]).ShouldBeTrue();
+        SincronizadorSharePoint.TieneNombresRepetidos([]).ShouldBeFalse();
+    }
+
     // ------------------------------------------------------------------ errores
 
     [Theory]

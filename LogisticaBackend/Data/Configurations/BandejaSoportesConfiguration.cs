@@ -47,6 +47,7 @@ public class SoporteConfiguration : IEntityTypeConfiguration<Soporte>
         builder.Property(x => x.EditadoDespuesDeEnviar).HasColumnName("editado_despues_de_enviar").HasDefaultValue(false).IsRequired();
         builder.Property(x => x.SnapshotOriginal).HasColumnName("snapshot_original").HasColumnType("jsonb").IsRequired();
         builder.Property(x => x.HuellaApp).HasColumnName("huella_app").HasMaxLength(64).IsFixedLength();
+        builder.Property(x => x.UltimaModificacionVista).HasColumnName("ultima_modificacion_vista").HasColumnType("timestamp with time zone");
         builder.Property(x => x.Version).IsRowVersion();
 
         builder.HasOne(x => x.Viaje).WithMany().HasForeignKey(x => x.ViajeId).OnDelete(DeleteBehavior.Restrict);

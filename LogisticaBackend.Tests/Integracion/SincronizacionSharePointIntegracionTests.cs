@@ -513,6 +513,70 @@ public class SincronizacionSharePointIntegracionTests
         (await AuditoriasAsync(AccionesAuditoria.SoporteEditadoDespuesDeEnviar, soporte.Id.ToString())).ShouldBe(0);
     }
 
+    [Fact]
+    public async Task Soporte_FotoReemplazadaConElMismoNombreYLuegoEscrituraDelBackend_SeDetectaPorLasVersiones()
+    {
+        var (c, viajeItem, _) = await ViajeAbiertoAsync();
+        var item = _sitio.CrearComo(c.Oid, ListaSitio.Soportes, CamposSoporte(viajeItem));
+        var original = Jpeg();
+        _sitio.Adjuntar(ListaSitio.Soportes, item, "foto.jpg", original);
+        await CicloAsync();
+
+        // El conductor cambia la foto por otra con el mismo nombre (la huella no cambia) y, antes de
+        // la siguiente sincronización, el backend escribe en el elemento (lastModifiedBy = aplicación).
+        var reemplazo = Jpeg();
+        _sitio.Adjuntar(ListaSitio.Soportes, item, "foto.jpg", reemplazo);
+        await _sitio.ActualizarCamposAsync(ListaSitio.Soportes, item, new Dictionary<string, object?> { [CamposSp.EstadoSistema] = "Recibido" });
+        await CicloAsync();
+        await CicloAsync();
+
+        var soporte = await DbAsync(db => db.Soportes.AsNoTracking().Include(s => s.Archivos).SingleAsync(s => s.SpItemId == item));
+        soporte.EditadoDespuesDeEnviar.ShouldBeTrue();
+        soporte.Archivos.Select(a => a.Sha256).ShouldBe(
+            [Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(original)),
+             Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(reemplazo))], ignoreOrder: true);
+        (await AuditoriasAsync(AccionesAuditoria.SoporteEditadoDespuesDeEnviar, soporte.Id.ToString())).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Soporte_SoloEscrituraDelBackend_ConsultaVersionesPeroNoDescarga()
+    {
+        var (c, viajeItem, _) = await ViajeAbiertoAsync();
+        var item = _sitio.CrearComo(c.Oid, ListaSitio.Soportes, CamposSoporte(viajeItem));
+        _sitio.Adjuntar(ListaSitio.Soportes, item, "foto.jpg", Jpeg());
+        await CicloAsync();
+
+        await _sitio.ActualizarCamposAsync(ListaSitio.Soportes, item, new Dictionary<string, object?> { [CamposSp.ValorLeido] = 18_700m });
+        var versionesAntes = _sitio.Llamadas.Count(l => l == "ListarVersiones");
+        var descargasAntes = _sitio.Llamadas.Count(l => l == "DescargarAdjunto");
+        await CicloAsync();
+
+        _sitio.Llamadas.Count(l => l == "ListarVersiones").ShouldBe(versionesAntes + 1);
+        _sitio.Llamadas.Count(l => l == "DescargarAdjunto").ShouldBe(descargasAntes);
+        (await DbAsync(db => db.Soportes.Where(s => s.SpItemId == item).Select(s => s.EditadoDespuesDeEnviar).SingleAsync())).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task AdjuntosConNombreRepetido_SeRechazanEnSoportesYEnLaPlanilla()
+    {
+        var (c, viajeItem, viajeId) = await ViajeAbiertoAsync();
+        var soporte = _sitio.CrearComo(c.Oid, ListaSitio.Soportes, CamposSoporte(viajeItem));
+        _sitio.Adjuntar(ListaSitio.Soportes, soporte, "foto.jpg", Jpeg());
+        _sitio.AdjuntarConNombreRepetido(ListaSitio.Soportes, soporte, "foto.jpg", Jpeg());
+
+        _sitio.Adjuntar(ListaSitio.Viajes, viajeItem, "planilla.jpg", Jpeg());
+        _sitio.AdjuntarConNombreRepetido(ListaSitio.Viajes, viajeItem, "PLANILLA.jpg", Jpeg());
+        _sitio.EditarComo(ListaSitio.Viajes, viajeItem, new Dictionary<string, object?> { [CamposSp.EstadoApp] = CamposSp.EstadoAppEnviadoARevision });
+
+        await CicloAsync();
+
+        (await DbAsync(db => db.Soportes.AnyAsync(s => s.SpItemId == soporte))).ShouldBeFalse();
+        _sitio.Campos(ListaSitio.Soportes, soporte)[CamposSp.MotivoRechazo].ShouldBe(SincronizadorSharePoint.MensajeNombresRepetidos);
+        (await DbAsync(db => db.Viajes.Where(v => v.Id == viajeId).Select(v => v.Estado).SingleAsync())).ShouldBe(EstadoViaje.Abierto);
+        (await DbAsync(db => db.SoporteArchivos.AnyAsync(a => a.ViajeId == viajeId))).ShouldBeFalse();
+        _sitio.Campos(ListaSitio.Viajes, viajeItem)[CamposSp.MensajeSistema].ShouldBe(SincronizadorSharePoint.MensajeNombresRepetidos);
+    }
+
     // ------------------------------------------------------------------ Reportes y borrados
 
     [Fact]

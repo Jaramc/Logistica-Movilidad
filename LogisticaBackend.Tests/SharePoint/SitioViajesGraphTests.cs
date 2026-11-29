@@ -180,6 +180,32 @@ public class SitioViajesGraphTests
     }
 
     [Fact]
+    public async Task ListarVersiones_PideElHistorialYMapeaQuienLasHizo()
+    {
+        var siguiente = $"https://graph.microsoft.com/v1.0/sites/{Sitio}/lists/{ListaViajes}/items/7/versions?$skiptoken=2";
+        var graph = new ManejadorHttpFalso(
+            () => ManejadorHttpFalso.Json($$"""
+                {
+                  "@odata.nextLink": "{{siguiente}}",
+                  "value": [
+                    { "id": "3.0", "lastModifiedDateTime": "2026-11-20T16:00:00Z", "lastModifiedBy": { "application": { "id": "x", "displayName": "Logistica Backend" } } },
+                    { "id": "2.0", "lastModifiedDateTime": "2026-11-20T15:30:00Z", "lastModifiedBy": { "user": { "id": "{{Conductor1}}" } } }
+                  ]
+                }
+                """),
+            () => ManejadorHttpFalso.Json($$"""{ "value": [ { "id": "1.0", "lastModifiedDateTime": "2026-11-20T15:00:00Z", "lastModifiedBy": { "user": { "id": "{{Conductor1}}" } } } ] }"""));
+
+        var versiones = await Sitio_(graph).ListarVersionesAsync(ListaSitio.Viajes, 7);
+
+        Uri.UnescapeDataString(graph.Peticiones[0].Uri.AbsolutePath).ShouldEndWith($"/lists/{ListaViajes}/items/7/versions");
+        graph.Peticiones[1].Uri.ToString().ShouldBe(siguiente);
+        versiones.Select(v => v.Id).ShouldBe(["3.0", "2.0", "1.0"]);
+        versiones[0].ModificadoPor.ShouldBeNull(); // la aplicación
+        versiones[1].ModificadoPor.ShouldBe(Conductor1);
+        versiones[1].ModificadoEn.ShouldBe(new DateTimeOffset(2026, 11, 20, 15, 30, 0, TimeSpan.Zero));
+    }
+
+    [Fact]
     public async Task Adjuntos_ErrorDeLaRest_SeTraduce()
     {
         var rest = new ManejadorHttpFalso(() => ManejadorHttpFalso.Codigo(HttpStatusCode.Forbidden));
