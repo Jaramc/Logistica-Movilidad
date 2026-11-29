@@ -368,6 +368,9 @@ public sealed class CuentaConductorService : ICuentaConductorService
         }
 
         _db.MovimientosSaldo.Add(movimiento);
+        // Saldo inicial, cierre (aprobar), reapertura, pagos y ajustes cambian lo que el conductor ve:
+        // la publicación se encola en la misma transacción que el movimiento.
+        Outbox.Encolar(_db, conductorId, $"Movimiento{movimiento.Tipo}", _reloj.GetUtcNow().UtcDateTime);
         await _db.SaveChangesAsync(cancellationToken);
 
         await SincronizarEstadosViajesAsync(conductorId, cancellationToken);
@@ -401,6 +404,8 @@ public sealed class CuentaConductorService : ICuentaConductorService
             if (viaje.Estado != nuevoEstado)
             {
                 viaje.Estado = nuevoEstado;
+                // La publicación hacia SharePoint deja de incluir los viajes saldados hace más de 30 días.
+                viaje.SaldadoEn = nuevoEstado == EstadoViaje.Saldado ? _reloj.GetUtcNow().UtcDateTime : null;
                 cambios = true;
             }
         }

@@ -141,10 +141,7 @@ public sealed class LectorSoportes(
     private void PasarALeido(Soporte soporte)
     {
         soporte.Estado = EstadoSoporte.Leido;
-        db.PublicacionesPendientes.Add(new PublicacionPendiente
-        {
-            ConductorId = soporte.Viaje!.ConductorId, Motivo = "SoporteLeido", CreadoEn = reloj.GetUtcNow().UtcDateTime,
-        });
+        Outbox.Encolar(db, soporte.Viaje!.ConductorId, "SoporteLeido", reloj.GetUtcNow().UtcDateTime);
     }
 
     private async Task LeerDocumentoAsync(Soporte soporte, CancellationToken ct)

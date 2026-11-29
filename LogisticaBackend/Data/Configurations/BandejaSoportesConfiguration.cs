@@ -169,6 +169,20 @@ public class PerfilSharePointConfiguration : IEntityTypeConfiguration<PerfilShar
     }
 }
 
+public class PublicacionElementoConfiguration : IEntityTypeConfiguration<PublicacionElemento>
+{
+    public void Configure(EntityTypeBuilder<PublicacionElemento> builder)
+    {
+        builder.ToTable("publicaciones_elementos");
+        builder.HasKey(x => new { x.Lista, x.SpItemId });
+        builder.Property(x => x.Lista).HasColumnName("lista").HasMaxLength(30);
+        builder.Property(x => x.SpItemId).HasColumnName("sp_item_id");
+        builder.Property(x => x.Hash).HasColumnName("hash").HasMaxLength(64).IsFixedLength().IsRequired();
+        builder.Property(x => x.Campos).HasColumnName("campos").HasColumnType("jsonb").IsRequired();
+        builder.Property(x => x.ActualizadoEn).HasColumnName("actualizado_en").HasColumnType("timestamp with time zone").IsRequired();
+    }
+}
+
 public class SyncEstadoConfiguration : IEntityTypeConfiguration<SyncEstado>
 {
     public void Configure(EntityTypeBuilder<SyncEstado> builder)

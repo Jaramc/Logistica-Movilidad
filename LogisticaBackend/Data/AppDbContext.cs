@@ -36,6 +36,7 @@ public class AppDbContext : IdentityDbContext<Usuario, IdentityRole<Guid>, Guid>
     public DbSet<ReporteConductor> ReportesConductor => Set<ReporteConductor>();
     public DbSet<PerfilSharePoint> PerfilesSharePoint => Set<PerfilSharePoint>();
     public DbSet<SyncEstado> SyncEstados => Set<SyncEstado>();
+    public DbSet<PublicacionElemento> PublicacionesElementos => Set<PublicacionElemento>();
     public DbSet<PublicacionPendiente> PublicacionesPendientes => Set<PublicacionPendiente>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -58,6 +59,7 @@ public class AppDbContext : IdentityDbContext<Usuario, IdentityRole<Guid>, Guid>
         modelBuilder.ApplyConfiguration(new ReporteConductorConfiguration());
         modelBuilder.ApplyConfiguration(new PerfilSharePointConfiguration());
         modelBuilder.ApplyConfiguration(new SyncEstadoConfiguration());
+        modelBuilder.ApplyConfiguration(new PublicacionElementoConfiguration());
         modelBuilder.ApplyConfiguration(new PublicacionPendienteConfiguration());
 
         // Código corto del conductor (C01, C02, …): una secuencia evita condiciones de carrera al

@@ -79,6 +79,7 @@ public static class RegistroSharePoint
     private static void AgregarSincronizacion(IServiceCollection servicios, IConfigurationSection seccion)
     {
         servicios.AddScoped<Sincronizacion.SincronizadorSharePoint>();
+        servicios.AddScoped<Sincronizacion.PublicadorSharePoint>();
         if (seccion.GetValue("Sincronizacion:Activa", true))
         {
             servicios.AddHostedService<Sincronizacion.SincronizacionSharePointWorker>();

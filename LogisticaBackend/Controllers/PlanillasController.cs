@@ -205,6 +205,8 @@ public class PlanillasController : ControllerBase
             AplicarRevision(borrador, entidad, usuarioId, ahora);
             entidad = borrador;
         }
+        // El estado del viaje (y su planilla) es parte de lo que el conductor ve en la app.
+        Outbox.Encolar(_context, viaje.ConductorId, "PlanillaGuardada", ahora);
         try
         {
             await _context.SaveChangesAsync(cancellationToken);

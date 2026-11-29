@@ -160,6 +160,7 @@ public class ViajesController : ControllerBase
         // Reescribe la fila del viaje en el mismo SaveChanges: si alguien lo aprobó entre la lectura y
         // este guardado, el xmin no coincide y EF lanza DbUpdateConcurrencyException (409), sin traslado.
         viaje.ActualizadoEn = ahora;
+        Outbox.Encolar(_db, viaje.ConductorId, "TrasladoRegistrado", ahora);
         await _db.SaveChangesAsync(cancellationToken);
 
         await _auditoria.RegistrarAsync(AccionesAuditoria.TrasladoRegistrado, true, IdActual(), "Traslado", traslado.Id.ToString(),

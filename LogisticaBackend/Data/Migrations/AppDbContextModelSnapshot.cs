@@ -523,6 +523,38 @@ namespace LogisticaBackend.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("LogisticaBackend.Domain.Entities.PublicacionElemento", b =>
+                {
+                    b.Property<string>("Lista")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("lista");
+
+                    b.Property<int>("SpItemId")
+                        .HasColumnType("integer")
+                        .HasColumnName("sp_item_id");
+
+                    b.Property<DateTime>("ActualizadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizado_en");
+
+                    b.Property<string>("Campos")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("campos");
+
+                    b.Property<string>("Hash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .HasColumnName("hash")
+                        .IsFixedLength();
+
+                    b.HasKey("Lista", "SpItemId");
+
+                    b.ToTable("publicaciones_elementos", (string)null);
+                });
+
             modelBuilder.Entity("LogisticaBackend.Domain.Entities.PublicacionPendiente", b =>
                 {
                     b.Property<long>("Id")
@@ -1336,6 +1368,10 @@ namespace LogisticaBackend.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("origen");
+
+                    b.Property<DateTime?>("SaldadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("saldado_en");
 
                     b.Property<decimal?>("SaldoViaje")
                         .HasPrecision(14, 2)

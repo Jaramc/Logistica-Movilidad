@@ -132,7 +132,11 @@ public class SincronizacionSharePointIntegracionTests
 
         (await DbAsync(db => db.PerfilesSharePoint.Where(p => p.ConductorId == c.Id).Select(p => p.SpItemId).SingleAsync())).ShouldBe(primero);
         segundo.ShouldBeGreaterThan(primero);
-        (await DbAsync(db => db.PublicacionesPendientes.CountAsync(p => p.ConductorId == c.Id && p.PublicadoEn == null))).ShouldBe(1);
+        // Se encola una vez y el bloque 7 la publica al final del mismo ciclo, en el perfil más antiguo.
+        var publicaciones = await DbAsync(db => db.PublicacionesPendientes.Where(p => p.ConductorId == c.Id).ToListAsync());
+        publicaciones.ShouldHaveSingleItem().PublicadoEn.ShouldNotBeNull();
+        _sitio.Campos(ListaSitio.Perfiles, primero)[CamposSp.SaldoTexto].ShouldBe("Estás a paz y salvo");
+        _sitio.Campos(ListaSitio.Perfiles, segundo).ShouldNotContainKey(CamposSp.SaldoTexto);
     }
 
     // ------------------------------------------------------------------ Viajes
@@ -175,7 +179,9 @@ public class SincronizacionSharePointIntegracionTests
         viaje.CreadoPorUsuarioId.ShouldBeNull();
         (await DbAsync(db => db.PublicacionesPendientes.CountAsync(p => p.ConductorId == c.Id))).ShouldBe(1);
         (await AuditoriasAsync(AccionesAuditoria.ViajeAbiertoDesdeApp, viaje.Id.ToString())).ShouldBe(1);
-        EscriturasEn(ListaSitio.Viajes, item).ShouldBe(0); // lo que ve el conductor lo publica el bloque 7
+        // Bloque 7: al final del ciclo se publica lo que el conductor debe ver.
+        _sitio.Campos(ListaSitio.Viajes, item)[CamposSp.IdSistema].ShouldBe((decimal)viaje.Id);
+        _sitio.Campos(ListaSitio.Viajes, item)[CamposSp.EstadoSistema].ShouldBe("Abierto");
     }
 
     [Fact]
@@ -414,6 +420,7 @@ public class SincronizacionSharePointIntegracionTests
     {
         var (_, viajeDeC01, viajeId) = await ViajeAbiertoAsync();
         var c02 = await ConductorAsync();
+        var escriturasEnC01 = EscriturasEn(ListaSitio.Viajes, viajeDeC01);
         var item = _sitio.CrearComo(c02.Oid, ListaSitio.Soportes, CamposSoporte(viajeDeC01));
         _sitio.Adjuntar(ListaSitio.Soportes, item, "foto.jpg", Jpeg());
 
@@ -425,7 +432,7 @@ public class SincronizacionSharePointIntegracionTests
         campos[CamposSp.MotivoRechazo].ShouldBe("Este viaje no es tuyo.");
         (await DbAsync(db => db.Auditoria.CountAsync(a => a.Accion == AccionesAuditoria.SoporteSospechoso && a.EntidadId == viajeId.ToString() && !a.Exito)))
             .ShouldBe(1);
-        _sitio.Escrituras.Where(x => x.Lista == ListaSitio.Viajes && x.Id == viajeDeC01).ShouldBeEmpty(); // nada en el elemento de C01
+        EscriturasEn(ListaSitio.Viajes, viajeDeC01).ShouldBe(escriturasEnC01); // el intento de C02 no escribe nada en el elemento de C01
     }
 
     [Fact]

@@ -50,6 +50,7 @@ public static class AccionesAuditoria
     public const string PerfilSharePointVinculado = "PerfilSharePointVinculado";
     public const string ElementoSharePointEliminado = "ElementoSharePointEliminado";
     public const string ErrorSincronizacionSharePoint = "ErrorSincronizacionSharePoint";
+    public const string ErrorPublicacionSharePoint = "ErrorPublicacionSharePoint";
 }
 
 public interface IAuditoriaService

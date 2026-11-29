@@ -39,6 +39,7 @@ public class ViajeConfiguration : IEntityTypeConfiguration<Viaje>
         builder.Property(x => x.CreadoPorUsuarioId).HasColumnName("creado_por_usuario_id");
         builder.Property(x => x.AprobadoPorUsuarioId).HasColumnName("aprobado_por_usuario_id");
         builder.Property(x => x.AprobadoEn).HasColumnName("aprobado_en").HasColumnType("timestamp with time zone");
+        builder.Property(x => x.SaldadoEn).HasColumnName("saldado_en").HasColumnType("timestamp with time zone");
 
         builder.Property(x => x.ActualizadoEn).HasColumnName("actualizado_en").HasColumnType("timestamp with time zone");
 

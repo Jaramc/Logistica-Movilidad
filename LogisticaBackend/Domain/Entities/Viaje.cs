@@ -42,6 +42,9 @@ public class Viaje
     public Guid? AprobadoPorUsuarioId { get; set; }
     public DateTime? AprobadoEn { get; set; }
 
+    /// <summary>Cuándo quedó Saldado (null si no lo está). La publicación omite los saldados hace más de 30 días.</summary>
+    public DateTime? SaldadoEn { get; set; }
+
     /// <summary>
     /// Última modificación del viaje o de sus hijos (p. ej. un traslado). Tocarla al guardar un hijo
     /// obliga a reescribir la fila del viaje, así el xmin detecta el choque con una aprobación simultánea.

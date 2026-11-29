@@ -17,7 +17,8 @@ public record ResumenLista(ListaSitio Lista, int Procesados, int ConError, bool 
 
 /// <param name="Ejecutado">false si otro proceso tenía el advisory lock y este ciclo no hizo nada.</param>
 /// <param name="SoportesLeidos">Soportes que el lector pasó a Leido en este ciclo.</param>
-public record ResultadoSincronizacion(bool Ejecutado, IReadOnlyList<ResumenLista> Listas, int SoportesLeidos = 0)
+/// <param name="Publicacion">Resultado de la publicación hacia SharePoint (bloque 7).</param>
+public record ResultadoSincronizacion(bool Ejecutado, IReadOnlyList<ResumenLista> Listas, int SoportesLeidos = 0, ResultadoPublicacion? Publicacion = null)
 {
     public static readonly ResultadoSincronizacion Ocupado = new(false, []);
 }
@@ -52,6 +53,7 @@ public sealed partial class SincronizadorSharePoint
     private readonly TimeProvider _reloj;
     private readonly ILogger<SincronizadorSharePoint> _log;
     private readonly LectorSoportes _lector;
+    private readonly PublicadorSharePoint _publicador;
 
     /// <summary>Soportes que se leen como máximo por ciclo (cada lectura puede ir a Azure).</summary>
     public const int LecturasPorCiclo = 50;
@@ -62,9 +64,11 @@ public sealed partial class SincronizadorSharePoint
 
     public SincronizadorSharePoint(AppDbContext db, ISitioViajes sitio, IAlmacenArchivos almacen, IPlanillaOcrService ocr,
         ICuentaConductorService cuenta, IAuditoriaService auditoria, IValidator<AbrirViajeDto> validadorViaje,
-        IOptions<LiquidacionesOptions> reglas, TimeProvider reloj, ILogger<SincronizadorSharePoint> log, LectorSoportes lector)
+        IOptions<LiquidacionesOptions> reglas, TimeProvider reloj, ILogger<SincronizadorSharePoint> log, LectorSoportes lector,
+        PublicadorSharePoint publicador)
     {
         _lector = lector;
+        _publicador = publicador;
         _db = db;
         _sitio = sitio;
         _almacen = almacen;
@@ -101,7 +105,9 @@ public sealed partial class SincronizadorSharePoint
                 }
                 // Bloque 6: los soportes recién ingresados se leen en el mismo ciclo.
                 var leidos = await _lector.LeerPendientesAsync(LecturasPorCiclo, cancellationToken);
-                return new ResultadoSincronizacion(true, resumen, leidos);
+                // Bloque 7: lo que cambió (ingesta, lectura y operaciones del panel) se publica al final.
+                var publicacion = await _publicador.PublicarAsync(cancellationToken);
+                return new ResultadoSincronizacion(true, resumen, leidos, publicacion);
             }
             finally
             {
@@ -243,8 +249,7 @@ public sealed partial class SincronizadorSharePoint
         return conductor;
     }
 
-    private void Encolar(int conductorId, string motivo) =>
-        _db.PublicacionesPendientes.Add(new PublicacionPendiente { ConductorId = conductorId, Motivo = motivo, CreadoEn = Ahora });
+    private void Encolar(int conductorId, string motivo) => Outbox.Encolar(_db, conductorId, motivo, Ahora);
 
     /// <summary>
     /// Escribe campos del backend en el elemento solo si cambian su valor actual. Así un aviso que
