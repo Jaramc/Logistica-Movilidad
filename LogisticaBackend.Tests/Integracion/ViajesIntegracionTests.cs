@@ -19,7 +19,9 @@ public class ViajesIntegracionTests
 
     private static string CedulaPrueba() => Random.Shared.Next(100_000_000, 999_999_999).ToString();
     private static string CodigoPrueba() => "C" + Guid.NewGuid().ToString("N")[..9].ToUpperInvariant();
-    private static string PlacaPrueba(string prefijo) => prefijo + Random.Shared.Next(100, 999);
+    // Contador en vez de azar: con 900 números posibles y muchas pruebas por corrida, el azar repetía placas.
+    private static int _siguientePlaca = Random.Shared.Next(0, 900);
+    private static string PlacaPrueba(string prefijo) => prefijo + (Interlocked.Increment(ref _siguientePlaca) % 900 + 100);
 
     private async Task<(int ConductorId, int VehiculoId)> SembrarCatalogosAsync()
     {

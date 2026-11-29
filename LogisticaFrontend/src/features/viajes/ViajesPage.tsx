@@ -12,6 +12,7 @@ import { hoyLocalISO } from '../../lib/fechas';
 import { listarConductores } from '../conductores/conductoresApi';
 import { registrarPago } from '../conductores/conductoresApi';
 import { listarVehiculos } from '../vehiculos/vehiculosApi';
+import { SoportesViaje } from '../soportes/SoportesViaje';
 import {
   abrirViaje,
   aprobarViaje,
@@ -43,7 +44,8 @@ export function ViajesPage() {
   const [pagina, setPagina] = useState(1);
   const [estado, setEstado] = useState('');
   const [viajeId, setViajeId] = useState<number | null>(null);
-  const [procesandoPlanillaDe, setProcesandoPlanillaDe] = useState<number | null>(null);
+  // borradorId: planilla que llegó de la app y se abre en el procesador para revisarla.
+  const [procesandoPlanillaDe, setProcesandoPlanillaDe] = useState<{ viajeId: number; borradorId?: number } | null>(null);
   const [mostrarAbrir, setMostrarAbrir] = useState(false);
 
   const queryClient = useQueryClient();
@@ -61,7 +63,8 @@ export function ViajesPage() {
           ← Volver a Viajes
         </Button>
         <ProcesadorLiquidaciones
-          viajeId={procesandoPlanillaDe}
+          viajeId={procesandoPlanillaDe.viajeId}
+          planillaBorradorId={procesandoPlanillaDe.borradorId}
           onGuardado={() => {
             setProcesandoPlanillaDe(null);
             void refrescarLista();
@@ -78,7 +81,7 @@ export function ViajesPage() {
         puedeEscribir={puedeEscribir}
         esAdministrador={esAdministrador}
         onVolver={() => setViajeId(null)}
-        onCargarPlanilla={(id) => setProcesandoPlanillaDe(id)}
+        onCargarPlanilla={(id, borradorId) => setProcesandoPlanillaDe({ viajeId: id, borradorId })}
         onCambio={refrescarLista}
       />
     );
@@ -278,7 +281,7 @@ interface DetalleViajeProps {
   puedeEscribir: boolean;
   esAdministrador: boolean;
   onVolver: () => void;
-  onCargarPlanilla: (viajeId: number) => void;
+  onCargarPlanilla: (viajeId: number, borradorId?: number) => void;
   onCambio: () => void;
 }
 
@@ -290,6 +293,7 @@ function DetalleViaje({ viajeId, puedeEscribir, esAdministrador, onVolver, onCar
   const [mostrarPago, setMostrarPago] = useState(false);
   const [errorAccion, setErrorAccion] = useState<string | null>(null);
   const [advertenciasAprobar, setAdvertenciasAprobar] = useState<string[] | null>(null);
+  const [pestana, setPestana] = useState<'resumen' | 'soportes'>('resumen');
 
   const refrescar = () => {
     void queryClient.invalidateQueries({ queryKey: clave });
@@ -338,6 +342,27 @@ function DetalleViaje({ viajeId, puedeEscribir, esAdministrador, onVolver, onCar
         </Alert>
       )}
 
+      <div className="flex gap-1 border-b border-slate-200" role="tablist" aria-label="Secciones del viaje">
+        {(['resumen', 'soportes'] as const).map((p) => (
+          <button
+            key={p}
+            type="button"
+            role="tab"
+            aria-selected={pestana === p}
+            onClick={() => setPestana(p)}
+            className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px ${pestana === p ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}
+          >
+            {p === 'resumen' ? 'Resumen' : 'Soportes'}
+          </button>
+        ))}
+      </div>
+
+      {pestana === 'soportes' && (
+        <SoportesViaje viajeId={viajeId} puedeRevisar={puedeEscribir} bloqueado={viaje.estado === 'Aprobado' || viaje.estado === 'Saldado'} />
+      )}
+
+      {pestana === 'resumen' && (
+      <>
       <div className="bg-white border border-slate-200 rounded-xl p-5 grid gap-3 sm:grid-cols-2">
         <div>
           <p className="text-xs uppercase text-slate-500">Conductor</p>
@@ -429,9 +454,22 @@ function DetalleViaje({ viajeId, puedeEscribir, esAdministrador, onVolver, onCar
             </Button>
           )}
         </div>
-        <p className="text-sm text-slate-600">
-          {viaje.planillaId !== null ? `Planilla #${viaje.planillaId} guardada.` : 'Este viaje todavía no tiene una planilla guardada.'}
-        </p>
+        {viaje.planillaPendiente && viaje.planillaId !== null ? (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-amber-800">
+              La planilla llegó de la app y nadie la ha revisado. Ábrela, corrige lo que haga falta y guárdala antes de aprobar.
+            </p>
+            {puedeEscribir && (viaje.estado === 'Abierto' || viaje.estado === 'EnRevision') && (
+              <Button size="sm" onClick={() => onCargarPlanilla(viajeId, viaje.planillaId!)}>
+                Revisar planilla
+              </Button>
+            )}
+          </div>
+        ) : (
+          <p className="text-sm text-slate-600">
+            {viaje.planillaId !== null ? `Planilla #${viaje.planillaId} guardada.` : 'Este viaje todavía no tiene una planilla guardada.'}
+          </p>
+        )}
       </div>
 
       <div className="flex flex-wrap gap-2 items-center">
@@ -472,6 +510,8 @@ function DetalleViaje({ viajeId, puedeEscribir, esAdministrador, onVolver, onCar
             refrescar();
           }}
         />
+      )}
+      </>
       )}
     </div>
   );

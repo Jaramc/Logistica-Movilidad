@@ -753,6 +753,14 @@ namespace LogisticaBackend.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<DateTime?>("AceptadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("aceptado_en");
+
+                    b.Property<Guid?>("AceptadoPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("aceptado_por_usuario_id");
+
                     b.Property<DateTime?>("CapturadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("capturado_en");
@@ -821,6 +829,11 @@ namespace LogisticaBackend.Data.Migrations
                         .HasDefaultValue(0)
                         .HasColumnName("intentos_lectura");
 
+                    b.Property<string>("JustificacionAceptacion")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("justificacion_aceptacion");
+
                     b.Property<string>("MotivoRechazo")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)")
@@ -850,6 +863,14 @@ namespace LogisticaBackend.Data.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)")
                         .HasColumnName("numero_factura");
+
+                    b.Property<DateTime?>("RechazadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("rechazado_en");
+
+                    b.Property<Guid?>("RechazadoPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rechazado_por_usuario_id");
 
                     b.Property<DateTime>("RecibidoEn")
                         .HasColumnType("timestamp with time zone")
@@ -901,9 +922,13 @@ namespace LogisticaBackend.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AceptadoPorUsuarioId");
+
                     b.HasIndex("Cufe")
                         .HasDatabaseName("ix_soportes_cufe")
                         .HasFilter("cufe IS NOT NULL");
+
+                    b.HasIndex("RechazadoPorUsuarioId");
 
                     b.HasIndex("SpItemId")
                         .IsUnique()
@@ -1686,6 +1711,16 @@ namespace LogisticaBackend.Data.Migrations
 
             modelBuilder.Entity("LogisticaBackend.Domain.Entities.Soporte", b =>
                 {
+                    b.HasOne("LogisticaBackend.Domain.Entities.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("AceptadoPorUsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("LogisticaBackend.Domain.Entities.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("RechazadoPorUsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("LogisticaBackend.Domain.Entities.Viaje", "Viaje")
                         .WithMany()
                         .HasForeignKey("ViajeId")

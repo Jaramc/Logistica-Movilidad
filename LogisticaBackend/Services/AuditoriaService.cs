@@ -51,6 +51,9 @@ public static class AccionesAuditoria
     public const string ElementoSharePointEliminado = "ElementoSharePointEliminado";
     public const string ErrorSincronizacionSharePoint = "ErrorSincronizacionSharePoint";
     public const string ErrorPublicacionSharePoint = "ErrorPublicacionSharePoint";
+    public const string SoporteAceptado = "SoporteAceptado";
+    public const string SoporteRechazado = "SoporteRechazado";
+    public const string ReporteConductorAtendido = "ReporteConductorAtendido";
 }
 
 public interface IAuditoriaService

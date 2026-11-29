@@ -56,6 +56,10 @@ export const listarConductores = (activo?: boolean) => {
 
 export const obtenerConductor = (id: number) => apiClient<Conductor>(`/api/conductores/${id}`);
 
+/** Solo Administrador. Los dos campos van juntos: ambos para vincular, ambos null para desvincular. */
+export const vincularCuentaMicrosoft = (id: number, datos: { entraObjectId: string | null; cuentaMicrosoft: string | null }) =>
+  apiClient<Conductor>(`/api/conductores/${id}/cuenta-microsoft`, { method: 'PUT', body: datos });
+
 export const crearConductor = (datos: { nombreCompleto: string; cedula: string }) =>
   apiClient<Conductor>('/api/conductores', { method: 'POST', body: datos });
 

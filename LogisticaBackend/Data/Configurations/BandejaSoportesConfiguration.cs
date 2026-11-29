@@ -47,6 +47,13 @@ public class SoporteConfiguration : IEntityTypeConfiguration<Soporte>
 
         builder.Property(x => x.ValorAceptado).HasColumnName("valor_aceptado").HasPrecision(14, 2);
         builder.Property(x => x.MotivoRechazo).HasColumnName("motivo_rechazo").HasMaxLength(300);
+        builder.Property(x => x.JustificacionAceptacion).HasColumnName("justificacion_aceptacion").HasMaxLength(300);
+        builder.Property(x => x.AceptadoPorUsuarioId).HasColumnName("aceptado_por_usuario_id");
+        builder.Property(x => x.AceptadoEn).HasColumnName("aceptado_en").HasColumnType("timestamp with time zone");
+        builder.Property(x => x.RechazadoPorUsuarioId).HasColumnName("rechazado_por_usuario_id");
+        builder.Property(x => x.RechazadoEn).HasColumnName("rechazado_en").HasColumnType("timestamp with time zone");
+        builder.HasOne<Usuario>().WithMany().HasForeignKey(x => x.AceptadoPorUsuarioId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Usuario>().WithMany().HasForeignKey(x => x.RechazadoPorUsuarioId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(x => x.EditadoDespuesDeEnviar).HasColumnName("editado_despues_de_enviar").HasDefaultValue(false).IsRequired();
         builder.Property(x => x.SnapshotOriginal).HasColumnName("snapshot_original").HasColumnType("jsonb").IsRequired();
         builder.Property(x => x.HuellaApp).HasColumnName("huella_app").HasMaxLength(64).IsFixedLength();

@@ -55,7 +55,15 @@ public class Soporte
 
     // Revisión de la administración (bloque 8)
     public decimal? ValorAceptado { get; set; }
+
+    /// <summary>Obligatoria si se acepta un valor distinto del leído.</summary>
+    public string? JustificacionAceptacion { get; set; }
+    public Guid? AceptadoPorUsuarioId { get; set; }
+    public DateTime? AceptadoEn { get; set; }
+
     public string? MotivoRechazo { get; set; }
+    public Guid? RechazadoPorUsuarioId { get; set; }
+    public DateTime? RechazadoEn { get; set; }
 
     public bool EditadoDespuesDeEnviar { get; set; }
 
