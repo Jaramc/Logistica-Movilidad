@@ -18,8 +18,9 @@ Todo lo de esta fase se probó con el **falso de SharePoint** (`SitioViajesFalso
 | 6. Lectura (2/2) | `8d0d378` | QR de la DIAN (ZXing.Net + SkiaSharp), DV del NIT (módulo 11), Azure prebuilt como respaldo, fecha y número de factura, tope de 10 intentos y marcas (foto repetida, CUFE repetido, valor distinto, fecha fuera del viaje, lectura fallida). En Production la app no arranca sin Azure. |
 | 7. Publicación | `00e0282` | Outbox en la misma transacción de cada operación; escritura solo de los campos que cambiaron (hash por campo); viajes saldados hace más de 30 días fuera; nunca datos de un conductor en elementos de otro; sincronización de Placas. |
 | 8. Panel | `7436377` | Pestaña "Soportes" (aceptar con justificación si cambia el valor, rechazar con motivo, quién y cuándo), archivos servidos solo por id, revisión del borrador de la planilla en el procesador, "Reportes de conductores", cuenta de Microsoft 365 en la ficha del conductor e indicador de sincronización (solo Administrador). |
+| 9. Punta a punta | este commit | `Fase2E2ETests`: los 9 pasos del documento en una sola prueba con el falso de SharePoint, el falso de Azure y PostgreSQL real. |
 
-Al cierre del Bloque 8: backend 584/584 pruebas y frontend 150/150.
+Al cierre del Bloque 9: backend 585/585 pruebas y frontend 150/150.
 
 ## Decisiones tomadas fuera del documento de la fase
 
@@ -58,20 +59,8 @@ Al cierre del Bloque 8: backend 584/584 pruebas y frontend 150/150.
 
 ## Lo que falta
 
-### Bloque 9: prueba de punta a punta con el falso
-Sin empezar. Escenario del documento:
-
-1. C01 (vinculado) crea su perfil y un viaje en una placa activa.
-2. La administración registra un traslado de 500.000.
-3. C01 sube tres soportes: factura con QR, tiquete de peaje (Azure) y recibo informal.
-4. C01 edita el valor de uno ya enviado: queda marcado y el snapshot conserva el original.
-5. C02 intenta un soporte en el viaje de C01: rechazado y auditado.
-6. La administración acepta dos soportes y rechaza uno.
-7. C01 envía el viaje a revisión con la foto de la planilla: pasa a `EnRevision`.
-8. La administración revisa el borrador y aprueba: el saldo se mueve como en la Fase 1.
-9. Se verifica lo publicado en los elementos de C01 y que ningún elemento de C02 recibió datos de C01.
-
-Al terminar: push y descripción del PR.
+### Push y PR
+El Bloque 9 está hecho (ver la tabla). Falta el push de la rama y la descripción del PR.
 
 ### Prueba en el tenant real
 La corre una cuenta administradora siguiendo `infra/sharepoint/README.md`, sección "¿Alcanza `write` para editar elementos de otros usuarios?", pasos 1 a 7:
