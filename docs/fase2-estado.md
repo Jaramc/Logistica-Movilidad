@@ -18,9 +18,10 @@ Todo lo de esta fase se probó con el **falso de SharePoint** (`SitioViajesFalso
 | 6. Lectura (2/2) | `8d0d378` | QR de la DIAN (ZXing.Net + SkiaSharp), DV del NIT (módulo 11), Azure prebuilt como respaldo, fecha y número de factura, tope de 10 intentos y marcas (foto repetida, CUFE repetido, valor distinto, fecha fuera del viaje, lectura fallida). En Production la app no arranca sin Azure. |
 | 7. Publicación | `00e0282` | Outbox en la misma transacción de cada operación; escritura solo de los campos que cambiaron (hash por campo); viajes saldados hace más de 30 días fuera; nunca datos de un conductor en elementos de otro; sincronización de Placas. |
 | 8. Panel | `7436377` | Pestaña "Soportes" (aceptar con justificación si cambia el valor, rechazar con motivo, quién y cuándo), archivos servidos solo por id, revisión del borrador de la planilla en el procesador, "Reportes de conductores", cuenta de Microsoft 365 en la ficha del conductor e indicador de sincronización (solo Administrador). |
-| 9. Punta a punta | este commit | `Fase2E2ETests`: los 9 pasos del documento en una sola prueba con el falso de SharePoint, el falso de Azure y PostgreSQL real. |
+| 9. Punta a punta | `d09e5af` | `Fase2E2ETests`: los 9 pasos del documento en una sola prueba con el falso de SharePoint, el falso de Azure y PostgreSQL real. |
+| Ajuste: soportes incompletos | este commit | Columna `Listo` (Sí/No, por defecto No) en Soportes: la ingesta ignora los soportes con `Listo = No` sin rechazarlos ni escribirles nada. `Listo` entra en la huella y el snapshot; pasar de No a Sí no cuenta como edición. La planilla sigue la misma regla con `EstadoApp = EnviadoARevision`. |
 
-Al cierre del Bloque 9: backend 585/585 pruebas y frontend 150/150.
+Al cierre del ajuste de soportes incompletos: backend 598/598 pruebas y frontend 150/150.
 
 ## Decisiones tomadas fuera del documento de la fase
 
@@ -46,6 +47,12 @@ Al cierre del Bloque 9: backend 585/585 pruebas y frontend 150/150.
 - La publicación escribe solo los campos que cambiaron, guardando el hash en la tabla `publicaciones_elementos` (aparte, para no tocar el `xmin` de viajes, soportes y reportes). Así no se gastan las 100 versiones de SharePoint, que son la evidencia de lo que hizo el conductor.
 - `SaldoEstimado` suma solo soportes aceptados o leídos; es informativo (el saldo sigue saliendo de la planilla menos los traslados).
 - Guardar una planilla también encola una publicación, porque cambia el estado del viaje que ve el conductor.
+
+### Soportes incompletos (`Listo`)
+- El falso crea los soportes con `Listo = No` si la prueba no lo da, como la columna de SharePoint; los ayudantes de las pruebas anteriores lo ponen en Sí.
+- `Listo` ausente o con un valor que no se reconoce cuenta como No.
+- Un snapshot guardado antes de que existiera `Listo` no tiene el campo; los campos que el snapshot no tiene no se comparan, para no marcar como editados los soportes viejos.
+- Volver a poner `Listo = No` después de recibido sí cuenta como edición.
 
 ### Lectura
 - Paquetes con al menos dos semanas de publicados: Microsoft.Graph 6.10.0, Azure.Identity 1.21.0, Microsoft.Extensions.Http.Resilience 10.11.0, ZXing.Net 0.16.11, ZXing.Net.Bindings.SkiaSharp 0.16.25 y SkiaSharp 4.156.1 con los nativos `NoDependencies` (sin libfontconfig).

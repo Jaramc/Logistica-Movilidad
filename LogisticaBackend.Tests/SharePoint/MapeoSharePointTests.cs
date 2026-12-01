@@ -114,7 +114,23 @@ public class MapeoSharePointTests
         s.Categoria.ShouldBe("PEAJES");
         s.CelularVendedor.ShouldBe("3000000000");
         s.CapturadoEn.ShouldBe(new DateTimeOffset(2026, 11, 2, 13, 45, 10, TimeSpan.Zero));
+        s.Listo.ShouldBeFalse(); // sin el campo cuenta como No
     }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData("true", true)]
+    [InlineData("1", true)]
+    [InlineData("0", false)]
+    [InlineData("quizas", false)]
+    [InlineData(null, false)]
+    public void ASoporte_Listo(object? valor, bool esperado) =>
+        MapeoSharePoint.ASoporte(Elemento(new() { ["Listo"] = valor })).Listo.ShouldBe(esperado);
+
+    [Fact]
+    public void ASoporte_ListoComoNumero() =>
+        MapeoSharePoint.ASoporte(Elemento(new() { ["Listo"] = 1m })).Listo.ShouldBeTrue();
 
     [Fact]
     public void AReporte_Y_APerfil()

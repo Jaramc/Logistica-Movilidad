@@ -71,7 +71,7 @@ public class LecturaSoportesIntegracionTests
     {
         var item = _sitio.CrearComo(oid, ListaSitio.Soportes, new Dictionary<string, object?>
         {
-            [CamposSp.ViajeLookupId] = viajeItem, [CamposSp.Tipo] = tipo, [CamposSp.ValorConductor] = valor,
+            [CamposSp.ViajeLookupId] = viajeItem, [CamposSp.Tipo] = tipo, [CamposSp.ValorConductor] = valor, [CamposSp.Listo] = true,
         });
         for (var i = 0; i < fotos.Length; i++) _sitio.Adjuntar(ListaSitio.Soportes, item, $"foto{i}.jpg", fotos[i]);
         return item;

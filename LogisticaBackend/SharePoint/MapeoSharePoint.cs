@@ -41,6 +41,12 @@ public static class CamposSp
     public const string CelularVendedor = "CelularVendedor";
     public const string CapturadoEn = "CapturadoEn";
 
+    /// <summary>
+    /// Sí/No, por defecto No. La app lo pone en Sí en un segundo guardado, cuando ya subieron todas
+    /// las fotos. La ingesta ignora los soportes con Listo = No.
+    /// </summary>
+    public const string Listo = "Listo";
+
     // Soportes (backend)
     public const string ValorLeido = "ValorLeido";
     public const string ProveedorLeido = "ProveedorLeido";
@@ -69,7 +75,8 @@ public record ViajeSp(
 
 public record SoporteSp(
     int Id, Guid? CreadoPor, DateTimeOffset? CreadoEn, int? ViajeId, string? Tipo, decimal? ValorConductor, string? Categoria,
-    string? Nota, string? NombreVendedor, string? DocumentoVendedor, string? CelularVendedor, DateTimeOffset? CapturadoEn);
+    string? Nota, string? NombreVendedor, string? DocumentoVendedor, string? CelularVendedor, DateTimeOffset? CapturadoEn,
+    bool Listo = false);
 
 public record PerfilSp(int Id, Guid? CreadoPor, DateTimeOffset? CreadoEn);
 
@@ -97,7 +104,8 @@ public static class MapeoSharePoint
         Entero(e.Campos, CamposSp.ViajeLookupId),
         Texto(e.Campos, CamposSp.Tipo), Decimal(e.Campos, CamposSp.ValorConductor), Texto(e.Campos, CamposSp.Categoria),
         Texto(e.Campos, CamposSp.Nota), Texto(e.Campos, CamposSp.NombreVendedor), Texto(e.Campos, CamposSp.DocumentoVendedor),
-        Texto(e.Campos, CamposSp.CelularVendedor), FechaHora(e.Campos, CamposSp.CapturadoEn));
+        Texto(e.Campos, CamposSp.CelularVendedor), FechaHora(e.Campos, CamposSp.CapturadoEn),
+        SiNo(e.Campos, CamposSp.Listo) ?? false);
 
     public static PerfilSp APerfil(ElementoSp e) => new(e.Id, e.CreadoPor, e.CreadoEn);
 
@@ -117,6 +125,18 @@ public static class MapeoSharePoint
         {
             decimal d => d,
             string s when decimal.TryParse(s, NumberStyles.Number, CultureInfo.InvariantCulture, out var d) => d,
+            _ => null,
+        } : null;
+
+    /// <summary>Campo Sí/No. Graph lo devuelve como booleano; null si falta o no se reconoce.</summary>
+    public static bool? SiNo(IReadOnlyDictionary<string, object?> campos, string nombre) =>
+        campos.TryGetValue(nombre, out var v) ? v switch
+        {
+            bool b => b,
+            decimal d => d != 0m,
+            string s when bool.TryParse(s.Trim(), out var b) => b,
+            string s when s.Trim() is "1" => true,
+            string s when s.Trim() is "0" => false,
             _ => null,
         } : null;
 

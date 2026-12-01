@@ -136,6 +136,11 @@ function Add-CampoFecha([string] $Lista, [string] $Nombre, [switch] $ConHora) {
     Add-CampoSiFalta -Lista $Lista -NombreInterno $Nombre -Tipo 'DateTime' -Atributos "Format=`"$formato`""
 }
 
+function Add-CampoSiNo([string] $Lista, [string] $Nombre, [bool] $PorDefecto = $false) {
+    $valor = if ($PorDefecto) { '1' } else { '0' }
+    Add-CampoSiFalta -Lista $Lista -NombreInterno $Nombre -Tipo 'Boolean' -Hijos "<Default>$valor</Default>"
+}
+
 function Add-CampoOpcion([string] $Lista, [string] $Nombre, [string[]] $Opciones) {
     $choices = ($Opciones | ForEach-Object { "<CHOICE>$(Get-XmlEscapado $_)</CHOICE>" }) -join ''
     Add-CampoSiFalta -Lista $Lista -NombreInterno $Nombre -Tipo 'Choice' -Atributos 'Format="Dropdown" FillInChoice="FALSE"' -Hijos "<CHOICES>$choices</CHOICES>"
@@ -296,6 +301,8 @@ Add-CampoMoneda 'Soportes' 'ValorConductor'
 Add-CampoOpcion -Lista 'Soportes' -Nombre 'Categoria' -Opciones $Categorias
 foreach ($c in 'Nota', 'NombreVendedor', 'DocumentoVendedor', 'CelularVendedor') { Add-CampoTexto 'Soportes' $c }
 Add-CampoFecha 'Soportes' 'CapturadoEn' -ConHora
+# La app lo pone en Sí en un segundo guardado, cuando ya subieron todas las fotos.
+Add-CampoSiNo 'Soportes' 'Listo'
 # Campos que escribe el backend
 Add-CampoNumero 'Soportes' 'IdSistema'
 foreach ($c in 'EstadoSistema', 'ProveedorLeido', 'MotivoRechazo') { Add-CampoTexto 'Soportes' $c }

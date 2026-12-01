@@ -67,7 +67,7 @@ public class Fase2E2ETests
         var item = _sitio.CrearComo(oid, ListaSitio.Soportes, new Dictionary<string, object?>
         {
             [CamposSp.ViajeLookupId] = viajeItem, [CamposSp.Tipo] = tipo, [CamposSp.ValorConductor] = valor,
-            [CamposSp.CapturadoEn] = "2026-11-02T13:45:10Z",
+            [CamposSp.CapturadoEn] = "2026-11-02T13:45:10Z", [CamposSp.Listo] = true,
         });
         _sitio.Adjuntar(ListaSitio.Soportes, item, nombreFoto, foto);
         return item;

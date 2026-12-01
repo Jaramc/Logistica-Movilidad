@@ -77,7 +77,7 @@ public class PublicacionSharePointIntegracionTests
         _fabrica.AzureSoportes.Programar(foto, new LecturaAzure(18_700m, "800197268-4", "PEAJE DE PRUEBA", new DateOnly(2026, 11, 2), 0.95m));
         var soporteItem = _sitio.CrearComo(oid, ListaSitio.Soportes, new Dictionary<string, object?>
         {
-            [CamposSp.ViajeLookupId] = viajeItem, [CamposSp.Tipo] = "TiquetePeaje", [CamposSp.ValorConductor] = 18_700m,
+            [CamposSp.ViajeLookupId] = viajeItem, [CamposSp.Tipo] = "TiquetePeaje", [CamposSp.ValorConductor] = 18_700m, [CamposSp.Listo] = true,
         });
         _sitio.Adjuntar(ListaSitio.Soportes, soporteItem, "peaje.jpg", foto);
         var reporte = _sitio.CrearComo(oid, ListaSitio.Reportes, new Dictionary<string, object?> { [CamposSp.Tipo] = "Otro", [CamposSp.Nota] = "Hola" });

@@ -56,11 +56,18 @@ Qué deja:
 | --- | --- | --- | --- | --- |
 | Placas | `Title` (placa) | — (la llena el backend) | No | No: los conductores solo leen |
 | Viajes | `Placa` (búsqueda), `Origen`, `Destino`, `Cliente`, `Manifiesto`, `Flete`, `AnticipoDeclarado`, `FechaInicio`, `FechaFin`, `EstadoApp` | `IdSistema`, `EstadoSistema`, `Semaforo`, `SaldoEstimado`, `TrasladosResumen`, `MensajeSistema` | Sí (foto de la planilla) | Sí |
-| Soportes | `Viaje` (búsqueda), `Tipo`, `ValorConductor`, `Categoria`, `Nota`, `NombreVendedor`, `DocumentoVendedor`, `CelularVendedor`, `CapturadoEn` | `IdSistema`, `EstadoSistema`, `ValorLeido`, `ProveedorLeido`, `MotivoRechazo` | Sí (fotos) | Sí |
+| Soportes | `Viaje` (búsqueda), `Tipo`, `ValorConductor`, `Categoria`, `Nota`, `NombreVendedor`, `DocumentoVendedor`, `CelularVendedor`, `CapturadoEn`, `Listo` (Sí/No, por defecto No) | `IdSistema`, `EstadoSistema`, `ValorLeido`, `ProveedorLeido`, `MotivoRechazo` | Sí (fotos) | Sí |
 | Perfiles | — (la app crea uno por conductor) | `IdSistema`, `SaldoActual`, `SaldoTexto`, `UltimosMovimientos`, `ActualizadoEn` | No | Sí |
 | Reportes | `Tipo`, `Viaje` (búsqueda), `Valor`, `Fecha`, `Nota` | `EstadoSistema`, `Respuesta` | No | Sí |
 
 En Viajes, Soportes, Perfiles y Reportes: *Leer solo los elementos creados por el usuario* y *Crear elementos y editar los creados por el usuario*, historial de versiones (solo versiones principales, límite 100), sin borradores y sin aprobación de contenido. Las monedas quedan en pesos colombianos sin decimales.
+
+### Cómo debe guardar la app (fotos en dos pasos)
+
+En Power Apps, el formulario guarda primero los campos del elemento y después sube los adjuntos. Si el backend leyera el elemento en medio, vería un soporte sin fotos o con solo una parte. Por eso la app marca el final con un segundo guardado:
+
+- **Soportes.** El primer guardado crea el elemento con `Listo = No` (el valor por defecto) y sube las fotos. Cuando el formulario terminó de subirlas todas, la app hace un segundo guardado que pone `Listo = Sí`. Mientras esté en No, el backend no procesa el soporte: no lo rechaza ni le escribe nada. Lo procesa en el primer ciclo después de que pase a Sí. Ese paso de No a Sí no cuenta como edición. Cualquier cambio posterior (otra foto, otro valor, o volver a No) sí se marca como `EditadoDespuesDeEnviar`.
+- **Planilla del viaje.** Igual: primero se sube la foto de la planilla como adjunto del viaje con `EstadoApp = Abierto`, y solo cuando la foto ya subió, un segundo guardado pone `EstadoApp = EnviadoARevision`. El backend solo envía el viaje a revisión con ese valor. Si llega sin foto, avisa en `MensajeSistema` y no cambia el estado.
 
 Las opciones de `Categoria` son las 16 categorías canónicas del sistema (`LogisticaBackend/Domain/Services/ConceptoNormalizer.cs`). Si cambian allá, cámbialas en el script y en la lista.
 

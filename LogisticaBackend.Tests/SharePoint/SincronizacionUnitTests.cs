@@ -73,6 +73,30 @@ public class SincronizacionUnitTests
         SnapshotSoporte.CamposCambiados(snapshot, Campos(87_000m)).ShouldBe([CamposSp.ValorConductor]);
     }
 
+    [Fact]
+    public void Listo_EntraEnLaHuellaYEnElSnapshot()
+    {
+        var listo = new Dictionary<string, object?>(Campos()) { [CamposSp.Listo] = true };
+        var noListo = new Dictionary<string, object?>(Campos()) { [CamposSp.Listo] = false };
+        SnapshotSoporte.Huella(listo, ["foto.jpg"]).ShouldNotBe(SnapshotSoporte.Huella(noListo, ["foto.jpg"]));
+
+        var snapshot = SnapshotSoporte.Crear(listo, [new AdjuntoRecibido("foto.jpg", new string('a', 64))]);
+        SnapshotSoporte.CamposCambiados(snapshot, listo).ShouldBeEmpty();
+        SnapshotSoporte.CamposCambiados(snapshot, noListo).ShouldBe([CamposSp.Listo]);
+    }
+
+    [Fact]
+    public void SnapshotSinUnCampo_NoLoCompara()
+    {
+        // Un snapshot guardado antes de que existiera Listo no marca el soporte como editado.
+        var anterior = SnapshotSoporte.Crear(Campos(), [new AdjuntoRecibido("foto.jpg", new string('a', 64))])
+            .Replace($",\"{CamposSp.Listo}\":null", "", StringComparison.Ordinal);
+        anterior.ShouldNotContain(CamposSp.Listo);
+        SnapshotSoporte.CamposCambiados(anterior, new Dictionary<string, object?>(Campos()) { [CamposSp.Listo] = true }).ShouldBeEmpty();
+        SnapshotSoporte.CamposCambiados(anterior, new Dictionary<string, object?>(Campos(87_000m)) { [CamposSp.Listo] = true })
+            .ShouldBe([CamposSp.ValorConductor]);
+    }
+
     // ------------------------------------------------------------------ planilla en borrador
 
     private static Viaje ViajeDePrueba() => new()

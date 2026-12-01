@@ -93,6 +93,7 @@ public class SincronizacionSharePointIntegracionTests
         [CamposSp.Categoria] = "PEAJES",
         [CamposSp.Nota] = "Peaje",
         [CamposSp.CapturadoEn] = "2026-11-02T13:45:10Z",
+        [CamposSp.Listo] = true,
     };
 
     private static byte[] Jpeg()
@@ -343,6 +344,24 @@ public class SincronizacionSharePointIntegracionTests
     }
 
     [Fact]
+    public async Task Viaje_FotoDeLaPlanillaConEstadoAbierto_NoSeEnviaARevisionHastaQueCambie()
+    {
+        var (_, item, viajeId) = await ViajeAbiertoAsync();
+        _sitio.Adjuntar(ListaSitio.Viajes, item, "planilla.jpg", Jpeg());
+
+        // La foto subió, pero la app aún no hizo el segundo guardado con EnviadoARevision.
+        await CicloAsync();
+        (await DbAsync(db => db.Viajes.Where(v => v.Id == viajeId).Select(v => v.Estado).SingleAsync())).ShouldBe(EstadoViaje.Abierto);
+        (await DbAsync(db => db.Planillas.AnyAsync(p => p.ViajeId == viajeId))).ShouldBeFalse();
+        (await DbAsync(db => db.SoporteArchivos.AnyAsync(a => a.ViajeId == viajeId))).ShouldBeFalse();
+
+        _sitio.EditarComo(ListaSitio.Viajes, item, new Dictionary<string, object?> { [CamposSp.EstadoApp] = CamposSp.EstadoAppEnviadoARevision });
+        await CicloAsync();
+        (await DbAsync(db => db.Viajes.Where(v => v.Id == viajeId).Select(v => v.Estado).SingleAsync())).ShouldBe(EstadoViaje.EnRevision);
+        (await DbAsync(db => db.Planillas.AnyAsync(p => p.ViajeId == viajeId))).ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task Viaje_EnviadoARevisionSinAdjunto_AvisaYNoCambiaElEstado()
     {
         var (_, item, viajeId) = await ViajeAbiertoAsync();
@@ -413,6 +432,70 @@ public class SincronizacionSharePointIntegracionTests
         }
         (await DbAsync(db => db.Soportes.CountAsync(s => s.SpItemId == item))).ShouldBe(1);
         (await AuditoriasAsync(AccionesAuditoria.SoporteRecibido, soporte.Id.ToString())).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Soporte_ConListoNo_SeIgnora_YAlPasarASiSeCreaConTodasLasFotosSinMarca()
+    {
+        var (c, viajeItem, _) = await ViajeAbiertoAsync();
+        var campos = CamposSoporte(viajeItem);
+        campos.Remove(CamposSp.Listo); // la app no lo envía: queda en No por defecto
+        var item = _sitio.CrearComo(c.Oid, ListaSitio.Soportes, campos);
+        _sitio.Campos(ListaSitio.Soportes, item)[CamposSp.Listo].ShouldBe(false);
+        var primera = Jpeg();
+        _sitio.Adjuntar(ListaSitio.Soportes, item, "foto1.jpg", primera);
+
+        // 1. Con una foto y Listo = No: no se crea, no se rechaza y no se le escribe nada.
+        await CicloAsync();
+        (await DbAsync(db => db.Soportes.AnyAsync(s => s.SpItemId == item))).ShouldBeFalse();
+        EscriturasEn(ListaSitio.Soportes, item).ShouldBe(0);
+        _sitio.Campos(ListaSitio.Soportes, item).ShouldNotContainKey(CamposSp.EstadoSistema);
+
+        // 2. Termina de subir la segunda foto y pone Listo = Sí: se crea con las dos y sin marca de edición.
+        var segunda = Jpeg();
+        _sitio.Adjuntar(ListaSitio.Soportes, item, "foto2.jpg", segunda);
+        _sitio.EditarComo(ListaSitio.Soportes, item, new Dictionary<string, object?> { [CamposSp.Listo] = true });
+        await CicloAsync();
+        await CicloAsync(); // las escrituras propias vuelven en el delta y no cuentan
+
+        var soporte = await DbAsync(db => db.Soportes.AsNoTracking().Include(s => s.Archivos).SingleAsync(s => s.SpItemId == item));
+        soporte.Archivos.Select(a => a.Sha256).Order().ShouldBe(new[] { primera, segunda }
+            .Select(f => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(f))).Order());
+        soporte.EditadoDespuesDeEnviar.ShouldBeFalse();
+        using (var snapshot = System.Text.Json.JsonDocument.Parse(soporte.SnapshotOriginal))
+        {
+            snapshot.RootElement.GetProperty("campos").GetProperty(CamposSp.Listo).GetBoolean().ShouldBeTrue();
+        }
+        (await AuditoriasAsync(AccionesAuditoria.SoporteEditadoDespuesDeEnviar, soporte.Id.ToString())).ShouldBe(0);
+
+        // 3. Una foto nueva después de Listo = Sí sí se marca.
+        _sitio.Adjuntar(ListaSitio.Soportes, item, "foto3.jpg", Jpeg());
+        await CicloAsync();
+
+        var editado = await DbAsync(db => db.Soportes.AsNoTracking().Include(s => s.Archivos).SingleAsync(s => s.SpItemId == item));
+        editado.EditadoDespuesDeEnviar.ShouldBeTrue();
+        editado.Archivos.Count.ShouldBe(3);
+        editado.SnapshotOriginal.ShouldBe(soporte.SnapshotOriginal);
+        (await AuditoriasAsync(AccionesAuditoria.SoporteEditadoDespuesDeEnviar, soporte.Id.ToString())).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Soporte_DeOtroConductorConListoNo_NoSeAuditaHastaQuePaseASi()
+    {
+        var (_, viajeDeC01, viajeId) = await ViajeAbiertoAsync();
+        var c02 = await ConductorAsync();
+        var campos = CamposSoporte(viajeDeC01);
+        campos[CamposSp.Listo] = false;
+        var item = _sitio.CrearComo(c02.Oid, ListaSitio.Soportes, campos);
+        _sitio.Adjuntar(ListaSitio.Soportes, item, "foto.jpg", Jpeg());
+
+        await CicloAsync();
+        EscriturasEn(ListaSitio.Soportes, item).ShouldBe(0);
+        (await AuditoriasAsync(AccionesAuditoria.SoporteSospechoso, viajeId.ToString())).ShouldBe(0);
+
+        _sitio.EditarComo(ListaSitio.Soportes, item, new Dictionary<string, object?> { [CamposSp.Listo] = true });
+        await CicloAsync();
+        _sitio.Campos(ListaSitio.Soportes, item)[CamposSp.MotivoRechazo].ShouldBe("Este viaje no es tuyo.");
     }
 
     [Fact]

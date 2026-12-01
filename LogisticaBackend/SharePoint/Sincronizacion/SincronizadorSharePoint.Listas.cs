@@ -266,6 +266,10 @@ public sealed partial class SincronizadorSharePoint
             return;
         }
 
+        // La app crea el soporte con Listo = No, sube las fotos y en un segundo guardado lo pone en Sí.
+        // Mientras siga en No no se rechaza ni se le escribe nada: se procesa cuando cambie a Sí.
+        if (!MapeoSharePoint.ASoporte(e).Listo) return;
+
         var conductor = await ConductorAsync(e.CreadoPor, ct);
         if (conductor is null)
         {

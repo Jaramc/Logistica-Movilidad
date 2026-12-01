@@ -60,6 +60,8 @@ public sealed class SitioViajesFalso : ISitioViajes
                 Id = id, CreadoPor = usuario, CreadoEn = ahora, ModificadoEn = ahora, ModificadoPor = usuario,
                 Campos = Normalizar(campos), Version = ++_version,
             };
+            // Como la columna de SharePoint: Listo es No por defecto.
+            if (lista == ListaSitio.Soportes) elemento.Campos.TryAdd(CamposSp.Listo, false);
             elemento.Versiones.Add(new VersionSp("1.0", ahora, usuario == IdAplicacion ? null : usuario));
             _listas[lista][id] = elemento;
             return id;

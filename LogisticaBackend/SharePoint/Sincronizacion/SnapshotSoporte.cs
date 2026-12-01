@@ -18,7 +18,7 @@ public static class SnapshotSoporte
     public static readonly IReadOnlyList<string> CamposApp =
     [
         CamposSp.ViajeLookupId, CamposSp.Tipo, CamposSp.ValorConductor, CamposSp.Categoria, CamposSp.Nota,
-        CamposSp.NombreVendedor, CamposSp.DocumentoVendedor, CamposSp.CelularVendedor, CamposSp.CapturadoEn,
+        CamposSp.NombreVendedor, CamposSp.DocumentoVendedor, CamposSp.CelularVendedor, CamposSp.CapturadoEn, CamposSp.Listo,
     ];
 
     private static readonly JsonSerializerOptions Opciones = new() { WriteIndented = false };
@@ -63,7 +63,10 @@ public static class SnapshotSoporte
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(texto)));
     }
 
-    /// <summary>Nombres de los campos de la app cuyo valor actual difiere del snapshot.</summary>
+    /// <summary>
+    /// Nombres de los campos de la app cuyo valor actual difiere del snapshot. Un campo que el
+    /// snapshot no tiene (snapshot anterior a que existiera el campo, como Listo) no se compara.
+    /// </summary>
     public static IReadOnlyList<string> CamposCambiados(string snapshot, IReadOnlyDictionary<string, object?> camposActuales)
     {
         using var doc = JsonDocument.Parse(snapshot);
@@ -72,8 +75,8 @@ public static class SnapshotSoporte
         var cambiados = new List<string>();
         foreach (var (nombre, valor) in actuales)
         {
-            var original = originales.TryGetProperty(nombre, out var o) ? o.GetRawText() : "null";
-            if (original != JsonSerializer.Serialize(valor, Opciones)) cambiados.Add(nombre);
+            if (!originales.TryGetProperty(nombre, out var original)) continue;
+            if (original.GetRawText() != JsonSerializer.Serialize(valor, Opciones)) cambiados.Add(nombre);
         }
         return cambiados;
     }

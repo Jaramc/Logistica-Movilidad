@@ -68,7 +68,7 @@ public class PanelSoportesIntegracionTests
         _fabrica.AzureSoportes.Programar(foto, new LecturaAzure(18_700m, "800197268-4", "PEAJE DE PRUEBA", new DateOnly(2026, 11, 2), 0.95m));
         var soporteItem = _sitio.CrearComo(oid, ListaSitio.Soportes, new Dictionary<string, object?>
         {
-            [CamposSp.ViajeLookupId] = viajeItem, [CamposSp.Tipo] = "TiquetePeaje", [CamposSp.ValorConductor] = 20_000m,
+            [CamposSp.ViajeLookupId] = viajeItem, [CamposSp.Tipo] = "TiquetePeaje", [CamposSp.ValorConductor] = 20_000m, [CamposSp.Listo] = true,
         });
         _sitio.Adjuntar(ListaSitio.Soportes, soporteItem, "peaje.jpg", foto);
         _sitio.CrearComo(oid, ListaSitio.Reportes, new Dictionary<string, object?> { [CamposSp.Tipo] = "TrasladoFaltante", [CamposSp.Valor] = 100_000m });
