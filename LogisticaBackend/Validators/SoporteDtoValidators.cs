@@ -13,6 +13,10 @@ public class AceptarSoporteDtoValidator : AbstractValidator<AceptarSoporteDto>
         RuleFor(x => x.ValorAceptado!.Value).InclusiveBetween(0m, tope).When(x => x.ValorAceptado is not null)
             .WithName("valorAceptado").WithMessage($"El valor aceptado debe estar entre 0 y {tope:N0}.");
         RuleFor(x => x.Justificacion).MaximumLength(300).WithMessage("La justificación no puede exceder 300 caracteres.");
+        RuleFor(x => x.Categoria)
+            .Must(c => Domain.Services.ConceptoNormalizer.CategoriasCanonicas.Contains(c!.Trim().ToUpperInvariant()))
+            .When(x => !string.IsNullOrWhiteSpace(x.Categoria))
+            .WithMessage("La categoría no es válida.");
     }
 }
 

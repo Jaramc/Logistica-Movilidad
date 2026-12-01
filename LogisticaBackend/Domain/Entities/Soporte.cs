@@ -56,6 +56,12 @@ public class Soporte
     // Revisión de la administración (bloque 8)
     public decimal? ValorAceptado { get; set; }
 
+    /// <summary>
+    /// Categoría que la administración corrigió al aceptar (fase 3). Null si dejó la del conductor,
+    /// que nunca se sobrescribe. La conciliación usa esta si existe.
+    /// </summary>
+    public string? CategoriaCorregida { get; set; }
+
     /// <summary>Obligatoria si se acepta un valor distinto del leído.</summary>
     public string? JustificacionAceptacion { get; set; }
     public Guid? AceptadoPorUsuarioId { get; set; }

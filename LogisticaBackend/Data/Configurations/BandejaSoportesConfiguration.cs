@@ -26,6 +26,7 @@ public class SoporteConfiguration : IEntityTypeConfiguration<Soporte>
         builder.Property(x => x.Tipo).HasColumnName("tipo").HasConversion<string>().HasMaxLength(30).IsRequired();
         builder.Property(x => x.ValorConductor).HasColumnName("valor_conductor").HasPrecision(14, 2).IsRequired();
         builder.Property(x => x.CategoriaConductor).HasColumnName("categoria_conductor").HasMaxLength(60);
+        builder.Property(x => x.CategoriaCorregida).HasColumnName("categoria_corregida").HasMaxLength(20);
         builder.Property(x => x.Nota).HasColumnName("nota").HasMaxLength(500);
         builder.Property(x => x.NombreVendedor).HasColumnName("nombre_vendedor").HasMaxLength(150);
         builder.Property(x => x.DocumentoVendedor).HasColumnName("documento_vendedor").HasMaxLength(30);

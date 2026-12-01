@@ -111,7 +111,14 @@ public class SoportesController : ControllerBase
             });
         }
 
-        var anterior = new { estado = soporte.Estado.ToString(), soporte.ValorAceptado };
+        var anterior = new { estado = soporte.Estado.ToString(), soporte.ValorAceptado, soporte.CategoriaCorregida };
+        // Corrección de la categoría (fase 3): la del conductor se conserva; si la corregida es la
+        // misma, no se guarda nada. Sin el campo, queda la corrección que hubiera.
+        if (!string.IsNullOrWhiteSpace(dto.Categoria))
+        {
+            var corregida = dto.Categoria.Trim().ToUpperInvariant();
+            soporte.CategoriaCorregida = corregida == ConciliacionViaje.Categoria(soporte.CategoriaConductor) ? null : corregida;
+        }
         var usuarioId = IdActual();
         soporte.Estado = EstadoSoporte.Aceptado;
         soporte.ValorAceptado = valor;
@@ -125,7 +132,7 @@ public class SoportesController : ControllerBase
         await _db.SaveChangesAsync(cancellationToken);
 
         await _auditoria.RegistrarAsync(AccionesAuditoria.SoporteAceptado, true, usuarioId, "Soporte", soporte.Id.ToString(),
-            new { anterior, valorAceptado = valor, soporte.ValorLeido, justificacion }, cancellationToken);
+            new { anterior, valorAceptado = valor, soporte.ValorLeido, justificacion, soporte.CategoriaConductor, soporte.CategoriaCorregida }, cancellationToken);
         return Ok(await DtoAsync(soporte.Id, cancellationToken));
     }
 
@@ -239,7 +246,8 @@ public class SoportesController : ControllerBase
             s.EditadoDespuesDeEnviar, s.Version,
             s.Archivos.OrderBy(a => a.Id).Select(a => new ArchivoSoporteDto(a.Id, a.NombreArchivo, a.ContentType, a.TamanoBytes,
                 $"/api/soportes/{s.Id}/archivos/{a.Id}", originales.Contains(a.Sha256))).ToList(),
-            s.Marcas.OrderBy(m => m.Id).Select(m => new MarcaSoporteDto(m.Tipo.ToString(), m.Detalle)).ToList());
+            s.Marcas.OrderBy(m => m.Id).Select(m => new MarcaSoporteDto(m.Tipo.ToString(), m.Detalle)).ToList(),
+            s.CategoriaCorregida);
     }
 
     private Guid? IdActual()

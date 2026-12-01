@@ -39,6 +39,10 @@ public class AppDbContext : IdentityDbContext<Usuario, IdentityRole<Guid>, Guid>
     public DbSet<PublicacionElemento> PublicacionesElementos => Set<PublicacionElemento>();
     public DbSet<PublicacionPendiente> PublicacionesPendientes => Set<PublicacionPendiente>();
 
+    // Conciliación (fase 3)
+    /// <summary>Se anulan, nunca se borran (trigger).</summary>
+    public DbSet<JustificacionSinSoporte> JustificacionesSinSoporte => Set<JustificacionSinSoporte>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -50,6 +54,7 @@ public class AppDbContext : IdentityDbContext<Usuario, IdentityRole<Guid>, Guid>
         modelBuilder.ApplyConfiguration(new ConductorConfiguration());
         modelBuilder.ApplyConfiguration(new VehiculoConfiguration());
         modelBuilder.ApplyConfiguration(new ViajeConfiguration());
+        modelBuilder.ApplyConfiguration(new JustificacionSinSoporteConfiguration());
         modelBuilder.ApplyConfiguration(new TrasladoConfiguration());
         modelBuilder.ApplyConfiguration(new PagoSaldoConfiguration());
         modelBuilder.ApplyConfiguration(new MovimientoSaldoConfiguration());

@@ -54,6 +54,10 @@ public static class AccionesAuditoria
     public const string SoporteAceptado = "SoporteAceptado";
     public const string SoporteRechazado = "SoporteRechazado";
     public const string ReporteConductorAtendido = "ReporteConductorAtendido";
+
+    // Conciliación (fase 3)
+    public const string JustificacionRegistrada = "JustificacionRegistrada";
+    public const string JustificacionAnulada = "JustificacionAnulada";
 }
 
 public interface IAuditoriaService

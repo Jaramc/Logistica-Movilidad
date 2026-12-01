@@ -52,3 +52,24 @@ public class ConsultaViajesDtoValidator : AbstractValidator<ConsultaViajesDto>
             .WithMessage("La fecha final debe ser igual o posterior a la inicial.");
     }
 }
+
+public class RegistrarJustificacionDtoValidator : AbstractValidator<RegistrarJustificacionDto>
+{
+    public RegistrarJustificacionDtoValidator()
+    {
+        RuleFor(x => x.Categoria).NotEmpty()
+            .Must(c => Domain.Services.ConceptoNormalizer.CategoriasCanonicas.Contains(c?.Trim().ToUpperInvariant()))
+            .WithMessage("La categoría no es válida.");
+        // El tope (la diferencia sin soporte de la categoría) se revisa en el controlador, con la conciliación.
+        RuleFor(x => x.Valor).GreaterThan(0m).WithMessage("El valor debe ser mayor que 0.");
+        RuleFor(x => x.Texto).NotEmpty().WithMessage("La justificación es obligatoria.").MaximumLength(500);
+    }
+}
+
+public class AnularJustificacionDtoValidator : AbstractValidator<AnularJustificacionDto>
+{
+    public AnularJustificacionDtoValidator()
+    {
+        RuleFor(x => x.Motivo).NotEmpty().WithMessage("El motivo de la anulación es obligatorio.").MaximumLength(500);
+    }
+}

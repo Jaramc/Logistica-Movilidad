@@ -22,7 +22,9 @@ public record ViajeDetalleDto(
     decimal AnticipoTraslados, int? PlanillaId, List<TrasladoDto> Traslados,
     decimal? AnticipoDeclarado = null, bool DesdeApp = false,
     /// <summary>La planilla llegó de la app y nadie la ha revisado: hay que abrirla en el procesador antes de aprobar.</summary>
-    bool PlanillaPendiente = false
+    bool PlanillaPendiente = false,
+    /// <summary>Planilla o Soportes (fase 3).</summary>
+    string ModoLiquidacion = "Planilla"
 );
 
 public record AprobarViajeRespuestaDto(ViajeDetalleDto Viaje, List<string>? Advertencias);

@@ -171,6 +171,7 @@ public class SincronizacionSharePointIntegracionTests
         viaje.ConductorId.ShouldBe(c.Id);
         viaje.VehiculoId.ShouldBe(vehiculoId);
         viaje.Estado.ShouldBe(EstadoViaje.Abierto);
+        viaje.ModoLiquidacion.ShouldBe(ModoLiquidacion.Soportes); // fase 3: los viajes de la app se liquidan con los soportes
         viaje.Origen.ShouldBe("BOGOTA");
         viaje.Cliente.ShouldBe("CLIENTE UNO");
         viaje.Manifiesto.ShouldBe("MAN-001");

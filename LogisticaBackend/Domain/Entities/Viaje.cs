@@ -32,6 +32,9 @@ public class Viaje
 
     public EstadoViaje Estado { get; set; } = EstadoViaje.Abierto;
 
+    /// <summary>Planilla para los viajes del panel; Soportes para los que llegan de la app (fase 3).</summary>
+    public ModoLiquidacion ModoLiquidacion { get; set; } = ModoLiquidacion.Planilla;
+
     /// <summary>Saldo del viaje (= Σ gastos aceptados − anticipo). Null hasta que se aprueba.</summary>
     public decimal? SaldoViaje { get; set; }
 
@@ -56,4 +59,5 @@ public class Viaje
 
     public ICollection<Traslado> Traslados { get; set; } = new List<Traslado>();
     public PlanillaViaje? Planilla { get; set; }
+    public ICollection<JustificacionSinSoporte> Justificaciones { get; set; } = new List<JustificacionSinSoporte>();
 }

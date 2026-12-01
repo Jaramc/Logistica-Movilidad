@@ -19,7 +19,10 @@ public interface ICuentaConductorService
     Task<MovimientoSaldo> RegistrarSaldoInicialAsync(
         int conductorId, decimal valor, DateOnly fechaCorte, string justificacion, Guid? usuarioId, CancellationToken cancellationToken = default);
 
-    /// <summary>Calcula el saldo del viaje (TotalGastos de la planilla − Σ traslados) y crea el movimiento CierreViaje.</summary>
+    /// <summary>
+    /// Calcula el saldo del viaje y crea el movimiento CierreViaje. Modo Planilla: TotalGastos de la
+    /// planilla − Σ traslados. Modo Soportes: el saldo calculado de la conciliación.
+    /// </summary>
     Task<CierreViajeResultado> CerrarViajeAsync(int viajeId, Guid? usuarioId, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -65,12 +68,14 @@ public sealed class CuentaConductorService : ICuentaConductorService
     private readonly AppDbContext _db;
     private readonly TimeProvider _reloj;
     private readonly IAuditoriaService _auditoria;
+    private readonly IConciliacionService _conciliacion;
 
-    public CuentaConductorService(AppDbContext db, TimeProvider reloj, IAuditoriaService auditoria)
+    public CuentaConductorService(AppDbContext db, TimeProvider reloj, IAuditoriaService auditoria, IConciliacionService conciliacion)
     {
         _db = db;
         _reloj = reloj;
         _auditoria = auditoria;
+        _conciliacion = conciliacion;
     }
 
     public async Task<MovimientoSaldo> RegistrarSaldoInicialAsync(
@@ -121,7 +126,11 @@ public sealed class CuentaConductorService : ICuentaConductorService
         }
 
         var anticipoTraslados = CalculadoraLiquidacion.Redondear(viaje.Traslados.Sum(t => t.Valor));
-        var saldoViaje = CuentaConductorCalculos.SaldoViaje(viaje.Planilla.TotalGastos, anticipoTraslados);
+        // Modo Soportes (fase 3): el soporte manda. El saldo es el calculado por la conciliación y la
+        // planilla queda solo como declarado. Modo Planilla: como en la fase 1.
+        var saldoViaje = viaje.ModoLiquidacion == ModoLiquidacion.Soportes
+            ? (await _conciliacion.CalcularAsync(viaje.Id, viaje.Flete, cancellationToken)).SaldoViajeCalculado
+            : CuentaConductorCalculos.SaldoViaje(viaje.Planilla.TotalGastos, anticipoTraslados);
         var fechaCorte = viaje.FechaFin ?? viaje.Planilla.FechaFinal;
         var ahora = _reloj.GetUtcNow().UtcDateTime;
 
@@ -143,7 +152,7 @@ public sealed class CuentaConductorService : ICuentaConductorService
         // viaje sigue siendo la misma instancia rastreada: SincronizarEstadosViajesAsync ya actualizó
         // su Estado (a Saldado) si la compensación dejó la partida en 0.
         await _auditoria.RegistrarAsync(AccionesAuditoria.ViajeCerrado, true, usuarioId, "Viaje", viajeId.ToString(),
-            new { viajeId, saldoViaje, estado = viaje.Estado.ToString() }, cancellationToken);
+            new { viajeId, saldoViaje, estado = viaje.Estado.ToString(), modo = viaje.ModoLiquidacion.ToString() }, cancellationToken);
 
         return new CierreViajeResultado(saldoViaje, viaje.Estado, anticipoTraslados, viaje.Planilla.Anticipo);
     }

@@ -163,7 +163,7 @@ public class PublicacionSharePointIntegracionTests
         var viaje = _sitio.Campos(ListaSitio.Viajes, e.ViajeItem);
         viaje[CamposSp.IdSistema].ShouldBe((decimal)e.ViajeId);
         viaje[CamposSp.EstadoSistema].ShouldBe("Abierto");
-        viaje[CamposSp.SaldoEstimado].ShouldBe(18_700m - 500_000m);
+        viaje[CamposSp.SaldoEstimado].ShouldBe(18_700m + 100_000m - 500_000m); // fase 3: soportes + 10 % del flete − traslados
         viaje[CamposSp.TrasladosResumen].ShouldBe("02/11/2026 · $500.000 · Transferencia");
         ((string)viaje[CamposSp.MensajeSistema]!).ShouldStartWith("Viaje abierto.");
 
@@ -318,7 +318,7 @@ public class PublicacionSharePointIntegracionTests
         var nuevas = EscriturasDesde(antes);
         nuevas.Select(x => (x.Lista, x.Id)).ShouldBe([(ListaSitio.Viajes, e.ViajeItem), (ListaSitio.Perfiles, e.PerfilItem)]);
         nuevas[0].Campos.Keys.Order().ShouldBe([CamposSp.SaldoEstimado, CamposSp.TrasladosResumen]);
-        nuevas[0].Campos[CamposSp.SaldoEstimado].ShouldBe(18_700m - 250_000m);
+        nuevas[0].Campos[CamposSp.SaldoEstimado].ShouldBe(18_700m + 100_000m - 250_000m);
         nuevas[1].Campos.Keys.ShouldBe([CamposSp.ActualizadoEn]); // el saldo del perfil no cambió
         nuevas.ShouldNotContain(x => x.Lista == ListaSitio.Soportes || x.Lista == ListaSitio.Reportes);
     }

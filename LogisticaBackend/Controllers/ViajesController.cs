@@ -232,7 +232,8 @@ public class ViajesController : ControllerBase
             v.Origen, v.Destino, v.Cliente, v.Manifiesto, v.Flete, v.FechaInicio, v.FechaFin, v.Estado.ToString(),
             v.SaldoViaje, pendiente, anticipoTraslados, v.Planilla?.Id,
             v.Traslados.OrderBy(t => t.Fecha).Select(t => new TrasladoDto(t.Id, t.Fecha, t.Valor, t.Medio.ToString(), t.Nota, t.CreadoEn)).ToList(),
-            v.AnticipoDeclarado, v.SpItemId is not null, v.Planilla?.EstadoRevision == EstadoRevision.Pendiente);
+            v.AnticipoDeclarado, v.SpItemId is not null, v.Planilla?.EstadoRevision == EstadoRevision.Pendiente,
+            v.ModoLiquidacion.ToString());
     }
 
     private Guid? IdActual()

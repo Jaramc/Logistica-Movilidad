@@ -123,6 +123,8 @@ public sealed partial class SincronizadorSharePoint
             FechaInicio = fechaInicio,
             Estado = EstadoViaje.Abierto,
             SpItemId = e.Id,
+            // Los viajes de la app se liquidan con los soportes (fase 3).
+            ModoLiquidacion = ModoLiquidacion.Soportes,
         };
         _db.Viajes.Add(viaje);
 

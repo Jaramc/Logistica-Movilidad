@@ -70,7 +70,10 @@ builder.Services.AddSingleton(sp =>
 builder.Services.AddOptions<LiquidacionesOptions>()
     .Bind(builder.Configuration.GetSection(LiquidacionesOptions.SectionName))
     .Validate(o => o.TopeValorMonetario > 0 && o.TopeSaldo > 0 && o.MaximoRenglonesGasto > 0, "Liquidaciones: valores inválidos.")
+    .Validate(o => o.PorcentajeFlete is >= 0m and < 1m, "Liquidaciones: PorcentajeFlete debe estar entre 0 y 1.")
+    .Validate(o => Enum.IsDefined(o.RedondeoPorcentaje), "Liquidaciones: RedondeoPorcentaje debe ser Abajo o Cercano.")
     .ValidateOnStart();
+builder.Services.AddScoped<IConciliacionService, ConciliacionService>();
 builder.Services.AddScoped<IPlanillaOcrService, PlanillaOcrService>();
 builder.Services.AddScoped<IExcelExportService, ExcelExportService>();
 builder.Services.AddHttpContextAccessor();
