@@ -20,9 +20,12 @@ public class ViajesController : ControllerBase
     private readonly ICuentaConductorService _cuenta;
     private readonly IAuditoriaService _auditoria;
     private readonly TimeProvider _reloj;
+    private readonly IReevaluadorAlertas _alertas;
 
-    public ViajesController(AppDbContext db, ICuentaConductorService cuenta, IAuditoriaService auditoria, TimeProvider reloj)
+    public ViajesController(AppDbContext db, ICuentaConductorService cuenta, IAuditoriaService auditoria, TimeProvider reloj,
+        IReevaluadorAlertas alertas)
     {
+        _alertas = alertas;
         _db = db;
         _cuenta = cuenta;
         _auditoria = auditoria;
@@ -161,7 +164,7 @@ public class ViajesController : ControllerBase
         // este guardado, el xmin no coincide y EF lanza DbUpdateConcurrencyException (409), sin traslado.
         viaje.ActualizadoEn = ahora;
         Outbox.Encolar(_db, viaje.ConductorId, "TrasladoRegistrado", ahora);
-        await _db.SaveChangesAsync(cancellationToken);
+        await _alertas.EnTransaccionAsync(id, () => _db.SaveChangesAsync(cancellationToken), cancellationToken);
 
         await _auditoria.RegistrarAsync(AccionesAuditoria.TrasladoRegistrado, true, IdActual(), "Traslado", traslado.Id.ToString(),
             new { viajeId = id, traslado.Valor }, cancellationToken);

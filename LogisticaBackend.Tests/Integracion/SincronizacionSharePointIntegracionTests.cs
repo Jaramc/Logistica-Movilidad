@@ -552,6 +552,46 @@ public class SincronizacionSharePointIntegracionTests
     }
 
     [Fact]
+    public async Task Soporte_DeViajeAprobado_DejaUnaAlertaA15AunqueVuelvaEnElDelta()
+    {
+        var (c, viajeItem, viajeId) = await ViajeAbiertoAsync();
+        await DbAsync(db => db.Viajes.Where(v => v.Id == viajeId).ExecuteUpdateAsync(s => s.SetProperty(v => v.Estado, EstadoViaje.Aprobado)));
+        var item = _sitio.CrearComo(c.Oid, ListaSitio.Soportes, CamposSoporte(viajeItem, 45_000m));
+        _sitio.Adjuntar(ListaSitio.Soportes, item, "foto.jpg", Jpeg());
+
+        // El rechazo escribe en el elemento y vuelve en el delta del segundo ciclo.
+        await CicloAsync();
+        await CicloAsync();
+
+        var alertas = await DbAsync(db => db.AlertasViaje.AsNoTracking().Where(a => a.ViajeId == viajeId && a.Codigo == "A15").ToListAsync());
+        var a15 = alertas.ShouldHaveSingleItem();
+        a15.Clave.ShouldBe($"A15:sp:{item}");
+        a15.Estado.ShouldBe(EstadoAlerta.Abierta);
+        a15.Detalle.ShouldContain("$45.000");
+        // Nada de la alerta se publica: el conductor solo ve el rechazo.
+        _sitio.Campos(ListaSitio.Soportes, item).Values.OfType<string>().ShouldAllBe(v => !v.Contains("A15") && !v.Contains("alerta"));
+    }
+
+    [Fact]
+    public async Task Soporte_ReciboInformalSinDocumento_IngestaYLecturaDejanA12()
+    {
+        var (c, viajeItem, viajeId) = await ViajeAbiertoAsync();
+        var campos = CamposSoporte(viajeItem, 30_000m, "ReciboInformal");
+        campos[CamposSp.NombreVendedor] = "TIENDA DE LA VIA";
+        var item = _sitio.CrearComo(c.Oid, ListaSitio.Soportes, campos);
+        _sitio.Adjuntar(ListaSitio.Soportes, item, "recibo.jpg", Jpeg());
+
+        await CicloAsync();
+
+        var soporte = await DbAsync(db => db.Soportes.AsNoTracking().SingleAsync(s => s.SpItemId == item));
+        soporte.Estado.ShouldBe(EstadoSoporte.Leido);
+        var a12 = await DbAsync(db => db.AlertasViaje.AsNoTracking().SingleAsync(a => a.ViajeId == viajeId && a.Codigo == "A12"));
+        a12.Clave.ShouldBe($"A12:soporte:{soporte.Id}");
+        a12.SoporteId.ShouldBe(soporte.Id);
+        a12.Detalle.ShouldContain("no tiene el documento");
+    }
+
+    [Fact]
     public async Task Soporte_SinFoto_QuedaPendienteYSeRecibeAlAdjuntarla()
     {
         var (c, viajeItem, _) = await ViajeAbiertoAsync();

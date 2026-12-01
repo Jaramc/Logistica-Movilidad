@@ -42,6 +42,7 @@ public class AppDbContext : IdentityDbContext<Usuario, IdentityRole<Guid>, Guid>
     // Conciliación (fase 3)
     /// <summary>Se anulan, nunca se borran (trigger).</summary>
     public DbSet<JustificacionSinSoporte> JustificacionesSinSoporte => Set<JustificacionSinSoporte>();
+    public DbSet<AlertaViaje> AlertasViaje => Set<AlertaViaje>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -55,6 +56,7 @@ public class AppDbContext : IdentityDbContext<Usuario, IdentityRole<Guid>, Guid>
         modelBuilder.ApplyConfiguration(new VehiculoConfiguration());
         modelBuilder.ApplyConfiguration(new ViajeConfiguration());
         modelBuilder.ApplyConfiguration(new JustificacionSinSoporteConfiguration());
+        modelBuilder.ApplyConfiguration(new AlertaViajeConfiguration());
         modelBuilder.ApplyConfiguration(new TrasladoConfiguration());
         modelBuilder.ApplyConfiguration(new PagoSaldoConfiguration());
         modelBuilder.ApplyConfiguration(new MovimientoSaldoConfiguration());

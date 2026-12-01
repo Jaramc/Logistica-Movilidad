@@ -25,6 +25,7 @@ public sealed class LectorSoportes(
     ILectorDocumentosAzure azure,
     TimeProvider reloj,
     IHostEnvironment entorno,
+    IReevaluadorAlertas alertas,
     ILogger<LectorSoportes> log)
 {
     /// <summary>Diferencia máxima entre el valor del conductor y el leído antes de marcar.</summary>
@@ -58,6 +59,7 @@ public sealed class LectorSoportes(
                     if (await LeerAsync(id, cancellationToken))
                     {
                         await db.SaveChangesAsync(cancellationToken);
+                        await ReevaluarAsync(id, cancellationToken);
                         await transaccion.CommitAsync(cancellationToken);
                         leidos++;
                     }
@@ -121,6 +123,7 @@ public sealed class LectorSoportes(
                 Marcar(soporte, TipoMarcaSoporte.LecturaFallida, $"No se pudo leer después de {soporte.IntentosLectura} intentos.");
             }
             await db.SaveChangesAsync(ct);
+            if (agotado) await ReevaluarAsync(soporteId, ct);
             await transaccion.CommitAsync(ct);
             return agotado;
         }
@@ -133,6 +136,13 @@ public sealed class LectorSoportes(
         {
             db.ChangeTracker.Clear();
         }
+    }
+
+    /// <summary>Fase 3: las alertas del viaje del soporte se reevalúan en la misma transacción que la lectura.</summary>
+    private async Task<IReadOnlyList<CambioAlerta>> ReevaluarAsync(int soporteId, CancellationToken ct)
+    {
+        var viajeId = await db.Soportes.Where(s => s.Id == soporteId).Select(s => s.ViajeId).FirstAsync(ct);
+        return await alertas.ReevaluarAsync(viajeId, ct);
     }
 
     private Task<Soporte> CargarAsync(int soporteId, CancellationToken ct) =>

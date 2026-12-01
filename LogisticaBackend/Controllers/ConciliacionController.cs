@@ -20,9 +20,12 @@ public class ConciliacionController : ControllerBase
     private readonly IConciliacionService _conciliacion;
     private readonly IAuditoriaService _auditoria;
     private readonly TimeProvider _reloj;
+    private readonly IReevaluadorAlertas _alertas;
 
-    public ConciliacionController(AppDbContext db, IConciliacionService conciliacion, IAuditoriaService auditoria, TimeProvider reloj)
+    public ConciliacionController(AppDbContext db, IConciliacionService conciliacion, IAuditoriaService auditoria, TimeProvider reloj,
+        IReevaluadorAlertas alertas)
     {
+        _alertas = alertas;
         _db = db;
         _conciliacion = conciliacion;
         _auditoria = auditoria;
@@ -81,7 +84,7 @@ public class ConciliacionController : ControllerBase
         // Reescribe la fila del viaje: dos justificaciones simultáneas (o una aprobación) chocan por
         // el xmin y la segunda recibe 409, así no se pasa del tope entre las dos.
         viaje.ActualizadoEn = ahora;
-        await _db.SaveChangesAsync(cancellationToken);
+        await _alertas.EnTransaccionAsync(id, () => _db.SaveChangesAsync(cancellationToken), cancellationToken);
 
         await _auditoria.RegistrarAsync(AccionesAuditoria.JustificacionRegistrada, true, IdActual(), "Viaje", id.ToString(),
             new { viajeId = id, justificacionId = justificacion.Id, categoria, valor }, cancellationToken);
@@ -113,7 +116,7 @@ public class ConciliacionController : ControllerBase
         justificacion.AnuladaPorUsuarioId = IdActual();
         justificacion.MotivoAnulacion = dto.Motivo.Trim();
         viaje.ActualizadoEn = ahora;
-        await _db.SaveChangesAsync(cancellationToken);
+        await _alertas.EnTransaccionAsync(id, () => _db.SaveChangesAsync(cancellationToken), cancellationToken);
 
         await _auditoria.RegistrarAsync(AccionesAuditoria.JustificacionAnulada, true, IdActual(), "Viaje", id.ToString(),
             new { viajeId = id, justificacionId, justificacion.Categoria, justificacion.Valor }, cancellationToken);

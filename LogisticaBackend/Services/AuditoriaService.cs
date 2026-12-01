@@ -58,6 +58,8 @@ public static class AccionesAuditoria
     // Conciliación (fase 3)
     public const string JustificacionRegistrada = "JustificacionRegistrada";
     public const string JustificacionAnulada = "JustificacionAnulada";
+    public const string AlertaResuelta = "AlertaResuelta";
+    public const string AlertaReabierta = "AlertaReabierta";
 }
 
 public interface IAuditoriaService
@@ -71,6 +73,13 @@ public interface IAuditoriaService
         string? entidadId = null,
         object? detalle = null,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Arma el evento sin guardarlo, para que quien llama lo agregue a su propio contexto y quede en
+    /// la misma transacción que el cambio (si el cambio se revierte, el evento también).
+    /// </summary>
+    RegistroAuditoria Crear(string accion, bool exito, Guid? usuarioId = null, string? entidad = null,
+        string? entidadId = null, object? detalle = null);
 }
 
 /// <summary>
@@ -98,19 +107,22 @@ public sealed class AuditoriaService : IAuditoriaService
         await using var scope = _scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-        db.Auditoria.Add(new RegistroAuditoria
-        {
-            FechaUtc = _reloj.GetUtcNow().UtcDateTime,
-            UsuarioId = usuarioId,
-            Accion = accion,
-            Entidad = entidad,
-            EntidadId = entidadId,
-            Ip = _http.HttpContext?.Connection.RemoteIpAddress?.ToString(),
-            Detalle = detalle is null ? null : JsonSerializer.Serialize(detalle, Json),
-            Exito = exito,
-        });
+        db.Auditoria.Add(Crear(accion, exito, usuarioId, entidad, entidadId, detalle));
 
         // CancellationToken.None: el registro se completa aunque el cliente cancele la petición.
         await db.SaveChangesAsync(CancellationToken.None);
     }
+
+    public RegistroAuditoria Crear(string accion, bool exito, Guid? usuarioId = null, string? entidad = null,
+        string? entidadId = null, object? detalle = null) => new()
+    {
+        FechaUtc = _reloj.GetUtcNow().UtcDateTime,
+        UsuarioId = usuarioId,
+        Accion = accion,
+        Entidad = entidad,
+        EntidadId = entidadId,
+        Ip = _http.HttpContext?.Connection.RemoteIpAddress?.ToString(),
+        Detalle = detalle is null ? null : JsonSerializer.Serialize(detalle, Json),
+        Exito = exito,
+    };
 }

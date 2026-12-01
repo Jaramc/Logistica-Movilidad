@@ -24,6 +24,109 @@ namespace LogisticaBackend.Data.Migrations
 
             modelBuilder.HasSequence<int>("seq_conductores_codigo");
 
+            modelBuilder.Entity("LogisticaBackend.Domain.Entities.AlertaViaje", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("ActualizadaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizada_en");
+
+                    b.Property<string>("Clave")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("clave");
+
+                    b.Property<string>("Codigo")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("codigo");
+
+                    b.Property<string>("Comentario")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("comentario");
+
+                    b.Property<DateTime>("CreadaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creada_en");
+
+                    b.Property<DateTime?>("DecididaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decidida_en");
+
+                    b.Property<Guid?>("DecididaPor")
+                        .HasColumnType("uuid")
+                        .HasColumnName("decidida_por");
+
+                    b.Property<string>("Detalle")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("detalle");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("estado");
+
+                    b.Property<string>("Nivel")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("nivel");
+
+                    b.Property<int?>("SoporteId")
+                        .HasColumnType("integer")
+                        .HasColumnName("soporte_id");
+
+                    b.Property<string>("ValoresHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("valores_hash");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<int>("ViajeId")
+                        .HasColumnType("integer")
+                        .HasColumnName("viaje_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DecididaPor");
+
+                    b.HasIndex("Estado")
+                        .HasDatabaseName("ix_alertas_estado");
+
+                    b.HasIndex("SoporteId");
+
+                    b.HasIndex("ViajeId", "Clave")
+                        .IsUnique()
+                        .HasDatabaseName("ux_alertas_viaje_clave");
+
+                    b.ToTable("alertas_viaje", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_alertas_codigo", "codigo ~ '^A[0-9]{2}$'");
+
+                            t.HasCheckConstraint("ck_alertas_decision", "estado IN ('Abierta', 'Resuelta') OR (decidida_en IS NOT NULL AND comentario IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_alertas_valores_hash", "valores_hash ~ '^[0-9a-f]{64}$'");
+                        });
+                });
+
             modelBuilder.Entity("LogisticaBackend.Domain.Entities.Conductor", b =>
                 {
                     b.Property<int>("Id")
@@ -1659,6 +1762,29 @@ namespace LogisticaBackend.Data.Migrations
                     b.HasKey("UserId", "LoginProvider", "Name");
 
                     b.ToTable("usuarios_tokens", (string)null);
+                });
+
+            modelBuilder.Entity("LogisticaBackend.Domain.Entities.AlertaViaje", b =>
+                {
+                    b.HasOne("LogisticaBackend.Domain.Entities.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("DecididaPor")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("LogisticaBackend.Domain.Entities.Soporte", "Soporte")
+                        .WithMany()
+                        .HasForeignKey("SoporteId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("LogisticaBackend.Domain.Entities.Viaje", "Viaje")
+                        .WithMany()
+                        .HasForeignKey("ViajeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Soporte");
+
+                    b.Navigation("Viaje");
                 });
 
             modelBuilder.Entity("LogisticaBackend.Domain.Entities.GastoDetalle", b =>

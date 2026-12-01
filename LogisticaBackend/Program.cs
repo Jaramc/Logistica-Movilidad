@@ -74,6 +74,11 @@ builder.Services.AddOptions<LiquidacionesOptions>()
     .Validate(o => Enum.IsDefined(o.RedondeoPorcentaje), "Liquidaciones: RedondeoPorcentaje debe ser Abajo o Cercano.")
     .ValidateOnStart();
 builder.Services.AddScoped<IConciliacionService, ConciliacionService>();
+builder.Services.AddOptions<AlertasOptions>()
+    .Bind(builder.Configuration.GetSection(AlertasOptions.SectionName))
+    .Validate(o => o.UmbralRojo >= 0m, "Alertas: UmbralRojo no puede ser negativo.")
+    .ValidateOnStart();
+builder.Services.AddScoped<IReevaluadorAlertas, ReevaluadorAlertas>();
 builder.Services.AddScoped<IPlanillaOcrService, PlanillaOcrService>();
 builder.Services.AddScoped<IExcelExportService, ExcelExportService>();
 builder.Services.AddHttpContextAccessor();

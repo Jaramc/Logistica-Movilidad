@@ -305,6 +305,9 @@ public sealed partial class SincronizadorSharePoint
         }
         if (viaje.Estado is EstadoViaje.Aprobado or EstadoViaje.Saldado)
         {
+            // A15: además del rechazo, la administración ve la alerta en el viaje (una por elemento).
+            if (viaje.ModoLiquidacion == ModoLiquidacion.Soportes)
+                await _alertas.RegistrarEventoAsync(viaje.Id, MotorAlertas.SoporteTardio(e.Id, sp.ValorConductor), ct);
             await RechazarSoporteAsync(e, "El viaje ya fue aprobado y no recibe más soportes.", ct);
             return;
         }

@@ -26,9 +26,11 @@ public class SoportesController : ControllerBase
     private readonly IAlmacenArchivos _almacen;
     private readonly IAuditoriaService _auditoria;
     private readonly TimeProvider _reloj;
+    private readonly IReevaluadorAlertas _alertas;
 
-    public SoportesController(AppDbContext db, IAlmacenArchivos almacen, IAuditoriaService auditoria, TimeProvider reloj)
+    public SoportesController(AppDbContext db, IAlmacenArchivos almacen, IAuditoriaService auditoria, TimeProvider reloj, IReevaluadorAlertas alertas)
     {
+        _alertas = alertas;
         _db = db;
         _almacen = almacen;
         _auditoria = auditoria;
@@ -129,7 +131,7 @@ public class SoportesController : ControllerBase
         soporte.RechazadoPorUsuarioId = null;
         soporte.RechazadoEn = null;
         Outbox.Encolar(_db, soporte.Viaje!.ConductorId, "SoporteAceptado", soporte.AceptadoEn.Value);
-        await _db.SaveChangesAsync(cancellationToken);
+        await _alertas.EnTransaccionAsync(soporte.ViajeId, () => _db.SaveChangesAsync(cancellationToken), cancellationToken);
 
         await _auditoria.RegistrarAsync(AccionesAuditoria.SoporteAceptado, true, usuarioId, "Soporte", soporte.Id.ToString(),
             new { anterior, valorAceptado = valor, soporte.ValorLeido, justificacion, soporte.CategoriaConductor, soporte.CategoriaCorregida }, cancellationToken);
@@ -158,7 +160,7 @@ public class SoportesController : ControllerBase
         soporte.AceptadoPorUsuarioId = null;
         soporte.AceptadoEn = null;
         Outbox.Encolar(_db, soporte.Viaje!.ConductorId, "SoporteRechazado", soporte.RechazadoEn.Value);
-        await _db.SaveChangesAsync(cancellationToken);
+        await _alertas.EnTransaccionAsync(soporte.ViajeId, () => _db.SaveChangesAsync(cancellationToken), cancellationToken);
 
         await _auditoria.RegistrarAsync(AccionesAuditoria.SoporteRechazado, true, usuarioId, "Soporte", soporte.Id.ToString(),
             new { anterior, motivo = soporte.MotivoRechazo }, cancellationToken);

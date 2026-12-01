@@ -29,6 +29,8 @@ public class PlanillasController : ControllerBase
     private readonly LiquidacionesOptions _reglas;
     private readonly ILogger<PlanillasController> _logger;
 
+    private readonly IReevaluadorAlertas _alertas;
+
     public PlanillasController(
         IPlanillaOcrService ocrService,
         IExcelExportService excelService,
@@ -37,8 +39,10 @@ public class PlanillasController : ControllerBase
         IAuditoriaService auditoria,
         ICuentaConductorService cuenta,
         IOptions<LiquidacionesOptions> reglas,
-        ILogger<PlanillasController> logger)
+        ILogger<PlanillasController> logger,
+        IReevaluadorAlertas alertas)
     {
+        _alertas = alertas ?? throw new ArgumentNullException(nameof(alertas));
         _ocrService = ocrService ?? throw new ArgumentNullException(nameof(ocrService));
         _excelService = excelService ?? throw new ArgumentNullException(nameof(excelService));
         _context = context ?? throw new ArgumentNullException(nameof(context));
@@ -225,6 +229,8 @@ public class PlanillasController : ControllerBase
         }
         if (transaccion is not null)
         {
+            // Fase 3: las alertas del viaje (y su auditoría) en la misma transacción que la planilla.
+            await _alertas.ReevaluarAsync(viaje.Id, cancellationToken);
             await transaccion.CommitAsync(cancellationToken);
         }
 
