@@ -76,22 +76,6 @@ public class SoporteConfiguration : IEntityTypeConfiguration<Soporte>
     }
 }
 
-public class SoporteMarcaConfiguration : IEntityTypeConfiguration<SoporteMarca>
-{
-    public void Configure(EntityTypeBuilder<SoporteMarca> builder)
-    {
-        builder.ToTable("soporte_marcas");
-        builder.HasKey(x => x.Id);
-        builder.Property(x => x.Id).HasColumnName("id").UseIdentityByDefaultColumn();
-        builder.Property(x => x.SoporteId).HasColumnName("soporte_id").IsRequired();
-        builder.Property(x => x.Tipo).HasColumnName("tipo").HasConversion<string>().HasMaxLength(20).IsRequired();
-        builder.Property(x => x.Detalle).HasColumnName("detalle").HasMaxLength(300).IsRequired();
-        builder.Property(x => x.CreadaEn).HasColumnName("creada_en").HasColumnType("timestamp with time zone").IsRequired();
-
-        builder.HasOne(x => x.Soporte).WithMany(s => s.Marcas).HasForeignKey(x => x.SoporteId).OnDelete(DeleteBehavior.Restrict);
-        builder.HasIndex(x => new { x.SoporteId, x.Tipo }).IsUnique().HasDatabaseName(RestriccionesBandeja.MarcaUnicaPorTipo);
-    }
-}
 
 public class SoporteArchivoConfiguration : IEntityTypeConfiguration<SoporteArchivo>
 {

@@ -12,8 +12,15 @@ public static class ImagenesQr
     /// <summary>CUFE ficticio de 96 caracteres hexadecimales (SHA-384 de una semilla).</summary>
     public static string Cufe(string semilla) => Convert.ToHexStringLower(SHA384.HashData(Encoding.UTF8.GetBytes(semilla)));
 
-    /// <summary>Texto del QR con claves, como lo imprime una factura electrónica (formato 1).</summary>
-    public static string TextoConClaves(string nit = "900123456", decimal total = 18_700m, string? cufe = null, string numero = "SETP990000002", string fecha = "2026-11-02") =>
+    /// <summary>
+    /// Texto del QR con claves, como lo imprime una factura electrónica (formato 1). Sin número, se
+    /// inventa uno único: la base de pruebas es compartida y dos facturas con el mismo NIT y número
+    /// son un duplicado (A04).
+    /// </summary>
+    public static string TextoConClaves(string nit = "900123456", decimal total = 18_700m, string? cufe = null, string? numero = null, string fecha = "2026-11-02") =>
+        Texto(nit, total, cufe, numero ?? $"SETP{Random.Shared.Next(100_000_000, 999_999_999)}", fecha);
+
+    private static string Texto(string nit, decimal total, string? cufe, string numero, string fecha) =>
         $"""
         NumFac: {numero}
         FecFac: {fecha}

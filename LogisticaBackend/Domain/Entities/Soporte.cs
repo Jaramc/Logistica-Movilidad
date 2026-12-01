@@ -108,5 +108,4 @@ public class Soporte
 
     public ICollection<SoporteArchivo> Archivos { get; set; } = new List<SoporteArchivo>();
 
-    public ICollection<SoporteMarca> Marcas { get; set; } = new List<SoporteMarca>();
 }

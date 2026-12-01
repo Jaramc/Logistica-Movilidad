@@ -74,7 +74,7 @@ public class Fase2E2ETests
     }
 
     private Task<Soporte> SoporteAsync(int spItemId) =>
-        DbAsync(db => db.Soportes.AsNoTracking().Include(s => s.Marcas).SingleAsync(s => s.SpItemId == spItemId));
+        DbAsync(db => db.Soportes.AsNoTracking().SingleAsync(s => s.SpItemId == spItemId));
 
     private static async Task<uint> VersionAsync(ClienteApi cliente, int viajeId, int soporteId)
     {
@@ -133,13 +133,13 @@ public class Fase2E2ETests
             factura.FuenteLectura.ShouldBe(FuenteLectura.QR);
             factura.ValorLeido.ShouldBe(52_000m);
             factura.Cufe.ShouldBe(cufe);
-            factura.Marcas.ShouldBeEmpty();
+            (await DbAsync(db => db.AlertasViaje.CountAsync(a => a.SoporteId == factura.Id && (a.Codigo == "A04" || a.Codigo == "A16")))).ShouldBe(0);
 
             var peaje = await SoporteAsync(peajeItem);
             peaje.Estado.ShouldBe(EstadoSoporte.Leido);
             peaje.FuenteLectura.ShouldBe(FuenteLectura.Azure);
             peaje.ValorLeido.ShouldBe(18_700m);
-            peaje.Marcas.ShouldBeEmpty();
+            (await DbAsync(db => db.AlertasViaje.CountAsync(a => a.SoporteId == peaje.Id))).ShouldBe(0);
 
             var recibo = await SoporteAsync(reciboItem);
             recibo.Estado.ShouldBe(EstadoSoporte.Leido);

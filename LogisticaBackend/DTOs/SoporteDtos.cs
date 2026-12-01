@@ -4,6 +4,7 @@ namespace LogisticaBackend.DTOs;
 /// <param name="Original">true si llegó con el soporte (está en el snapshot); false si se agregó después de una edición.</param>
 public record ArchivoSoporteDto(long Id, string NombreArchivo, string ContentType, long TamanoBytes, string Url, bool Original);
 
+/// <summary>Alerta vigente de un soporte (fase 3): Tipo es el código de la alerta (A04, A16…).</summary>
 public record MarcaSoporteDto(string Tipo, string Detalle);
 
 public record SoporteDto(

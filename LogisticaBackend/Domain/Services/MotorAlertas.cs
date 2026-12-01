@@ -28,10 +28,17 @@ public sealed record SoporteParaAlertas(
     DateOnly? FechaImpresa = null,
     IReadOnlyList<Coincidencia>? Duplicados = null,
     IReadOnlyList<Coincidencia>? Similares = null,
-    bool QrSinComparar = false);
+    bool QrSinComparar = false,
+    decimal? ValorConductor = null,
+    bool LecturaFallida = false);
 
 /// <param name="ToleranciaQr">A08: diferencia máxima entre el valor del QR y el impreso.</param>
-public sealed record ReglasAlertas(decimal UmbralRojo, decimal ToleranciaQr = 100m);
+/// <param name="DiasPlazoPago">A13: días que puede quedar pendiente la partida del viaje.</param>
+public sealed record ReglasAlertas(decimal UmbralRojo, decimal ToleranciaQr = 100m, int DiasPlazoPago = 30);
+
+/// <summary>Partida del CierreViaje del viaje después de la compensación FIFO de la cuenta (A13).</summary>
+/// <param name="Desde">Fecha (Colombia) en que se creó la partida: la del cierre.</param>
+public sealed record PartidaParaAlertas(decimal Pendiente, DateOnly Desde);
 
 /// <summary>Todo lo que necesita el motor para un viaje. No toca la base de datos.</summary>
 public sealed record ContextoAlertas(
@@ -48,7 +55,9 @@ public sealed record ContextoAlertas(
     /// <summary>NIT de la empresa (Empresa:Nit). Sin él, A07 no se evalúa.</summary>
     string? EmpresaNit = null,
     /// <summary>Cédula del conductor del viaje (A07). Nunca va en el texto de una alerta.</summary>
-    string? CedulaConductor = null);
+    string? CedulaConductor = null,
+    /// <summary>Partida del viaje aprobado (A13). Null si no está aprobado.</summary>
+    PartidaParaAlertas? Partida = null);
 
 /// <summary>
 /// Una alerta vigente. <see cref="Valores"/> son los datos que la dispararon, en texto estable: si
@@ -68,6 +77,16 @@ public static class MotorAlertas
 {
     public const string A01 = "A01", A02 = "A02", A03 = "A03", A04 = "A04", A05 = "A05", A06 = "A06", A07 = "A07",
         A08 = "A08", A09 = "A09", A12 = "A12", A13 = "A13", A14 = "A14", A15 = "A15";
+
+    /// <summary>
+    /// Agregados al migrar las marcas de la fase 2 (no estaban en el documento): A16, el valor que
+    /// escribió el conductor difiere del leído en más de $1.000; A17, la lectura falló en todos los
+    /// intentos y el soporte quedó sin lectura.
+    /// </summary>
+    public const string A16 = "A16", A17 = "A17";
+
+    /// <summary>A16: diferencia máxima entre el valor del conductor y el leído.</summary>
+    public const decimal ToleranciaValorConductor = 1_000m;
 
     /// <summary>
     /// Reservados, sin implementar en esta fase: A10 (peaje fuera de ruta o con otra tarifa) necesita
@@ -97,6 +116,7 @@ public static class MotorAlertas
         if (A02TotalEscrito(contexto) is { } a02) alertas.Add(a02);
         if (A03SaldoNuevo(contexto) is { } a03) alertas.Add(a03);
         if (A14Porcentaje(contexto) is { } a14) alertas.Add(a14);
+        if (A13SinPago(contexto) is { } a13) alertas.Add(a13);
 
         // Las reglas de soportes no miran los rechazados: ya están fuera.
         foreach (var s in contexto.Soportes.Where(s => s.Estado != EstadoSoporte.Rechazado).OrderBy(s => s.Id))
@@ -109,6 +129,8 @@ public static class MotorAlertas
             if (A08SinComparar(s) is { } a08SinComparar) alertas.Add(a08SinComparar);
             if (A09Dv(s) is { } a09) alertas.Add(a09);
             if (A12ReciboInformal(s) is { } a12) alertas.Add(a12);
+            if (A16ValorDistinto(s) is { } a16) alertas.Add(a16);
+            if (A17LecturaFallida(s) is { } a17) alertas.Add(a17);
         }
         return alertas;
     }
@@ -157,6 +179,17 @@ public static class MotorAlertas
             $"El saldo nuevo escrito en la planilla ({Saldo(declarado)}) no coincide con el calculado ({Saldo(calculado)}: " +
             $"saldo anterior {Saldo(c.SaldoAnterior)} más saldo del viaje {Saldo(c.Conciliacion.SaldoViajeCalculado)}).",
             null, Valores(declarado, calculado));
+    }
+
+    // A13: viaje aprobado cuya partida (FIFO) sigue pendiente después del plazo, sin pago ni descuento que la salde.
+    private static AlertaEvaluada? A13SinPago(ContextoAlertas c)
+    {
+        if (c.Partida is not { } p || p.Pendiente == 0m) return null;
+        if (c.Hoy.DayNumber - p.Desde.DayNumber <= c.Reglas.DiasPlazoPago) return null;
+        return new AlertaEvaluada(A13, A13, NivelAlerta.Amarilla,
+            $"El viaje se aprobó el {Fecha(p.Desde)} y tiene {Saldo(p.Pendiente)} pendiente desde hace más de {c.Reglas.DiasPlazoPago} días, " +
+            "sin pago ni descuento de nómina que lo salde.",
+            null, $"{p.Pendiente.ToString("0.00", CultureInfo.InvariantCulture)}|{p.Desde:yyyy-MM-dd}");
     }
 
     // A14: el renglón PORCENTAJE de la planilla no es el calculado por la regla.
@@ -278,6 +311,21 @@ public static class MotorAlertas
             $"Soporte #{s.Id}: el recibo informal no tiene {falta} de quien cobra.",
             s.Id, $"{s.TieneNombreVendedor}|{s.TieneDocumentoVendedor}");
     }
+
+    // A16: el valor que escribió el conductor y el leído difieren en más de $1.000.
+    private static AlertaEvaluada? A16ValorDistinto(SoporteParaAlertas s)
+    {
+        if (s.ValorConductor is not { } conductor || s.ValorLeido is not { } leido || Math.Abs(conductor - leido) <= ToleranciaValorConductor) return null;
+        return new AlertaEvaluada(A16, $"{A16}:soporte:{s.Id}", NivelAlerta.Amarilla,
+            $"Soporte #{s.Id}: el conductor escribió {Pesos(conductor)} y se leyó {Pesos(leido)}.",
+            s.Id, Valores(conductor, leido));
+    }
+
+    // A17: la lectura falló en todos los intentos y el soporte quedó sin lectura.
+    private static AlertaEvaluada? A17LecturaFallida(SoporteParaAlertas s) => s.LecturaFallida
+        ? new AlertaEvaluada(A17, $"{A17}:soporte:{s.Id}", NivelAlerta.Amarilla,
+            $"Soporte #{s.Id}: no se pudo leer después de todos los intentos; revísalo a mano.", s.Id, "lectura-fallida")
+        : null;
 
     /// <summary>A15: llegó un soporte después de aprobado el viaje (lo crea la ingesta, que lo rechaza).</summary>
     public static AlertaEvaluada SoporteTardio(int spItemId, decimal? valor) =>

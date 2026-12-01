@@ -45,15 +45,16 @@ public class SoportesController : ControllerBase
     {
         if (!await _db.Viajes.AnyAsync(v => v.Id == viajeId, cancellationToken)) return NoEncontrado("El viaje no existe.");
 
-        var soportes = await _db.Soportes.AsNoTracking().Include(s => s.Archivos).Include(s => s.Marcas)
+        var soportes = await _db.Soportes.AsNoTracking().Include(s => s.Archivos)
             .Where(s => s.ViajeId == viajeId).OrderBy(s => s.RecibidoEn).ThenBy(s => s.Id)
             .ToListAsync(cancellationToken);
         var nombres = await NombresAsync(soportes.SelectMany(s => new[] { s.AceptadoPorUsuarioId, s.RechazadoPorUsuarioId }), cancellationToken);
         var totalPlanilla = await _db.Planillas.Where(p => p.ViajeId == viajeId).Select(p => (decimal?)p.TotalGastos).FirstOrDefaultAsync(cancellationToken);
         var fotos = await _db.SoporteArchivos.AsNoTracking().Where(a => a.ViajeId == viajeId).OrderBy(a => a.Id).ToListAsync(cancellationToken);
+        var marcas = await MarcasAsync(soportes.Select(s => s.Id).ToList(), cancellationToken);
 
         return Ok(new SoportesViajeDto(
-            soportes.Select(s => ADto(s, nombres)).ToList(),
+            soportes.Select(s => ADto(s, nombres, marcas)).ToList(),
             soportes.Where(s => s.Estado == EstadoSoporte.Aceptado).Sum(s => s.ValorAceptado ?? 0m),
             totalPlanilla,
             fotos.Select(a => new ArchivoSoporteDto(a.Id, a.NombreArchivo, a.ContentType, a.TamanoBytes,
@@ -210,9 +211,21 @@ public class SoportesController : ControllerBase
 
     private async Task<SoporteDto> DtoAsync(int id, CancellationToken ct)
     {
-        var s = await _db.Soportes.AsNoTracking().Include(x => x.Archivos).Include(x => x.Marcas).FirstAsync(x => x.Id == id, ct);
-        return ADto(s, await NombresAsync([s.AceptadoPorUsuarioId, s.RechazadoPorUsuarioId], ct));
+        var s = await _db.Soportes.AsNoTracking().Include(x => x.Archivos).FirstAsync(x => x.Id == id, ct);
+        return ADto(s, await NombresAsync([s.AceptadoPorUsuarioId, s.RechazadoPorUsuarioId], ct), await MarcasAsync([s.Id], ct));
     }
+
+    /// <summary>
+    /// Fase 3: la columna "Marcas" muestra las alertas vigentes (no resueltas) de cada soporte, con su
+    /// código y su texto, hasta que exista la pestaña Alertas del viaje.
+    /// </summary>
+    private async Task<ILookup<int, MarcaSoporteDto>> MarcasAsync(List<int> soportes, CancellationToken ct) =>
+        (await _db.AlertasViaje.AsNoTracking()
+            .Where(a => a.SoporteId != null && soportes.Contains(a.SoporteId.Value) && a.Estado != EstadoAlerta.Resuelta)
+            .OrderBy(a => a.Codigo).ThenBy(a => a.Id)
+            .Select(a => new { SoporteId = a.SoporteId!.Value, a.Codigo, a.Detalle })
+            .ToListAsync(ct))
+        .ToLookup(a => a.SoporteId, a => new MarcaSoporteDto(a.Codigo, a.Detalle));
 
     private async Task<Dictionary<Guid, string>> NombresAsync(IEnumerable<Guid?> ids, CancellationToken ct)
     {
@@ -222,7 +235,7 @@ public class SoportesController : ControllerBase
             : await _db.Users.AsNoTracking().Where(u => lista.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.NombreCompleto, ct);
     }
 
-    private static SoporteDto ADto(Soporte s, IReadOnlyDictionary<Guid, string> nombres)
+    private static SoporteDto ADto(Soporte s, IReadOnlyDictionary<Guid, string> nombres, ILookup<int, MarcaSoporteDto> marcas)
     {
         HashSet<string> originales;
         try
@@ -248,7 +261,7 @@ public class SoportesController : ControllerBase
             s.EditadoDespuesDeEnviar, s.Version,
             s.Archivos.OrderBy(a => a.Id).Select(a => new ArchivoSoporteDto(a.Id, a.NombreArchivo, a.ContentType, a.TamanoBytes,
                 $"/api/soportes/{s.Id}/archivos/{a.Id}", originales.Contains(a.Sha256))).ToList(),
-            s.Marcas.OrderBy(m => m.Id).Select(m => new MarcaSoporteDto(m.Tipo.ToString(), m.Detalle)).ToList(),
+            marcas[s.Id].ToList(),
             s.CategoriaCorregida);
     }
 

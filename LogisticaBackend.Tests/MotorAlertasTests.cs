@@ -381,4 +381,71 @@ public class MotorAlertasTests
         var todo = ConEmpresa(Factura(20, comprador: "800111222", leido: 1m, impreso: 999m, duplicados: [new("CUFE", 1, 1)], similares: [new("foto", 2, 1)]));
         MotorAlertas.Evaluar(todo).ShouldNotContain(a => a.Codigo == "A10" || a.Codigo == "A11");
     }
+
+    // ------------------------------------------------------------ A13 (bloque 2c)
+
+    private static ContextoAlertas ConPartida(decimal pendiente, int diasDesdeElCierre) =>
+        Contexto() with { Partida = new PartidaParaAlertas(pendiente, new DateOnly(2026, 6, 25).AddDays(-diasDesdeElCierre)) };
+
+    [Fact]
+    public void A13_PendienteDespuesDelPlazo_Amarilla()
+    {
+        var a = De(ConPartida(19_200m, 31), "A13").Single();
+        a.Clave.ShouldBe("A13");
+        a.Nivel.ShouldBe(NivelAlerta.Amarilla);
+        a.Detalle.ShouldContain("$19.200 a favor del conductor");
+        De(ConPartida(-5_000m, 45), "A13").Single().Detalle.ShouldContain("$5.000 a favor de la empresa");
+    }
+
+    [Fact]
+    public void A13_DentroDelPlazoSaldadoOSinAprobar_NoDispara()
+    {
+        De(ConPartida(19_200m, 30), "A13").ShouldBeEmpty();  // 30 días exactos: todavía no
+        De(ConPartida(0m, 90), "A13").ShouldBeEmpty();       // saldado
+        De(Contexto(), "A13").ShouldBeEmpty();               // sin aprobar
+    }
+
+    [Fact]
+    public void A13_ElHashNoCambiaConLosDias() =>
+        De(ConPartida(19_200m, 31), "A13").Single().ValoresHash.ShouldBe(
+            De(Contexto() with { Hoy = new DateOnly(2026, 7, 10), Partida = new PartidaParaAlertas(19_200m, new DateOnly(2026, 5, 25)) }, "A13").Single().ValoresHash);
+
+    // ------------------------------------------------------------ A06 con las fechas de la fase 2, A16 y A17 (bloque 2c)
+
+    [Theory]
+    [InlineData("2026-11-01", "2026-11-04", "2026-11-01", false)]
+    [InlineData("2026-11-01", "2026-11-04", "2026-10-31", false)] // un día antes: tolerancia
+    [InlineData("2026-11-01", "2026-11-04", "2026-10-30", true)]
+    [InlineData("2026-11-01", "2026-11-04", "2026-11-05", false)] // un día después: tolerancia
+    [InlineData("2026-11-01", "2026-11-04", "2026-11-06", true)]
+    [InlineData("2026-11-01", null, "2026-11-29", false)]         // abierto: hasta hoy
+    [InlineData("2026-11-01", null, "2026-11-30", false)]         // mañana: tolerancia
+    [InlineData("2026-11-01", null, "2026-12-01", true)]
+    public void A06_FechasDeLaFase2(string inicio, string? fin, string fecha, bool fuera)
+    {
+        var c = new ContextoAlertas(1, ModoLiquidacion.Soportes, DateOnly.Parse(inicio), fin is null ? null : DateOnly.Parse(fin), new DateOnly(2026, 11, 29),
+            ConciliacionViaje.Calcular(new EntradaConciliacion([], [], [], [], 0m, 0.10m, RedondeoPorcentaje.Abajo)), 0m,
+            [Soporte(5, fecha: DateOnly.Parse(fecha))], new ReglasAlertas(50_000m));
+        De(c, "A06").Count.ShouldBe(fuera ? 1 : 0);
+    }
+
+    [Fact]
+    public void A16_ValorDistintoDelLeido_Amarilla()
+    {
+        var a = De(ConEmpresa(Factura(20, leido: 58_000m) with { ValorConductor = 60_000m }), "A16").Single();
+        a.Clave.ShouldBe("A16:soporte:20");
+        a.Nivel.ShouldBe(NivelAlerta.Amarilla);
+        a.Detalle.ShouldBe("Soporte #20: el conductor escribió $60.000 y se leyó $58.000.");
+        De(ConEmpresa(Factura(20, leido: 59_000m) with { ValorConductor = 60_000m }), "A16").ShouldBeEmpty(); // $1.000: tolerancia
+        De(ConEmpresa(Factura(20) with { ValorConductor = 60_000m }), "A16").ShouldBeEmpty();               // sin lectura
+    }
+
+    [Fact]
+    public void A17_LecturaFallida_Amarilla()
+    {
+        var a = De(ConEmpresa(Factura(20) with { LecturaFallida = true }), "A17").Single();
+        a.Clave.ShouldBe("A17:soporte:20");
+        a.Nivel.ShouldBe(NivelAlerta.Amarilla);
+        De(ConEmpresa(Factura(20)), "A17").ShouldBeEmpty();
+    }
 }

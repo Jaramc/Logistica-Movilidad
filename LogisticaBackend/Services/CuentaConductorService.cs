@@ -69,9 +69,12 @@ public sealed class CuentaConductorService : ICuentaConductorService
     private readonly TimeProvider _reloj;
     private readonly IAuditoriaService _auditoria;
     private readonly IConciliacionService _conciliacion;
+    private readonly IReevaluadorAlertas _alertas;
 
-    public CuentaConductorService(AppDbContext db, TimeProvider reloj, IAuditoriaService auditoria, IConciliacionService conciliacion)
+    public CuentaConductorService(AppDbContext db, TimeProvider reloj, IAuditoriaService auditoria, IConciliacionService conciliacion,
+        IReevaluadorAlertas alertas)
     {
+        _alertas = alertas;
         _db = db;
         _reloj = reloj;
         _auditoria = auditoria;
@@ -383,6 +386,17 @@ public sealed class CuentaConductorService : ICuentaConductorService
         await _db.SaveChangesAsync(cancellationToken);
 
         await SincronizarEstadosViajesAsync(conductorId, cancellationToken);
+
+        // Fase 3: un movimiento cambia la partida y el saldo de los viajes (A03, A13). Se reevalúan,
+        // en esta misma transacción, el viaje del movimiento y los aprobados del conductor en modo Soportes.
+        var viajes = await _db.Viajes.AsNoTracking()
+            .Where(v => v.ConductorId == conductorId && v.ModoLiquidacion == ModoLiquidacion.Soportes
+                && (v.Estado == EstadoViaje.Aprobado || v.Id == movimiento.ViajeId))
+            .Select(v => v.Id).ToListAsync(cancellationToken);
+        foreach (var viajeId in viajes)
+        {
+            await _alertas.ReevaluarAsync(viajeId, cancellationToken);
+        }
 
         await transaccion.CommitAsync(cancellationToken);
         return movimiento;

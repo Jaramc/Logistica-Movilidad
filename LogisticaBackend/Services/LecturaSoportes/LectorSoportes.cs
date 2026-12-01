@@ -16,8 +16,8 @@ namespace LogisticaBackend.Services.LecturaSoportes;
 ///    prebuilt-receipt). Lo que trajo el QR (por ejemplo el CUFE de la URL) se conserva.
 /// 3. Llena ValorLeido, proveedor, CUFE, fecha y número de factura, FuenteLectura y
 ///    ConfianzaLectura y pasa a Leido. Un recibo informal queda en Leido sin lectura.
-/// 4. Deja marcas, sin bloquear: foto repetida, CUFE repetido, valor distinto en más de $1.000 y
-///    fecha fuera del viaje.
+/// 4. Las señales (foto repetida, CUFE, valor distinto, fecha fuera del viaje…) ya no se guardan
+///    aquí: son alertas del motor (fase 3), que se reevalúan en la misma transacción.
 /// Un fallo transitorio deja el soporte en Recibido y suma un intento; al décimo pasa a Leido sin
 /// lectura con la marca LecturaFallida. Se leen primero los de menos intentos.
 /// </summary>
@@ -31,16 +31,8 @@ public sealed class LectorSoportes(
     IOptions<LecturaOptions> opcionesLectura,
     ILogger<LectorSoportes> log)
 {
-    /// <summary>Diferencia máxima entre el valor del conductor y el leído antes de marcar.</summary>
-    public const decimal ToleranciaValor = 1_000m;
-
-    /// <summary>Días de margen antes del inicio y después del fin del viaje.</summary>
-    public const int ToleranciaDias = 1;
-
     /// <summary>Fallos transitorios tolerados antes de dejar el soporte sin lectura.</summary>
     public const int MaximoIntentos = 10;
-
-    private static readonly CultureInfo Colombia = CultureInfo.GetCultureInfo("es-CO");
 
     /// <summary>Lee hasta <paramref name="maximo"/> soportes en estado Recibido. Devuelve cuántos pasaron a Leido.</summary>
     public async Task<int> LeerPendientesAsync(int maximo, CancellationToken cancellationToken = default)
@@ -100,7 +92,6 @@ public sealed class LectorSoportes(
         }
 
         PasarALeido(soporte);
-        await MarcarAsync(soporte, ct);
         return true;
     }
 
@@ -130,13 +121,12 @@ public sealed class LectorSoportes(
                     AplicarQr(soporte, qr);
                     soporte.QrSinComparar = true;
                     PasarALeido(soporte);
-                    await MarcarAsync(soporte, ct);
                 }
                 else
                 {
+                    // Queda sin lectura: el motor deja la alerta A17.
                     soporte.FuenteLectura = FuenteLectura.Ninguna;
                     PasarALeido(soporte);
-                    Marcar(soporte, TipoMarcaSoporte.LecturaFallida, $"No se pudo leer después de {soporte.IntentosLectura} intentos.");
                 }
             }
             await db.SaveChangesAsync(ct);
@@ -163,7 +153,7 @@ public sealed class LectorSoportes(
     }
 
     private Task<Soporte> CargarAsync(int soporteId, CancellationToken ct) =>
-        db.Soportes.Include(s => s.Archivos).Include(s => s.Marcas).Include(s => s.Viaje).FirstAsync(s => s.Id == soporteId, ct);
+        db.Soportes.Include(s => s.Archivos).Include(s => s.Viaje).FirstAsync(s => s.Id == soporteId, ct);
 
     private void PasarALeido(Soporte soporte)
     {
@@ -281,58 +271,6 @@ public sealed class LectorSoportes(
         s.ConfianzaLectura = confianza is { } c ? Math.Clamp(Math.Round(c, 4), 0m, 1m) : null;
     }
 
-    private async Task MarcarAsync(Soporte soporte, CancellationToken ct)
-    {
-        var hashes = soporte.Archivos.Select(a => a.Sha256).ToList();
-        var otraFoto = await db.SoporteArchivos.AsNoTracking()
-            // "Ya usada": solo cuenta un soporte anterior; así el primero que la trajo no queda marcado.
-            .Where(a => a.SoporteId != null && a.SoporteId < soporte.Id && hashes.Contains(a.Sha256))
-            .OrderBy(a => a.SoporteId).Select(a => a.SoporteId).FirstOrDefaultAsync(ct);
-        if (otraFoto is { } otroSoporte)
-        {
-            Marcar(soporte, TipoMarcaSoporte.FotoRepetida, $"Misma foto que el soporte #{otroSoporte}.");
-        }
-
-        if (soporte.Cufe is { } cufe)
-        {
-            var otroCufe = await db.Soportes.AsNoTracking()
-                .Where(s => s.Id != soporte.Id && s.Cufe == cufe)
-                .OrderBy(s => s.Id).Select(s => (int?)s.Id).FirstOrDefaultAsync(ct);
-            if (otroCufe is { } otro)
-            {
-                Marcar(soporte, TipoMarcaSoporte.CufeRepetido, $"Mismo CUFE que el soporte #{otro}.");
-            }
-        }
-
-        if (soporte.ValorLeido is { } leido && Math.Abs(soporte.ValorConductor - leido) > ToleranciaValor)
-        {
-            Marcar(soporte, TipoMarcaSoporte.ValorDistinto,
-                string.Format(Colombia, "El conductor escribió ${0:N0} y se leyó ${1:N0}.", soporte.ValorConductor, leido));
-        }
-
-        if (soporte.FechaFactura is { } fecha && FechaFueraDelViaje(fecha, soporte.Viaje!, FechaNegocio.Hoy(reloj)) is { } detalle)
-        {
-            Marcar(soporte, TipoMarcaSoporte.FechaFueraDelViaje, detalle);
-        }
-    }
-
-    /// <summary>
-    /// Detalle de la marca si la fecha cae antes del inicio o después del fin del viaje (o de hoy,
-    /// si sigue abierto), con <see cref="ToleranciaDias"/> de margen. Null si está dentro.
-    /// </summary>
-    public static string? FechaFueraDelViaje(DateOnly fecha, Viaje viaje, DateOnly hoy)
-    {
-        var fin = viaje.FechaFin ?? hoy;
-        if (fecha >= viaje.FechaInicio.AddDays(-ToleranciaDias) && fecha <= fin.AddDays(ToleranciaDias)) return null;
-        var hasta = viaje.FechaFin is { } f ? f.ToString("dd/MM/yyyy", Colombia) : "hoy";
-        return $"La factura es del {fecha.ToString("dd/MM/yyyy", Colombia)} y el viaje va del {viaje.FechaInicio.ToString("dd/MM/yyyy", Colombia)} a {hasta}.";
-    }
-
-    private void Marcar(Soporte soporte, TipoMarcaSoporte tipo, string detalle)
-    {
-        if (soporte.Marcas.Any(m => m.Tipo == tipo)) return;
-        soporte.Marcas.Add(new SoporteMarca { Tipo = tipo, Detalle = detalle, CreadaEn = reloj.GetUtcNow().UtcDateTime });
-    }
 
     private async Task<byte[]> LeerBytesAsync(string ruta, CancellationToken ct)
     {

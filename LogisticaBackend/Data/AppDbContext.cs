@@ -32,7 +32,6 @@ public class AppDbContext : IdentityDbContext<Usuario, IdentityRole<Guid>, Guid>
 
     /// <summary>Solo inserción (ver SoporteArchivo).</summary>
     public DbSet<SoporteArchivo> SoporteArchivos => Set<SoporteArchivo>();
-    public DbSet<SoporteMarca> SoporteMarcas => Set<SoporteMarca>();
     public DbSet<ReporteConductor> ReportesConductor => Set<ReporteConductor>();
     public DbSet<PerfilSharePoint> PerfilesSharePoint => Set<PerfilSharePoint>();
     public DbSet<SyncEstado> SyncEstados => Set<SyncEstado>();
@@ -62,7 +61,6 @@ public class AppDbContext : IdentityDbContext<Usuario, IdentityRole<Guid>, Guid>
         modelBuilder.ApplyConfiguration(new MovimientoSaldoConfiguration());
         modelBuilder.ApplyConfiguration(new SoporteConfiguration());
         modelBuilder.ApplyConfiguration(new SoporteArchivoConfiguration());
-        modelBuilder.ApplyConfiguration(new SoporteMarcaConfiguration());
         modelBuilder.ApplyConfiguration(new ReporteConductorConfiguration());
         modelBuilder.ApplyConfiguration(new PerfilSharePointConfiguration());
         modelBuilder.ApplyConfiguration(new SyncEstadoConfiguration());

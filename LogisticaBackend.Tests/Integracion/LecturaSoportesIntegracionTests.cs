@@ -78,7 +78,14 @@ public class LecturaSoportesIntegracionTests
     }
 
     private Task<Soporte> SoporteAsync(int spItemId) =>
-        DbAsync(db => db.Soportes.AsNoTracking().Include(s => s.Marcas).SingleAsync(s => s.SpItemId == spItemId));
+        DbAsync(db => db.Soportes.AsNoTracking().SingleAsync(s => s.SpItemId == spItemId));
+
+    /// <summary>Alertas vigentes del soporte (fase 3: las marcas de la fase 2 ahora son alertas).</summary>
+    private Task<List<AlertaViaje>> AlertasAsync(int spItemId) =>
+        DbAsync(db => db.AlertasViaje.AsNoTracking()
+            .Where(a => a.Soporte!.SpItemId == spItemId && a.Estado != EstadoAlerta.Resuelta).OrderBy(a => a.Codigo).ToListAsync());
+
+    private async Task<List<string>> CodigosAsync(int spItemId) => (await AlertasAsync(spItemId)).Select(a => a.Codigo).ToList();
 
     [Fact]
     public async Task FacturaConQr_SeLeePorQr_YAzureSoloLeeLoImpreso()
@@ -101,7 +108,7 @@ public class LecturaSoportesIntegracionTests
         s.DvProveedor.ShouldBe("8");
         s.Cufe.ShouldBe(cufe);
         s.ConfianzaLectura.ShouldBe(1m);
-        s.Marcas.ShouldBeEmpty();
+        (await CodigosAsync(item)).ShouldNotContain("A04");
         _azure.Llamadas.Count.ShouldBe(llamadasAntes + 1); // fase 3: lectura doble para A08
         s.ValorImpreso.ShouldBe(19_700m);
         s.NitImpreso.ShouldBe("800197268");
@@ -212,11 +219,11 @@ public class LecturaSoportesIntegracionTests
     }
 
     [Fact]
-    public async Task Marcas_FotoRepetida_CufeRepetido_YValorDistinto()
+    public async Task Alertas_FotoRepetida_CufeRepetido_YValorDistinto()
     {
         var (oid, _, viajeItem) = await ViajeAsync();
         var cufe = ImagenesQr.Cufe($"marcas-{Guid.NewGuid()}");
-        var texto = ImagenesQr.TextoConClaves(total: 50_000m, cufe: cufe);
+        var texto = ImagenesQr.TextoConClaves(total: 50_000m, cufe: cufe); // A y B: mismo CUFE y mismo número
 
         var foto = ImagenesQr.FotoSinQr();
         _azure.Programar(foto, new LecturaAzure(20_000m, null, "TIENDA", null, 0.9m));
@@ -230,19 +237,19 @@ public class LecturaSoportesIntegracionTests
 
         await CicloAsync();
 
-        (await SoporteAsync(primero)).Marcas.ShouldBeEmpty();
-        var repetida = await SoporteAsync(mismaFoto);
-        repetida.Marcas.Select(m => m.Tipo).ShouldBe([TipoMarcaSoporte.FotoRepetida]);
-        repetida.Marcas.First().Detalle.ShouldContain("Misma foto que el soporte #");
+        (await CodigosAsync(primero)).ShouldBeEmpty();
+        var repetida = await AlertasAsync(mismaFoto);
+        repetida.Select(a => a.Codigo).ShouldBe(["A04"]); // 500 de diferencia: dentro de la tolerancia de A16
+        repetida[0].Detalle.ShouldContain("misma foto que el soporte #");
 
-        (await SoporteAsync(facturaA)).Marcas.ShouldBeEmpty();
-        var cufeRepetido = await SoporteAsync(facturaB);
-        cufeRepetido.Marcas.Select(m => m.Tipo).ShouldBe([TipoMarcaSoporte.CufeRepetido]);
+        (await CodigosAsync(facturaA)).ShouldNotContain("A04");
+        var cufeRepetido = await AlertasAsync(facturaB);
+        cufeRepetido.Single(a => a.Codigo == "A04").Detalle.ShouldContain("mismo CUFE que el soporte #");
 
         var distinto = await SoporteAsync(valorDistinto);
-        distinto.Marcas.Select(m => m.Tipo).ShouldBe([TipoMarcaSoporte.ValorDistinto]);
-        distinto.Marcas.First().Detalle.ShouldBe("El conductor escribió $60.000 y se leyó $58.000.");
-        distinto.Estado.ShouldBe(EstadoSoporte.Leido); // las marcas no bloquean
+        var a16 = (await AlertasAsync(valorDistinto)).Single(a => a.Codigo == "A16");
+        a16.Detalle.ShouldBe($"Soporte #{distinto.Id}: el conductor escribió $60.000 y se leyó $58.000.");
+        distinto.Estado.ShouldBe(EstadoSoporte.Leido); // las alertas no bloquean
     }
 
     [Fact]
@@ -269,18 +276,18 @@ public class LecturaSoportesIntegracionTests
         var s = await SoporteAsync(dentro);
         s.FechaFactura.ShouldBe(new DateOnly(2026, 11, 2));
         s.NumeroFactura.ShouldBe("FE100");
-        s.Marcas.ShouldBeEmpty();
-        (await SoporteAsync(unDiaAntes)).Marcas.ShouldBeEmpty(); // un día de tolerancia
+        (await CodigosAsync(dentro)).ShouldNotContain("A06");
+        (await CodigosAsync(unDiaAntes)).ShouldNotContain("A06"); // un día de tolerancia
 
         var antes = await SoporteAsync(dosDiasAntes);
-        antes.Marcas.Select(m => m.Tipo).ShouldBe([TipoMarcaSoporte.FechaFueraDelViaje]);
-        antes.Marcas.First().Detalle.ShouldBe("La factura es del 30/10/2026 y el viaje va del 01/11/2026 a hoy.");
-        (await SoporteAsync(futura)).Marcas.Select(m => m.Tipo).ShouldBe([TipoMarcaSoporte.FechaFueraDelViaje]);
+        (await AlertasAsync(dosDiasAntes)).Single(a => a.Codigo == "A06").Detalle
+            .ShouldBe($"Soporte #{antes.Id}: la factura es del 30/10/2026 y el viaje va del 01/11/2026 a hoy.");
+        (await CodigosAsync(futura)).ShouldContain("A06");
 
         var azure = await SoporteAsync(porAzure);
         azure.FechaFactura.ShouldBe(new DateOnly(2026, 10, 1));
         azure.NumeroFactura.ShouldBe("POS-7");
-        azure.Marcas.Select(m => m.Tipo).ShouldBe([TipoMarcaSoporte.FechaFueraDelViaje]);
+        (await CodigosAsync(porAzure)).ShouldContain("A06");
     }
 
     [Fact]
@@ -353,7 +360,7 @@ public class LecturaSoportesIntegracionTests
             s.FuenteLectura.ShouldBe(FuenteLectura.QR); // no se pierde lo que dio el QR
             s.ValorLeido.ShouldBe(18_700m);
             s.QrSinComparar.ShouldBeTrue();
-            s.Marcas.ShouldNotContain(m => m.Tipo == TipoMarcaSoporte.LecturaFallida);
+            (await CodigosAsync(item)).ShouldNotContain("A17"); // no se pierde la lectura del QR
             (await DbAsync(db => db.AlertasViaje.AsNoTracking().SingleAsync(a => a.SoporteId == s.Id && a.Codigo == "A08")))
                 .Clave.ShouldBe($"A08:sincomparar:{s.Id}");
         }
@@ -387,9 +394,10 @@ public class LecturaSoportesIntegracionTests
             s.IntentosLectura.ShouldBe(LectorSoportes.MaximoIntentos);
             s.FuenteLectura.ShouldBe(FuenteLectura.Ninguna);
             s.ValorLeido.ShouldBeNull();
-            var marca = s.Marcas.ShouldHaveSingleItem();
-            marca.Tipo.ShouldBe(TipoMarcaSoporte.LecturaFallida);
-            marca.Detalle.ShouldBe("No se pudo leer después de 10 intentos.");
+            var a17 = (await AlertasAsync(item)).ShouldHaveSingleItem();
+            a17.Codigo.ShouldBe("A17");
+            a17.Nivel.ShouldBe(NivelAlerta.Amarilla);
+            a17.Detalle.ShouldBe($"Soporte #{s.Id}: no se pudo leer después de todos los intentos; revísalo a mano.");
             (await DbAsync(db => db.PublicacionesPendientes.CountAsync(p => p.ConductorId == conductorId && p.Motivo == "SoporteLeido"))).ShouldBe(1);
 
             await CicloAsync(); // ya no se reintenta

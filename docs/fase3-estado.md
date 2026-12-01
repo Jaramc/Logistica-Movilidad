@@ -10,7 +10,8 @@ Principio: **el soporte manda, la planilla se compara.** En los viajes que llega
 | --- | --- | --- |
 | 1. Modo de liquidación y conciliación | `7907e17` | `Viaje.ModoLiquidacion` (`Planilla` para el panel y los viajes existentes, `Soportes` para los de la app). `ConciliacionViaje.Calcular` (función pura), justificaciones sin soporte (se anulan, nunca se borran), `GET /api/viajes/{id}/conciliacion`, cierre con el saldo calculado, `SaldoEstimado` publicado con la misma conciliación y categoría corregida al aceptar un soporte. |
 | 2a. Alertas: entidad, reevaluador y reglas de estado | `d95da9d` | `AlertaViaje` (única por viaje y clave), `MotorAlertas.Evaluar` (función pura), `ReevaluadorAlertas` y las reglas A01, A02, A03, A06, A09, A12, A14 y A15. |
-| 2b. Duplicados, foto casi idéntica, comprador y QR contra lo impreso | este commit | A04 (CUFE, NIT + número o misma foto en cualquier viaje), A05 (dHash de 64 bits en `SoporteArchivo.PHash`), A07 (comprador de la factura) y A08 (lectura doble QR + Azure). |
+| 2b. Duplicados, foto casi idéntica, comprador y QR contra lo impreso | `26d7bc9` | A04 (CUFE, NIT + número o misma foto en cualquier viaje), A05 (dHash de 64 bits en `SoporteArchivo.PHash`), A07 (comprador de la factura) y A08 (lectura doble QR + Azure). |
+| 2c. A13, tarea diaria y marcas a alertas | este commit | A13 con la tarea diaria y en cada movimiento de la cuenta; A16 y A17 nuevos; las marcas de la fase 2 pasan a alertas `Resuelta` y `soporte_marcas` se elimina en una migración aparte. |
 
 ## Configuración
 
@@ -20,6 +21,8 @@ Principio: **el soporte manda, la planilla se compara.** En los viajes que llega
 | `Liquidaciones:RedondeoPorcentaje` | `Abajo` | `Abajo` (697.680 → 697.600, como la planilla real) o `Cercano`. |
 | `Alertas:UmbralRojo` | `50000` | A01 pasa a roja si una categoría o la suma de todas pasa de este valor. |
 | `Alertas:DistanciaPHash` | `6` | A05: bits distintos como máximo entre dos fotos casi idénticas. |
+| `Alertas:DiasPlazoPago` | `30` | A13: días que la partida del viaje aprobado puede seguir pendiente. |
+| `Alertas:TareaDiariaActiva` | `true` | Corre la tarea diaria (al arrancar y cada 24 horas). Las pruebas la apagan. |
 | `Lectura:CompararQrConAzure` | `true` | A08: leer también con Azure las facturas con QR. Cuesta una lectura de Azure más por factura. |
 | `Empresa:Nit` | (user-secrets) | NIT de la empresa sin DV, para A07. Obligatorio en Production; sin él, A07 no se evalúa. En las pruebas, `900123456`. |
 
@@ -57,10 +60,19 @@ Principio: **el soporte manda, la planilla se compara.** En los viajes que llega
 - A08: la lectura doble guarda lo impreso en `ValorImpreso`, `NitImpreso` y `FechaImpresa`, y los datos del soporte siguen saliendo del QR. Si esta segunda lectura falla de forma transitoria, el soporte entero se reintenta en el siguiente ciclo con el mismo `IntentosLectura` y el mismo tope de 10. Si Azure rechaza el archivo (permanente) o se agota el tope, el soporte queda leído por el QR (no se pierden sus datos ni recibe la marca `LecturaFallida`), con `QrSinComparar = true` y una A08 amarilla `A08:sincomparar:{soporteId}`: "No se pudo comparar el QR con lo impreso." Sin Azure configurado (desarrollo) no se compara ni hay alerta. Si el QR estaba incompleto y Azure completó los datos, lo que leyó Azure también se guarda como impreso. Una sola A08 por soporte con todo lo que no coincide.
 - La prueba de lectura de una factura con QR y la de punta a punta de la Fase 2 cambiaron: ahora esperan una llamada más a Azure.
 
+### A13, tarea diaria y marcas (bloque 2c)
+- A13: el viaje está aprobado y la partida de su `CierreViaje`, después de la compensación FIFO de la cuenta, sigue distinta de 0 más de `Alertas:DiasPlazoPago` días después de creada (30 días exactos todavía no). Un pago parcial no la resuelve (cambia el pendiente y el texto); el que deja la partida en 0 sí. El hash usa el pendiente y la fecha de la partida, no los días, así que no cambia de un día a otro.
+- Además de la tarea diaria, cada movimiento de la cuenta (cierre, reapertura, pago, ajuste) reevalúa, en su misma transacción, el viaje del movimiento y los viajes aprobados del conductor en modo `Soportes`: un pago resuelve A13 en el momento, sin esperar a la tarea.
+- La tarea diaria (`TareaAlertasDiaria`) reevalúa los viajes aprobados en modo `Soportes`, cada uno en su propia transacción: si uno falla, se registra y sigue con los demás. Corre al arrancar y cada 24 horas.
+- **A16 y A17 (no estaban en el documento):** las marcas `ValorDistinto` y `LecturaFallida` no tenían código. A16 (amarilla): el valor que escribió el conductor y el leído difieren en más de $1.000. A17 (amarilla): la lectura falló en todos los intentos y el soporte quedó sin lectura (no aplica a los recibos informales ni a las facturas que se quedaron con el QR).
+- El lector ya no escribe marcas: foto y CUFE repetidos son A04, la fecha es A06, el valor distinto A16 y la lectura fallida A17, todas calculadas por el motor.
+- **Migración de las marcas** (`MarcasAAlertas`): cada marca pasa a una alerta en estado `Resuelta` (no cuenta en el semáforo), con su texto original y "(marca de la fase 2)", la fecha de la marca y la clave `{código}:marca:{id}` para no chocar con las claves que calcula el motor. FotoRepetida y CufeRepetido → A04 roja, FechaFueraDelViaje → A06, ValorDistinto → A16 y LecturaFallida → A17, amarillas. Todas las marcas existentes son de viajes que el bloque 1 dejó en modo `Planilla`, que no tienen alertas. La tabla se elimina en la migración siguiente (`EliminarSoporteMarcas`), después de comprobar que nada la lee. Hay una prueba que corre las migraciones paso a paso en una base propia.
+- **Panel:** la columna "Marcas" de la pestaña Soportes ahora muestra las alertas vigentes (no resueltas) del soporte, con su código y su texto; el frontend solo cambió el mapa de nombres (de los 5 tipos de marca a los códigos de alerta). La pestaña Alertas llega en el bloque 5.
+- Las facturas QR de prueba ahora tienen un número único por defecto: la base de pruebas es compartida y dos facturas con el mismo NIT y número son un duplicado (A04).
+
 ## Reservados (sin implementar)
 - **A10** (peajes fuera de ruta o con otra tarifa): necesita las tarifas por categoría de vehículo.
 - **A11** (foto de galería o tomada a una pantalla): necesita metadatos de la app que todavía no existen.
 
 ## Pendiente
-- Bloque 2c: A13 con la tarea diaria y la migración de `soporte_marcas` a alertas.
 - Bloques 3 a 6.

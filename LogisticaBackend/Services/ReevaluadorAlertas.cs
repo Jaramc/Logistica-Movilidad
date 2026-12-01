@@ -150,7 +150,11 @@ public sealed class ReevaluadorAlertas(
             .Where(s => s.ViajeId == viajeId)
             .Select(s => new SoporteParaAlertas(s.Id, s.Tipo, s.Estado, s.FechaFactura, s.NitProveedor, s.DvProveedor,
                 s.NombreVendedor != null && s.NombreVendedor.Trim() != "", s.DocumentoVendedor != null && s.DocumentoVendedor.Trim() != "",
-                s.ValorLeido, s.NitComprador, s.ValorImpreso, s.NitImpreso, s.FechaImpresa, null, null, s.QrSinComparar))
+                s.ValorLeido, s.NitComprador, s.ValorImpreso, s.NitImpreso, s.FechaImpresa, null, null, s.QrSinComparar,
+                s.ValorConductor,
+                // A17: no es un recibo informal (esos no se leen) y se agotaron los intentos sin lectura.
+                s.Tipo != TipoSoporte.ReciboInformal && s.Estado != EstadoSoporte.Recibido
+                    && s.FuenteLectura == FuenteLectura.Ninguna && s.IntentosLectura >= LecturaSoportes.LectorSoportes.MaximoIntentos))
             .ToListAsync(ct))
             .Select(s => s with
             {
@@ -162,7 +166,19 @@ public sealed class ReevaluadorAlertas(
 
         return new ContextoAlertas(viaje.Id, viaje.ModoLiquidacion, viaje.FechaInicio, viaje.FechaFin, FechaNegocio.Hoy(reloj),
             resultado, await SaldoAnteriorAsync(viaje.Id, viaje.ConductorId, viaje.Estado, ct), soportes,
-            new ReglasAlertas(opciones.Value.UmbralRojo), empresa.Value.Nit?.Trim(), cedula);
+            new ReglasAlertas(opciones.Value.UmbralRojo, DiasPlazoPago: opciones.Value.DiasPlazoPago), empresa.Value.Nit?.Trim(), cedula,
+            await PartidaAsync(viaje.Id, viaje.ConductorId, viaje.Estado, ct));
+    }
+
+    /// <summary>A13: la partida del CierreViaje del viaje después de la compensación FIFO. Null si no está aprobado.</summary>
+    private async Task<PartidaParaAlertas?> PartidaAsync(int viajeId, int conductorId, EstadoViaje estado, CancellationToken ct)
+    {
+        if (estado is not (EstadoViaje.Aprobado or EstadoViaje.Saldado)) return null;
+        var movimientos = await db.MovimientosSaldo.AsNoTracking().Where(m => m.ConductorId == conductorId).ToListAsync(ct);
+        var partida = CompensacionCuenta.Calcular(movimientos).LastOrDefault(p => p.ViajeId == viajeId);
+        return partida is null ? null
+            : new PartidaParaAlertas(partida.Pendiente,
+                DateOnly.FromDateTime(new DateTimeOffset(DateTime.SpecifyKind(partida.CreadoEn, DateTimeKind.Utc)).ToOffset(FechaNegocio.DesfaseColombia).DateTime));
     }
 
     /// <summary>

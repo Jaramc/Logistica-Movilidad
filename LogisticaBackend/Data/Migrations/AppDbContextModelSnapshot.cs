@@ -1239,44 +1239,6 @@ namespace LogisticaBackend.Data.Migrations
                         });
                 });
 
-            modelBuilder.Entity("LogisticaBackend.Domain.Entities.SoporteMarca", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint")
-                        .HasColumnName("id");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
-
-                    b.Property<DateTime>("CreadaEn")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("creada_en");
-
-                    b.Property<string>("Detalle")
-                        .IsRequired()
-                        .HasMaxLength(300)
-                        .HasColumnType("character varying(300)")
-                        .HasColumnName("detalle");
-
-                    b.Property<int>("SoporteId")
-                        .HasColumnType("integer")
-                        .HasColumnName("soporte_id");
-
-                    b.Property<string>("Tipo")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
-                        .HasColumnName("tipo");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("SoporteId", "Tipo")
-                        .IsUnique()
-                        .HasDatabaseName("ux_soporte_marcas_soporte_tipo");
-
-                    b.ToTable("soporte_marcas", (string)null);
-                });
-
             modelBuilder.Entity("LogisticaBackend.Domain.Entities.SyncEstado", b =>
                 {
                     b.Property<string>("Lista")
@@ -2008,17 +1970,6 @@ namespace LogisticaBackend.Data.Migrations
                     b.Navigation("Viaje");
                 });
 
-            modelBuilder.Entity("LogisticaBackend.Domain.Entities.SoporteMarca", b =>
-                {
-                    b.HasOne("LogisticaBackend.Domain.Entities.Soporte", "Soporte")
-                        .WithMany("Marcas")
-                        .HasForeignKey("SoporteId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Soporte");
-                });
-
             modelBuilder.Entity("LogisticaBackend.Domain.Entities.Traslado", b =>
                 {
                     b.HasOne("LogisticaBackend.Domain.Entities.Usuario", null)
@@ -2123,8 +2074,6 @@ namespace LogisticaBackend.Data.Migrations
             modelBuilder.Entity("LogisticaBackend.Domain.Entities.Soporte", b =>
                 {
                     b.Navigation("Archivos");
-
-                    b.Navigation("Marcas");
                 });
 
             modelBuilder.Entity("LogisticaBackend.Domain.Entities.Viaje", b =>

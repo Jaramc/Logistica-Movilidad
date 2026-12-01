@@ -440,4 +440,85 @@ public class AlertasIntegracionTests
         a08.SoporteId.ShouldBe(distinto);
         a08.Nivel.ShouldBe(NivelAlerta.Roja);
     }
+
+    // ------------------------------------------------------------ bloque 2c: A13 y la tarea diaria
+
+    /// <summary>Servicios con un reloj fijo (la tabla de movimientos es de solo inserción: no se pueden envejecer partidas).</summary>
+    private Task<T> ConRelojAsync<T>(TimeSpan adelante, Func<AppDbContext, TareaAlertasDiaria, ICuentaConductorService, Task<T>> accion) =>
+        Sembrador.EnScopeAsync(_fabrica, async sp =>
+        {
+            var reloj = new LogisticaBackend.Tests.Soporte.RelojFijo(DateTimeOffset.UtcNow + adelante);
+            var db = sp.GetRequiredService<AppDbContext>();
+            var reevaluador = new ReevaluadorAlertas(db, sp.GetRequiredService<IConciliacionService>(), sp.GetRequiredService<IAuditoriaService>(),
+                sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<LogisticaBackend.Configuration.AlertasOptions>>(),
+                sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<LogisticaBackend.Configuration.EmpresaOptions>>(), reloj);
+            var tarea = new TareaAlertasDiaria(db, reevaluador, Microsoft.Extensions.Logging.Abstractions.NullLogger<TareaAlertasDiaria>.Instance);
+            var cuenta = new CuentaConductorService(db, reloj, sp.GetRequiredService<IAuditoriaService>(), sp.GetRequiredService<IConciliacionService>(), reevaluador);
+            return await accion(db, tarea, cuenta);
+        });
+
+    private async Task<(int ViajeId, int ConductorId)> AprobadoAsync()
+    {
+        var viajeId = await SembrarAsync();
+        var (cliente, _) = await Sembrador.SesionAsync(_fabrica, Roles.Revisor);
+        using (cliente)
+        {
+            (await cliente.PostAsync($"/api/viajes/{viajeId}/aprobar")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+        var conductorId = await DbAsync(db => db.Viajes.Where(v => v.Id == viajeId).Select(v => v.ConductorId).SingleAsync());
+        return (viajeId, conductorId);
+    }
+
+    [Fact]
+    public async Task A13_TareaDiaria_AparecePasadoElPlazoYUnPagoLaResuelve()
+    {
+        var (viajeId, conductorId) = await AprobadoAsync(); // partida de 19.200 a favor del conductor
+
+        // A los 30 días todavía no.
+        await ConRelojAsync(TimeSpan.FromDays(30), (_, tarea, _) => tarea.EjecutarAsync());
+        (await AlertasAsync(viajeId)).ShouldNotContain(a => a.Codigo == "A13");
+
+        // A los 31, la tarea diaria la crea; correrla otra vez no cambia nada.
+        (await ConRelojAsync(TimeSpan.FromDays(31), (_, tarea, _) => tarea.EjecutarAsync())).ShouldBeGreaterThanOrEqualTo(1);
+        var a13 = await AlertaAsync(viajeId, "A13");
+        a13.Estado.ShouldBe(EstadoAlerta.Abierta);
+        a13.Nivel.ShouldBe(NivelAlerta.Amarilla);
+        await ConRelojAsync(TimeSpan.FromDays(32), (_, tarea, _) => tarea.EjecutarAsync());
+        (await AlertaAsync(viajeId, "A13")).Version.ShouldBe(a13.Version);
+
+        // Un pago parcial no la resuelve (cambia el pendiente); el que salda la partida sí, en su misma transacción.
+        await ConRelojAsync(TimeSpan.FromDays(32), (_, _, cuenta) => cuenta.RegistrarPagoAsync(conductorId, viajeId, TipoPago.PagoEmpresa, 10_000m,
+            DateOnly.FromDateTime(DateTime.UtcNow), null, "Transferencia", null, null));
+        var parcial = await AlertaAsync(viajeId, "A13");
+        parcial.Estado.ShouldBe(EstadoAlerta.Abierta);
+        parcial.Detalle.ShouldContain("$9.200");
+
+        await ConRelojAsync(TimeSpan.FromDays(33), (_, _, cuenta) => cuenta.RegistrarPagoAsync(conductorId, viajeId, TipoPago.PagoEmpresa, 9_200m,
+            DateOnly.FromDateTime(DateTime.UtcNow), null, "Transferencia", null, null));
+        (await AlertaAsync(viajeId, "A13")).Estado.ShouldBe(EstadoAlerta.Resuelta);
+        (await DbAsync(db => db.Viajes.Where(v => v.Id == viajeId).Select(v => v.Estado).SingleAsync())).ShouldBe(EstadoViaje.Saldado);
+        (await AuditoriasAsync(AccionesAuditoria.AlertaResuelta, a13.Id)).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task TareaDiaria_SoloViajesAprobadosEnModoSoportes()
+    {
+        var abierto = await SembrarAsync();
+        var planilla = await SembrarAsync(ModoLiquidacion.Planilla);
+        var (aprobado, _) = await AprobadoAsync();
+        var antes = await DbAsync(db => db.AlertasViaje.CountAsync(a => a.ViajeId == abierto || a.ViajeId == planilla));
+
+        await ConRelojAsync(TimeSpan.FromDays(40), (_, tarea, _) => tarea.EjecutarAsync());
+
+        (await AlertasAsync(aprobado)).ShouldContain(a => a.Codigo == "A13");
+        (await DbAsync(db => db.AlertasViaje.CountAsync(a => a.ViajeId == abierto || a.ViajeId == planilla))).ShouldBe(antes);
+    }
+
+    [Fact]
+    public async Task Aprobar_ReevaluaEnLaMismaTransaccionDelCierre()
+    {
+        var (viajeId, _) = await AprobadoAsync();
+        // A03 ya usa el saldo de antes del cierre (0) y el saldo del viaje calculado: sigue abierta y con el mismo texto.
+        (await AlertaAsync(viajeId, "A03")).Detalle.ShouldContain("saldo anterior $0");
+    }
 }

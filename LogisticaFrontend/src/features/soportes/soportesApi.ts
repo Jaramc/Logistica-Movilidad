@@ -2,7 +2,8 @@ import { apiClient } from '../../api/client';
 
 export type EstadoSoporte = 'Recibido' | 'Leido' | 'Aceptado' | 'Rechazado';
 export type TipoSoporte = 'FacturaElectronica' | 'TiquetePeaje' | 'ReciboPOS' | 'ReciboInformal';
-export type TipoMarca = 'FotoRepetida' | 'CufeRepetido' | 'ValorDistinto' | 'FechaFueraDelViaje' | 'LecturaFallida';
+/** Código de la alerta del soporte (fase 3): las marcas de la fase 2 ahora son alertas. */
+export type TipoMarca = string;
 
 export interface ArchivoSoporte {
   id: number;
@@ -78,10 +79,15 @@ export const NOMBRE_TIPO: Record<TipoSoporte, string> = {
   ReciboInformal: 'Recibo informal',
 };
 
-export const NOMBRE_MARCA: Record<TipoMarca, string> = {
-  FotoRepetida: 'Foto repetida',
-  CufeRepetido: 'CUFE repetido',
-  ValorDistinto: 'Valor distinto',
-  FechaFueraDelViaje: 'Fecha fuera del viaje',
-  LecturaFallida: 'Lectura fallida',
+/** Nombre corto de las alertas que se ligan a un soporte. Las demás muestran el código. */
+export const NOMBRE_MARCA: Record<string, string> = {
+  A04: 'Soporte duplicado',
+  A05: 'Foto casi idéntica',
+  A06: 'Fecha fuera del viaje',
+  A07: 'Factura a nombre de otro',
+  A08: 'QR distinto de lo impreso',
+  A09: 'DV del NIT inválido',
+  A12: 'Recibo sin datos de quien cobra',
+  A16: 'Valor distinto',
+  A17: 'Lectura fallida',
 };
