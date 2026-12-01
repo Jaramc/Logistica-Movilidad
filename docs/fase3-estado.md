@@ -14,7 +14,8 @@ Principio: **el soporte manda, la planilla se compara.** En los viajes que llega
 | 2c. A13, tarea diaria y marcas a alertas | `1d70369` | A13 con la tarea diaria y en cada movimiento de la cuenta; A16 y A17 nuevos; las marcas de la fase 2 pasan a alertas `Resuelta` y `soporte_marcas` se elimina en una migración aparte. |
 | 3. Semáforo y aprobación | `e593d94` | `Viaje.Semaforo` guardado y recalculado por el reevaluador; `GET /api/viajes/{id}/alertas` y `POST …/alertas/{alertaId}/decidir`; aprobar en modo `Soportes` sin alertas abiertas y, en rojo, solo Administrador con justificación; bandeja con filtros por semáforo, estado, conductor, vehículo y fechas. |
 | 4. Expediente del viaje | `8fff08a` | Al aprobar en modo `Soportes`: JSON canónico con su SHA-256 y PDF (PDFsharp/MigraDoc 6.2.4, MIT) en el almacén; reintentos si falla; `expediente.pdf`, `expediente.json` y `expediente/verificar`. |
-| 5. Panel | este commit | Bandeja con semáforo (texto e ícono, no solo color), alertas abiertas y filtros; pestañas Conciliación y Alertas en el detalle; aprobar con justificación en rojo; expediente (PDF, JSON y verificar). |
+| 5. Panel | `e9f61b2` | Bandeja con semáforo (texto e ícono, no solo color), alertas abiertas y filtros; pestañas Conciliación y Alertas en el detalle; aprobar con justificación en rojo; expediente (PDF, JSON y verificar). |
+| 6. Punta a punta | este commit | `Fase3E2ETests`: los 7 pasos del documento con el falso de SharePoint, el falso de Azure y PostgreSQL real. |
 
 ## Configuración
 
@@ -59,7 +60,7 @@ Principio: **el soporte manda, la planilla se compara.** En los viajes que llega
 ### Alertas entre viajes y lectura doble (bloque 2b)
 - A04 y A05 comparan contra soportes **anteriores** (id menor) de cualquier viaje y conductor, también los rechazados: la alerta queda en el más reciente y el original no se marca. Un soporte con varias coincidencias tiene una sola A04 que las lista (CUFE, NIT y número de factura, foto), con el número del otro soporte y de su viaje, sin datos del otro conductor.
 - A05 no cuenta dos fotos idénticas (mismo SHA-256, eso es A04) ni dos fotos del mismo soporte. La distancia se calcula en Postgres con `bit_count((a.phash # b.phash)::bit(64))`.
-- El dHash se calcula al descargar cada JPEG o PNG en la ingesta (reducción a 9×8 con mipmaps y luma). Los archivos anteriores a la fase 3 quedan sin `PHash`: la tabla es de solo inserción y no se recalculan. Si los bytes no son una imagen decodificable, queda en null (antes de este arreglo, un JPEG dañado hacía fallar la ingesta del soporte).
+- El dHash se calcula al descargar cada JPEG o PNG en la ingesta: reducción intermedia a 512 px de ancho, escala de grises (luma), **promedio de área exacto** en cada una de las 9×8 celdas y comparación de vecinos con un **margen de 2 niveles de luma** (un bit es 1 solo si la celda es más clara que la de su derecha por más de 2). Se cambió en el bloque 6: la primera versión reducía directo a 9×8 con mipmaps, y al medirla con 300 fotos con fondo plano (como el papel), una de cada cuatro copias recomprimidas y reducidas quedaba a más de 6 bits (hasta 15), así que A05 no las veía. Con el promedio por celdas y el margen, las copias quedan a 3 bits como máximo y las fotos distintas a 12 como mínimo. Hay una prueba con 50 fotos al azar que lo fija. Los archivos anteriores a la fase 3 quedan sin `PHash`: la tabla es de solo inserción y no se recalculan. Si los bytes no son una imagen decodificable, queda en null (antes de este arreglo, un JPEG dañado hacía fallar la ingesta del soporte).
 - A07 compara solo dígitos y acepta que uno de los dos traiga el DV pegado al final solo si es el que calcula `NitDian` (`9001234568` es la empresa `900123456`; `9001234561` no). Si la factura no trae comprador, no hay alerta. El documento del comprador se guarda en `Soporte.NitComprador` y nunca va en el texto.
 - A08: la lectura doble guarda lo impreso en `ValorImpreso`, `NitImpreso` y `FechaImpresa`, y los datos del soporte siguen saliendo del QR. Si esta segunda lectura falla de forma transitoria, el soporte entero se reintenta en el siguiente ciclo con el mismo `IntentosLectura` y el mismo tope de 10. Si Azure rechaza el archivo (permanente) o se agota el tope, el soporte queda leído por el QR (no se pierden sus datos ni recibe la marca `LecturaFallida`), con `QrSinComparar = true` y una A08 amarilla `A08:sincomparar:{soporteId}`: "No se pudo comparar el QR con lo impreso." Sin Azure configurado (desarrollo) no se compara ni hay alerta. Si el QR estaba incompleto y Azure completó los datos, lo que leyó Azure también se guarda como impreso. Una sola A08 por soporte con todo lo que no coincide.
 - La prueba de lectura de una factura con QR y la de punta a punta de la Fase 2 cambiaron: ahora esperan una llamada más a Azure.
@@ -106,9 +107,18 @@ Principio: **el soporte manda, la planilla se compara.** En los viajes que llega
 - **Expediente** (viajes aprobados en modo `Soportes`): enlaces para descargar el PDF y el JSON (mismo origen, con la cookie de sesión) y "Verificar", que dice si el JSON y el PDF coinciden con su SHA-256; si está pendiente, lo avisa.
 - Pruebas con MSW (`PanelFase3.test.tsx`) para cada pantalla y cada regla de permisos visible.
 
+### Prueba de punta a punta (bloque 6)
+- Un solo `[Fact]` con los 7 pasos. C01 abre el viaje en `JYP052` desde la app (flete 3.000.000, porcentaje 300.000; traslado 1.000.000). Los soportes: factura con QR de 200.000 e impreso de 260.000 (A08), factura con el CUFE de una factura que C02 ya tenía en su viaje (A04, sembrada directo en la base), un tiquete y la misma foto reducida al 60 % y recomprimida en JPEG 45 (A05 solo en la copia), factura a nombre de un tercero (A07) y recibo informal con nombre pero sin documento (A12). Las facturas que no deben dar A07 llevan como comprador el NIT de la empresa de pruebas.
+- La planilla declara ACPM 380.000 contra 300.000 soportados (A01 roja, 80.000 > 50.000) y un saldo nuevo de 0 (A03). El Revisor recibe 422 al aprobar (con la lista) y 403 al aceptar la roja. El Administrador justifica 30.000 en ACPM (A01 queda con 50.000 y se reabre), decide todas y aprueba en rojo con justificación: el `CierreViaje` es el saldo calculado (417.400 + 300.000 + 30.000 − 1.000.000 = −252.600) y el expediente verifica (JSON y PDF).
+- Un soporte nuevo después de aprobado se rechaza en la ingesta y deja A15. A los 30 días no hay A13; a los 31 la tarea diaria la crea; un descuento de nómina de 252.600 salda la partida, resuelve A13 y deja el viaje `Saldado`.
+- Al final se revisan todas las escrituras a SharePoint de la prueba: ninguna lleva el campo `Semaforo`, un código de alerta (`A00`–`A99`), las palabras "alerta", "semáforo" o "Rojo", ni el texto de ninguna alerta. El conductor sí ve el estado de su viaje (`Saldado`) y su saldo (0).
+- Para la prueba, el texto del QR de prueba (`ImagenesQr.TextoConClaves`) acepta el comprador (`DocAdq`); por defecto sigue siendo consumidor final.
+
 ## Reservados (sin implementar)
 - **A10** (peajes fuera de ruta o con otra tarifa): necesita las tarifas por categoría de vehículo.
 - **A11** (foto de galería o tomada a una pantalla): necesita metadatos de la app que todavía no existen.
 
 ## Pendiente
-- Bloques 3 a 6.
+- Push de la rama y la descripción del PR (con las decisiones y lo pendiente).
+- A10 y A11 (ver "Reservados").
+- Lo que sigue de la Fase 2: la prueba en el tenant real y `SharePoint:Habilitado` en `false` hasta terminarla (ver `docs/fase2-estado.md`).

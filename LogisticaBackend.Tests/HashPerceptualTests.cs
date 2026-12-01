@@ -100,4 +100,22 @@ public class HashPerceptualTests
         HashPerceptual.EsImagen("image/heic").ShouldBeFalse();
         HashPerceptual.EsImagen("application/pdf").ShouldBeFalse();
     }
+
+    [Fact]
+    public void FotosAlAzarConZonasPlanas_LaCopiaSiempreCoincideYLasDistintasNo()
+    {
+        // Fotos con mucho fondo plano (como el papel): sin el promedio por celdas y el margen de luma,
+        // una de cada cuatro copias quedaba a más de 6 bits.
+        for (var i = 0; i < 50; i++)
+        {
+            var foto = LogisticaBackend.Tests.LecturaSoportes.ImagenesQr.FotoSinQr();
+            using var original = SKBitmap.Decode(foto);
+            using var reducida = Redimensionar(original, 0.6);
+            var copia = Codificar(reducida, SKEncodedImageFormat.Jpeg, 45);
+            HashPerceptual.Distancia(HashPerceptual.Calcular(foto)!.Value, HashPerceptual.Calcular(copia)!.Value).ShouldBeLessThanOrEqualTo(6);
+
+            var otra = LogisticaBackend.Tests.LecturaSoportes.ImagenesQr.FotoSinQr();
+            HashPerceptual.Distancia(HashPerceptual.Calcular(foto)!.Value, HashPerceptual.Calcular(otra)!.Value).ShouldBeGreaterThan(6);
+        }
+    }
 }
