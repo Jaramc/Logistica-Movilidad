@@ -13,7 +13,8 @@ Principio: **el soporte manda, la planilla se compara.** En los viajes que llega
 | 2b. Duplicados, foto casi idéntica, comprador y QR contra lo impreso | `26d7bc9` | A04 (CUFE, NIT + número o misma foto en cualquier viaje), A05 (dHash de 64 bits en `SoporteArchivo.PHash`), A07 (comprador de la factura) y A08 (lectura doble QR + Azure). |
 | 2c. A13, tarea diaria y marcas a alertas | `1d70369` | A13 con la tarea diaria y en cada movimiento de la cuenta; A16 y A17 nuevos; las marcas de la fase 2 pasan a alertas `Resuelta` y `soporte_marcas` se elimina en una migración aparte. |
 | 3. Semáforo y aprobación | `e593d94` | `Viaje.Semaforo` guardado y recalculado por el reevaluador; `GET /api/viajes/{id}/alertas` y `POST …/alertas/{alertaId}/decidir`; aprobar en modo `Soportes` sin alertas abiertas y, en rojo, solo Administrador con justificación; bandeja con filtros por semáforo, estado, conductor, vehículo y fechas. |
-| 4. Expediente del viaje | este commit | Al aprobar en modo `Soportes`: JSON canónico con su SHA-256 y PDF (PDFsharp/MigraDoc 6.2.4, MIT) en el almacén; reintentos si falla; `expediente.pdf`, `expediente.json` y `expediente/verificar`. |
+| 4. Expediente del viaje | `8fff08a` | Al aprobar en modo `Soportes`: JSON canónico con su SHA-256 y PDF (PDFsharp/MigraDoc 6.2.4, MIT) en el almacén; reintentos si falla; `expediente.pdf`, `expediente.json` y `expediente/verificar`. |
+| 5. Panel | este commit | Bandeja con semáforo (texto e ícono, no solo color), alertas abiertas y filtros; pestañas Conciliación y Alertas en el detalle; aprobar con justificación en rojo; expediente (PDF, JSON y verificar). |
 
 ## Configuración
 
@@ -95,6 +96,15 @@ Principio: **el soporte manda, la planilla se compara.** En los viajes que llega
 - **Endpoints** (PuedeLeer): `GET /api/viajes/{id}/expediente.pdf` y `.json` (el más reciente o `?numero=`), con `nosniff`, `inline` y `no-store`; el JSON se entrega con los bytes exactos del hash. `GET /api/viajes/{id}/expediente/verificar` recalcula el SHA-256 del JSON guardado y, además, el del PDF en el almacén.
 - El detalle del viaje trae `expedientePendiente` y el número de expedientes.
 - **Verificado en Linux sin fuentes:** las pruebas `ExpedienteTests` (JSON, hash, fuentes, PDF y miniaturas) corrieron dentro de `mcr.microsoft.com/dotnet/sdk:10.0` (arm64), que no trae `/usr/share/fonts` ni `fc-list`; además se borró `/usr/share/fonts` antes de correrlas. Pasaron las 6: el PDF solo depende de las fuentes incrustadas, y SkiaSharp (nativos `NoDependencies`) genera las miniaturas en Linux.
+
+### Panel (bloque 5)
+- **Bandeja:** columnas Semáforo (badge con ícono y texto "Verde/Amarillo/Rojo", y `aria-label` con el número de alertas abiertas) y Alertas abiertas. Filtros por semáforo, estado, conductor (todos, activos e inactivos), placa y fechas; cada filtro tiene su nombre accesible ("Filtrar por…") para no confundirse con los campos del formulario de abrir viaje.
+- **Detalle:** el semáforo va junto al estado (solo en modo `Soportes`). Pestañas Resumen, Soportes, Conciliación y, en modo `Soportes`, Alertas (con el número de abiertas).
+- **Conciliación:** declarado, soportado (con lo "por regla" del porcentaje debajo), justificado y diferencia que falta cubrir por categoría; totales y saldo calculado frente al declarado. "Justificar sin soporte" solo aparece en las categorías con algo por justificar, para Revisor y Administrador, con el viaje sin aprobar y en modo `Soportes`; el valor propuesto es lo que falta y no deja pasar del tope. Las justificaciones se pueden anular (con motivo). En modo `Planilla` la tabla es informativa.
+- **Alertas:** nivel (con texto), código y nombre corto, detalle, enlace a la foto del soporte, estado y quién decidió, cuándo y con qué comentario (también en las resueltas). Aceptar y rechazar piden comentario y mandan la versión (xmin) que se leyó. En una roja, "Aceptar" solo aparece para el Administrador; el Revisor ve por qué. Consulta solo lee.
+- **Aprobar:** con alertas abiertas, el botón queda deshabilitado y dice cuántas faltan; en rojo, el Revisor ve que solo un Administrador puede aprobarlo y el Administrador abre un cuadro con la justificación obligatoria ("Aprobar en rojo"). En verde, o en modo `Planilla`, aprueba como siempre. La justificación de una aprobación en rojo se muestra en el detalle.
+- **Expediente** (viajes aprobados en modo `Soportes`): enlaces para descargar el PDF y el JSON (mismo origen, con la cookie de sesión) y "Verificar", que dice si el JSON y el PDF coinciden con su SHA-256; si está pendiente, lo avisa.
+- Pruebas con MSW (`PanelFase3.test.tsx`) para cada pantalla y cada regla de permisos visible.
 
 ## Reservados (sin implementar)
 - **A10** (peajes fuera de ruta o con otra tarifa): necesita las tarifas por categoría de vehículo.
