@@ -6,7 +6,9 @@ namespace LogisticaBackend.Services.LecturaSoportes;
 
 /// <summary>Lo que se pudo sacar del QR de una factura electrónica.</summary>
 /// <param name="DvValido">false si el QR trae un DV escrito y no coincide con el calculado.</param>
-public record DatosQrDian(string? NumeroFactura, DateOnly? Fecha, string? NitEmisor, int? DvEmisor, decimal? ValorTotal, string? Cufe, bool DvValido = true)
+/// <param name="NitComprador">DocAdq: NIT o documento del adquiriente, sin DV.</param>
+public record DatosQrDian(string? NumeroFactura, DateOnly? Fecha, string? NitEmisor, int? DvEmisor, decimal? ValorTotal, string? Cufe, bool DvValido = true,
+    string? NitComprador = null)
 {
     /// <summary>Con NIT, valor y CUFE no hace falta Azure.</summary>
     public bool Completo => NitEmisor is not null && ValorTotal is not null && Cufe is not null && DvValido;
@@ -20,7 +22,7 @@ public record DatosQrDian(string? NumeroFactura, DateOnly? Fecha, string? NitEmi
 /// </summary>
 public static partial class QrFacturaDian
 {
-    [GeneratedRegex(@"(?<clave>NumFac|FecFac|NitFac|ValTolFac|ValTotFac|CUFE|CUDE)\s*[:=]\s*(?<valor>[^\s]+)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<clave>NumFac|FecFac|NitFac|DocAdq|ValTolFac|ValTotFac|CUFE|CUDE)\s*[:=]\s*(?<valor>[^\s]+)", RegexOptions.IgnoreCase)]
     private static partial Regex Clave();
 
     [GeneratedRegex(@"documentkey=(?<cufe>[0-9a-fA-F]{40,128})", RegexOptions.IgnoreCase)]
@@ -61,7 +63,8 @@ public static partial class QrFacturaDian
         var numero = Primero(claves, "NumFac");
 
         if (cufe is null && nit is null && valor is null) return null;
-        return new DatosQrDian(numero, fecha, nit, dv, valor, cufe, dvValido);
+        var comprador = NitDian.Separar(Primero(claves, "DocAdq"))?.Nit;
+        return new DatosQrDian(numero, fecha, nit, dv, valor, cufe, dvValido, comprador);
     }
 
     private static string? Primero(Dictionary<string, string> claves, params string[] nombres) =>

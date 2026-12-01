@@ -266,4 +266,119 @@ public class MotorAlertasTests
         SemaforoViaje.Calcular([(NivelAlerta.Amarilla, EstadoAlerta.Abierta), (NivelAlerta.Roja, EstadoAlerta.Aceptada)]).ShouldBe(Semaforo.Rojo);
         SemaforoViaje.Calcular([]).ShouldBe(Semaforo.Verde);
     }
+
+    // ------------------------------------------------------------ A04, A05, A07, A08 (bloque 2b)
+
+    private static SoporteParaAlertas Factura(int id, string? comprador = null, decimal? leido = null, decimal? impreso = null,
+        string? nit = null, string? nitImpreso = null, DateOnly? fecha = null, DateOnly? fechaImpresa = null,
+        TipoSoporte tipo = TipoSoporte.FacturaElectronica, Coincidencia[]? duplicados = null, Coincidencia[]? similares = null) =>
+        new(id, tipo, EstadoSoporte.Leido, fecha, nit, null, true, true, leido, comprador, impreso, nitImpreso, fechaImpresa, duplicados, similares);
+
+    private static ContextoAlertas ConEmpresa(params SoporteParaAlertas[] soportes) =>
+        Contexto(soportes: soportes) with { EmpresaNit = "900123456", CedulaConductor = "1020304050" };
+
+    [Fact]
+    public void A04_Duplicado_RojaEnElMasReciente()
+    {
+        var a = De(ConEmpresa(Factura(20, duplicados: [new("CUFE", 12, 3), new("foto", 15, 4)])), "A04").Single();
+        a.Clave.ShouldBe("A04:soporte:20");
+        a.Nivel.ShouldBe(NivelAlerta.Roja);
+        a.SoporteId.ShouldBe(20);
+        a.Detalle.ShouldBe("Soporte #20: mismo CUFE que el soporte #12 (viaje #3); misma foto que el soporte #15 (viaje #4).");
+    }
+
+    [Fact]
+    public void A04_SinDuplicados_NoDispara() =>
+        De(ConEmpresa(Factura(20, duplicados: []), Factura(21)), "A04").ShouldBeEmpty();
+
+    [Fact]
+    public void A05_FotoCasiIdentica_Roja()
+    {
+        var a = De(ConEmpresa(Factura(20, similares: [new("foto", 9, 2)])), "A05").Single();
+        a.Clave.ShouldBe("A05:soporte:20");
+        a.Nivel.ShouldBe(NivelAlerta.Roja);
+        a.Detalle.ShouldContain("soporte #9 (viaje #2)");
+        De(ConEmpresa(Factura(21, similares: [])), "A05").ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("800111222", true)]    // un tercero
+    [InlineData("900123456", false)]   // la empresa
+    [InlineData("9001234568", false)]  // la empresa con el DV pegado
+    [InlineData("1020304050", false)]  // la cédula del conductor
+    [InlineData("9001234567", true)]   // DV equivocado: no es la empresa
+    [InlineData("9001234561", true)]   // DV equivocado (el de NitDian es 8)
+    public void A07_CompradorDeLaFactura(string comprador, bool dispara)
+    {
+        var alertas = De(ConEmpresa(Factura(20, comprador: comprador)), "A07");
+        alertas.Count.ShouldBe(dispara ? 1 : 0);
+        if (dispara)
+        {
+            alertas[0].Nivel.ShouldBe(NivelAlerta.Amarilla);
+            alertas[0].Detalle.ShouldNotContain(comprador); // sin el documento en el texto
+        }
+    }
+
+    [Fact]
+    public void A07_TiquetesPosSinCompradorOSinNitDeLaEmpresa_NoDispara()
+    {
+        De(ConEmpresa(Factura(20, comprador: "800111222", tipo: TipoSoporte.TiquetePeaje),
+            Factura(21, comprador: "800111222", tipo: TipoSoporte.ReciboPOS), Factura(22, comprador: null)), "A07").ShouldBeEmpty();
+        De(Contexto(soportes: [Factura(20, comprador: "800111222")]), "A07").ShouldBeEmpty(); // Empresa:Nit sin configurar
+    }
+
+    [Fact]
+    public void A08_ValorFueraDeLaTolerancia_Roja()
+    {
+        var a = De(ConEmpresa(Factura(20, leido: 52_000m, impreso: 52_101m)), "A08").Single();
+        a.Nivel.ShouldBe(NivelAlerta.Roja);
+        a.Detalle.ShouldContain("el valor ($52.000 en el QR, $52.101 impreso)");
+        De(ConEmpresa(Factura(20, leido: 52_000m, impreso: 52_100m)), "A08").ShouldBeEmpty(); // ± $100
+    }
+
+    [Fact]
+    public void A08_NitOFechaDistintos_Roja()
+    {
+        De(ConEmpresa(Factura(20, nit: "900123456", nitImpreso: "800197268")), "A08").Single().Detalle.ShouldContain("el NIT del emisor");
+        De(ConEmpresa(Factura(20, fecha: new DateOnly(2026, 6, 14), fechaImpresa: new DateOnly(2026, 6, 15))), "A08").Single()
+            .Detalle.ShouldContain("la fecha (14/06/2026 en el QR, 15/06/2026 impresa)");
+    }
+
+    [Fact]
+    public void A08_SinLecturaDobleOIguales_NoDispara()
+    {
+        De(ConEmpresa(Factura(20, leido: 52_000m, nit: "900123456", fecha: new DateOnly(2026, 6, 14))), "A08").ShouldBeEmpty();
+        De(ConEmpresa(Factura(20, leido: 52_000m, impreso: 52_000m, nit: "900123456", nitImpreso: "900123456",
+            fecha: new DateOnly(2026, 6, 14), fechaImpresa: new DateOnly(2026, 6, 14))), "A08").ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("900123456", "9001234568", true)]   // DV que calcula NitDian
+    [InlineData("9001234568", "900123456", true)]
+    [InlineData("900123456", "9001234561", false)]  // DV que no corresponde
+    [InlineData("900123456", "900.123.456-8", true)]
+    [InlineData("900123456", "90012345", false)]
+    [InlineData("900123456", null, false)]
+    public void MismoDocumento_SoloAceptaElDvCorrecto(string a, string? b, bool esperado) =>
+        MotorAlertas.MismoDocumento(a, b).ShouldBe(esperado);
+
+    [Fact]
+    public void A08_SinComparar_AmarillaConSuPropiaClave()
+    {
+        var a = De(ConEmpresa(Factura(20) with { QrSinComparar = true }), "A08").Single();
+        a.Clave.ShouldBe("A08:sincomparar:20");
+        a.Nivel.ShouldBe(NivelAlerta.Amarilla);
+        a.Detalle.ShouldBe("No se pudo comparar el QR con lo impreso.");
+        a.SoporteId.ShouldBe(20);
+        De(ConEmpresa(Factura(20)), "A08").ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A10YA11_ReservadosSinImplementar()
+    {
+        MotorAlertas.A10.ShouldBe("A10");
+        MotorAlertas.A11.ShouldBe("A11");
+        var todo = ConEmpresa(Factura(20, comprador: "800111222", leido: 1m, impreso: 999m, duplicados: [new("CUFE", 1, 1)], similares: [new("foto", 2, 1)]));
+        MotorAlertas.Evaluar(todo).ShouldNotContain(a => a.Codigo == "A10" || a.Codigo == "A11");
+    }
 }

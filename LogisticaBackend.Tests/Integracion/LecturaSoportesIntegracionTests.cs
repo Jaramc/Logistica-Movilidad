@@ -81,11 +81,14 @@ public class LecturaSoportesIntegracionTests
         DbAsync(db => db.Soportes.AsNoTracking().Include(s => s.Marcas).SingleAsync(s => s.SpItemId == spItemId));
 
     [Fact]
-    public async Task FacturaConQr_SeLeePorQrSinLlamarAAzure()
+    public async Task FacturaConQr_SeLeePorQr_YAzureSoloLeeLoImpreso()
     {
         var (oid, conductorId, viajeItem) = await ViajeAsync();
         var cufe = ImagenesQr.Cufe($"qr-{Guid.NewGuid()}");
-        var item = Soporte_(oid, viajeItem, "FacturaElectronica", 18_700m, ImagenesQr.FotoConQr(ImagenesQr.TextoConClaves(total: 18_700m, cufe: cufe)));
+        var foto = ImagenesQr.FotoConQr(ImagenesQr.TextoConClaves(total: 18_700m, cufe: cufe));
+        // Lo impreso no coincide con el QR: los valores del soporte siguen siendo los del QR.
+        _azure.Programar(foto, new LecturaAzure(19_700m, "800.197.268-4", "OTRO", new DateOnly(2026, 11, 3), 0.9m));
+        var item = Soporte_(oid, viajeItem, "FacturaElectronica", 18_700m, foto);
         var llamadasAntes = _azure.Llamadas.Count;
 
         var resultado = await CicloAsync();
@@ -99,7 +102,14 @@ public class LecturaSoportesIntegracionTests
         s.Cufe.ShouldBe(cufe);
         s.ConfianzaLectura.ShouldBe(1m);
         s.Marcas.ShouldBeEmpty();
-        _azure.Llamadas.Count.ShouldBe(llamadasAntes);
+        _azure.Llamadas.Count.ShouldBe(llamadasAntes + 1); // fase 3: lectura doble para A08
+        s.ValorImpreso.ShouldBe(19_700m);
+        s.NitImpreso.ShouldBe("800197268");
+        s.FechaImpresa.ShouldBe(new DateOnly(2026, 11, 3));
+        // La lectura reevalúa en la misma transacción: el QR no coincide con lo impreso (A08).
+        var a08 = await DbAsync(db => db.AlertasViaje.AsNoTracking().SingleAsync(x => x.SoporteId == s.Id && x.Codigo == "A08"));
+        a08.Nivel.ShouldBe(NivelAlerta.Roja);
+        a08.Detalle.ShouldContain("$18.700 en el QR, $19.700 impreso");
         resultado.SoportesLeidos.ShouldBeGreaterThanOrEqualTo(1);
         (await DbAsync(db => db.PublicacionesPendientes.CountAsync(p => p.ConductorId == conductorId && p.Motivo == "SoporteLeido"))).ShouldBe(1);
     }
@@ -271,6 +281,86 @@ public class LecturaSoportesIntegracionTests
         azure.FechaFactura.ShouldBe(new DateOnly(2026, 10, 1));
         azure.NumeroFactura.ShouldBe("POS-7");
         azure.Marcas.Select(m => m.Tipo).ShouldBe([TipoMarcaSoporte.FechaFueraDelViaje]);
+    }
+
+    [Fact]
+    public async Task LecturaDoble_AzureRechazaLoImpreso_QuedaLeidaPorQrYAlertaSinComparar()
+    {
+        var (oid, _, viajeItem) = await ViajeAsync();
+        var foto = ImagenesQr.FotoConQr(ImagenesQr.TextoConClaves(total: 18_700m, cufe: ImagenesQr.Cufe($"qr-{Guid.NewGuid()}")));
+        _azure.Programar(foto, null); // rechazo permanente (4xx)
+        var item = Soporte_(oid, viajeItem, "FacturaElectronica", 18_700m, foto);
+
+        await CicloAsync();
+
+        var s = await SoporteAsync(item);
+        s.Estado.ShouldBe(EstadoSoporte.Leido);
+        s.FuenteLectura.ShouldBe(FuenteLectura.QR);
+        s.ValorLeido.ShouldBe(18_700m);
+        s.IntentosLectura.ShouldBe(0);
+        s.QrSinComparar.ShouldBeTrue();
+        var a08 = await DbAsync(db => db.AlertasViaje.AsNoTracking().SingleAsync(a => a.SoporteId == s.Id && a.Codigo == "A08"));
+        a08.Clave.ShouldBe($"A08:sincomparar:{s.Id}");
+        a08.Nivel.ShouldBe(NivelAlerta.Amarilla);
+        a08.Detalle.ShouldBe("No se pudo comparar el QR con lo impreso.");
+    }
+
+    [Fact]
+    public async Task LecturaDoble_FalloTransitorio_SeReintentaConElMismoContadorYLuegoCompara()
+    {
+        var (oid, _, viajeItem) = await ViajeAsync();
+        var foto = ImagenesQr.FotoConQr(ImagenesQr.TextoConClaves(total: 18_700m, cufe: ImagenesQr.Cufe($"qr-{Guid.NewGuid()}")));
+        _azure.Programar(foto, new LecturaAzure(18_700m, "900.123.456-8", "PROVEEDOR", null, 0.9m));
+        var item = Soporte_(oid, viajeItem, "FacturaElectronica", 18_700m, foto);
+        _azure.FallarUnaVez = new Azure.RequestFailedException(503, "No disponible");
+
+        await CicloAsync();
+
+        var pendiente = await SoporteAsync(item);
+        pendiente.Estado.ShouldBe(EstadoSoporte.Recibido); // se reintenta todo en el siguiente ciclo
+        pendiente.IntentosLectura.ShouldBe(1);
+
+        await CicloAsync();
+
+        var s = await SoporteAsync(item);
+        s.Estado.ShouldBe(EstadoSoporte.Leido);
+        s.FuenteLectura.ShouldBe(FuenteLectura.QR);
+        s.IntentosLectura.ShouldBe(1);
+        s.ValorImpreso.ShouldBe(18_700m);
+        s.QrSinComparar.ShouldBeFalse();
+        (await DbAsync(db => db.AlertasViaje.CountAsync(a => a.SoporteId == s.Id && a.Codigo == "A08"))).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task LecturaDoble_FallosTransitoriosHastaElTope_QuedaLeidaPorQrYAlertaSinComparar()
+    {
+        var (oid, _, viajeItem) = await ViajeAsync();
+        var foto = ImagenesQr.FotoConQr(ImagenesQr.TextoConClaves(total: 18_700m, cufe: ImagenesQr.Cufe($"qr-{Guid.NewGuid()}")));
+        _azure.FallarSiempre = new Azure.RequestFailedException(503, "No disponible");
+        try
+        {
+            var item = Soporte_(oid, viajeItem, "FacturaElectronica", 18_700m, foto);
+            await CicloAsync();
+            (await SoporteAsync(item)).IntentosLectura.ShouldBe(1);
+            await DbAsync(db => db.Soportes.Where(s => s.SpItemId == item)
+                .ExecuteUpdateAsync(u => u.SetProperty(s => s.IntentosLectura, LectorSoportes.MaximoIntentos - 1)));
+
+            await CicloAsync();
+
+            var s = await SoporteAsync(item);
+            s.Estado.ShouldBe(EstadoSoporte.Leido);
+            s.IntentosLectura.ShouldBe(LectorSoportes.MaximoIntentos);
+            s.FuenteLectura.ShouldBe(FuenteLectura.QR); // no se pierde lo que dio el QR
+            s.ValorLeido.ShouldBe(18_700m);
+            s.QrSinComparar.ShouldBeTrue();
+            s.Marcas.ShouldNotContain(m => m.Tipo == TipoMarcaSoporte.LecturaFallida);
+            (await DbAsync(db => db.AlertasViaje.AsNoTracking().SingleAsync(a => a.SoporteId == s.Id && a.Codigo == "A08")))
+                .Clave.ShouldBe($"A08:sincomparar:{s.Id}");
+        }
+        finally
+        {
+            _azure.FallarSiempre = null;
+        }
     }
 
     [Fact]

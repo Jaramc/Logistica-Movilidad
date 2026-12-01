@@ -330,4 +330,114 @@ public class AlertasIntegracionTests
                   $"VALUES ({viajeId}, 'A02', 'A02', 'Roja', 'x', '{new string('0', 64)}', 'Abierta', now(), now())";
         await Should.ThrowAsync<Npgsql.PostgresException>(() => DbAsync(db => db.Database.ExecuteSqlRawAsync(sql)));
     }
+
+    // ------------------------------------------------------------ bloque 2b: A04, A05, A07, A08
+
+    private static string Sha() => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Guid.NewGuid().ToByteArray()));
+
+    /// <summary>Soporte leído en el viaje, con lo que diga <paramref name="ajustar"/> y, si se pide, una foto.</summary>
+    private Task<int> SoporteLeidoAsync(int viajeId, Action<SoporteViaje>? ajustar = null, string? sha = null, long? phash = null) =>
+        DbAsync(async db =>
+        {
+            var s = Soporte(viajeId, "PEAJES", 10_000m, EstadoSoporte.Leido);
+            ajustar?.Invoke(s);
+            if (sha is not null)
+            {
+                s.Archivos.Add(new SoporteArchivo
+                {
+                    NombreArchivo = "foto.jpg", ContentType = "image/jpeg", TamanoBytes = 100, Sha256 = sha,
+                    RutaAlmacen = $"C0/{viajeId}/{sha}.jpg", PHash = phash,
+                });
+            }
+            db.Soportes.Add(s);
+            await db.SaveChangesAsync();
+            return s.Id;
+        });
+
+    private async Task<List<AlertaViaje>> AlertasDeAsync(int viajeId, string codigo)
+    {
+        await ReevaluarAsync(viajeId);
+        return (await AlertasAsync(viajeId)).Where(a => a.Codigo == codigo).ToList();
+    }
+
+    [Fact]
+    public async Task A04_DuplicadoEnElViajeDeOtroConductor_RojaSoloEnElMasReciente()
+    {
+        var viajeOtro = await SembrarAsync();
+        var viaje = await SembrarAsync();
+        var cufe = Sha();
+        var sha = Sha();
+        var numero = "FE-" + Guid.NewGuid().ToString("N")[..6];
+        var original = await SoporteLeidoAsync(viajeOtro, s => { s.Cufe = cufe; s.NitProveedor = "800197268"; s.NumeroFactura = numero; }, sha);
+        var copia = await SoporteLeidoAsync(viaje, s => { s.Cufe = cufe; s.NitProveedor = "800197268"; s.NumeroFactura = numero; }, sha);
+
+        var a04 = (await AlertasDeAsync(viaje, "A04")).ShouldHaveSingleItem();
+        a04.Clave.ShouldBe($"A04:soporte:{copia}");
+        a04.SoporteId.ShouldBe(copia);
+        a04.Nivel.ShouldBe(NivelAlerta.Roja);
+        a04.Detalle.ShouldContain($"mismo CUFE que el soporte #{original} (viaje #{viajeOtro})");
+        a04.Detalle.ShouldContain($"mismo NIT y número de factura que el soporte #{original}");
+        a04.Detalle.ShouldContain($"misma foto que el soporte #{original}");
+        // El primero que lo trajo no queda marcado.
+        (await AlertasDeAsync(viajeOtro, "A04")).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A05_FotoCasiIdenticaEnOtroSoporte_Roja_YLaLejanaOLaDelMismoSoporteNo()
+    {
+        var viajeOtro = await SembrarAsync();
+        var viaje = await SembrarAsync();
+        var original = await SoporteLeidoAsync(viajeOtro, sha: Sha(), phash: 0x0F0F_0F0F_0F0F_0F0FL);
+        var parecida = await SoporteLeidoAsync(viaje, sha: Sha(), phash: 0x0F0F_0F0F_0F0F_0F0FL ^ 0b10_0101); // 3 bits
+        // 7 bits de la original y 10 de la parecida: no.
+        await SoporteLeidoAsync(viaje, sha: Sha(), phash: 0x0F0F_0F0F_0F0F_0F0FL ^ 0x7F00);
+
+        var a05 = (await AlertasDeAsync(viaje, "A05")).ShouldHaveSingleItem();
+        a05.SoporteId.ShouldBe(parecida);
+        a05.Nivel.ShouldBe(NivelAlerta.Roja);
+        a05.Detalle.ShouldContain($"soporte #{original} (viaje #{viajeOtro})");
+
+        // Dos fotos casi iguales dentro del mismo soporte no cuentan.
+        var otroViaje = await SembrarAsync();
+        var mismo = await SoporteLeidoAsync(otroViaje, sha: Sha(), phash: 0x1234_5678_0000_0000L);
+        await DbAsync(async db =>
+        {
+            db.SoporteArchivos.Add(new SoporteArchivo
+            {
+                SoporteId = mismo, NombreArchivo = "foto2.jpg", ContentType = "image/jpeg", TamanoBytes = 100, Sha256 = Sha(),
+                RutaAlmacen = $"C0/{otroViaje}/x.jpg", PHash = 0x1234_5678_0000_0001L,
+            });
+            return await db.SaveChangesAsync();
+        });
+        (await AlertasDeAsync(otroViaje, "A05")).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A07_CompradorDistintoDeLaEmpresaYDelConductor()
+    {
+        var viaje = await SembrarAsync();
+        var cedula = await DbAsync(db => db.Viajes.Where(v => v.Id == viaje).Select(v => v.Conductor!.Cedula).SingleAsync());
+        await SoporteLeidoAsync(viaje, s => { s.Tipo = TipoSoporte.FacturaElectronica; s.NitComprador = "900123456"; });   // la empresa (prueba)
+        await SoporteLeidoAsync(viaje, s => { s.Tipo = TipoSoporte.FacturaElectronica; s.NitComprador = cedula; });        // el conductor
+        var tercero = await SoporteLeidoAsync(viaje, s => { s.Tipo = TipoSoporte.FacturaElectronica; s.NitComprador = "800111222"; });
+        await SoporteLeidoAsync(viaje, s => { s.Tipo = TipoSoporte.TiquetePeaje; s.NitComprador = "800111222"; });          // tiquete: no
+
+        var a07 = (await AlertasDeAsync(viaje, "A07")).ShouldHaveSingleItem();
+        a07.SoporteId.ShouldBe(tercero);
+        a07.Nivel.ShouldBe(NivelAlerta.Amarilla);
+        a07.Detalle.ShouldNotContain("800111222");
+        a07.Detalle.ShouldNotContain(cedula);
+    }
+
+    [Fact]
+    public async Task A08_QrDistintoDeLoImpreso_Roja()
+    {
+        var viaje = await SembrarAsync();
+        var distinto = await SoporteLeidoAsync(viaje, s => { s.Tipo = TipoSoporte.FacturaElectronica; s.ValorLeido = 52_000m; s.ValorImpreso = 58_000m; });
+        await SoporteLeidoAsync(viaje, s => { s.Tipo = TipoSoporte.FacturaElectronica; s.ValorLeido = 52_000m; s.ValorImpreso = 52_050m; });
+
+        var a08 = (await AlertasDeAsync(viaje, "A08")).ShouldHaveSingleItem();
+        a08.SoporteId.ShouldBe(distinto);
+        a08.Nivel.ShouldBe(NivelAlerta.Roja);
+    }
 }

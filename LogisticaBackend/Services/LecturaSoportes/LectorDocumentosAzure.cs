@@ -10,7 +10,9 @@ namespace LogisticaBackend.Services.LecturaSoportes;
 /// <param name="Proveedor">NIT del proveedor tal como lo escribió (con o sin DV), o null.</param>
 /// <param name="Confianza">Confianza del campo del total, entre 0 y 1.</param>
 /// <param name="Numero">Número de la factura (InvoiceId); los recibos no lo traen.</param>
-public record LecturaAzure(decimal? Valor, string? Proveedor, string? NombreProveedor, DateOnly? Fecha, decimal? Confianza, string? Numero = null);
+/// <param name="Comprador">NIT o documento del comprador (CustomerTaxId) tal como se leyó; solo facturas.</param>
+public record LecturaAzure(decimal? Valor, string? Proveedor, string? NombreProveedor, DateOnly? Fecha, decimal? Confianza, string? Numero = null,
+    string? Comprador = null);
 
 /// <summary>Lectura de soportes con Azure Document Intelligence (modelos prebuilt).</summary>
 public interface ILectorDocumentosAzure
@@ -58,7 +60,7 @@ public sealed class LectorDocumentosAzure(DocumentAnalysisClient cliente, IOptio
 
         return tipo == TipoSoporte.FacturaElectronica
             ? new LecturaAzure(Monto(campos, "InvoiceTotal"), Texto(campos, "VendorTaxId"), Texto(campos, "VendorName"),
-                Fecha(campos, "InvoiceDate"), Confianza(campos, "InvoiceTotal"), Texto(campos, "InvoiceId"))
+                Fecha(campos, "InvoiceDate"), Confianza(campos, "InvoiceTotal"), Texto(campos, "InvoiceId"), Texto(campos, "CustomerTaxId"))
             : new LecturaAzure(Monto(campos, "Total"), Texto(campos, "MerchantTaxId"), Texto(campos, "MerchantName"),
                 Fecha(campos, "TransactionDate"), Confianza(campos, "Total"));
     }

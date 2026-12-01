@@ -44,6 +44,11 @@ public class SoporteConfiguration : IEntityTypeConfiguration<Soporte>
         builder.Property(x => x.ConfianzaLectura).HasColumnName("confianza_lectura").HasPrecision(5, 4);
         builder.Property(x => x.FechaFactura).HasColumnName("fecha_factura").HasColumnType("date");
         builder.Property(x => x.NumeroFactura).HasColumnName("numero_factura").HasMaxLength(50);
+        builder.Property(x => x.NitComprador).HasColumnName("nit_comprador").HasMaxLength(20);
+        builder.Property(x => x.ValorImpreso).HasColumnName("valor_impreso").HasPrecision(14, 2);
+        builder.Property(x => x.NitImpreso).HasColumnName("nit_impreso").HasMaxLength(15);
+        builder.Property(x => x.FechaImpresa).HasColumnName("fecha_impresa").HasColumnType("date");
+        builder.Property(x => x.QrSinComparar).HasColumnName("qr_sin_comparar").HasDefaultValue(false).IsRequired();
         builder.Property(x => x.IntentosLectura).HasColumnName("intentos_lectura").HasDefaultValue(0).IsRequired();
 
         builder.Property(x => x.ValorAceptado).HasColumnName("valor_aceptado").HasPrecision(14, 2);
@@ -108,6 +113,7 @@ public class SoporteArchivoConfiguration : IEntityTypeConfiguration<SoporteArchi
         builder.Property(x => x.ContentType).HasColumnName("content_type").HasMaxLength(50).IsRequired();
         builder.Property(x => x.TamanoBytes).HasColumnName("tamano_bytes").IsRequired();
         builder.Property(x => x.Sha256).HasColumnName("sha256").HasMaxLength(64).IsFixedLength().IsRequired();
+        builder.Property(x => x.PHash).HasColumnName("phash");
         builder.Property(x => x.RutaAlmacen).HasColumnName("ruta_almacen").HasMaxLength(300).IsRequired();
         builder.Property(x => x.RecibidoEn).HasColumnName("recibido_en").HasColumnType("timestamp with time zone").IsRequired();
 

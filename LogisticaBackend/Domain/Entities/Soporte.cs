@@ -47,6 +47,20 @@ public class Soporte
     /// <summary>Número de la factura (NumFac del QR o InvoiceId de Azure).</summary>
     public string? NumeroFactura { get; set; }
 
+    /// <summary>NIT o documento del comprador (DocAdq del QR o CustomerTaxId de Azure), sin DV. Para A07.</summary>
+    public string? NitComprador { get; set; }
+
+    // Lo impreso, leído por Azure en una factura que también trae QR (fase 3, A08). Null si no hubo lectura doble.
+    public decimal? ValorImpreso { get; set; }
+    public string? NitImpreso { get; set; }
+    public DateOnly? FechaImpresa { get; set; }
+
+    /// <summary>
+    /// La factura se leyó por el QR pero no se pudo leer lo impreso con Azure: rechazo permanente o
+    /// fallos transitorios hasta el tope de intentos. Deja la alerta A08 "sin comparar".
+    /// </summary>
+    public bool QrSinComparar { get; set; }
+
     /// <summary>Fallos transitorios al leerlo. Al llegar al tope pasa a Leido sin lectura con la marca LecturaFallida.</summary>
     public int IntentosLectura { get; set; }
 

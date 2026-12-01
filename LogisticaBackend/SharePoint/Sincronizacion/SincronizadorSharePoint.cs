@@ -61,6 +61,9 @@ public sealed partial class SincronizadorSharePoint
 
     // Cachés del ciclo (el sincronizador es scoped: uno por ciclo).
     private readonly Dictionary<Guid, Conductor?> _conductores = [];
+
+    /// <summary>dHash de las fotos descargadas en el ciclo, por SHA-256 (fase 3, A05).</summary>
+    private readonly Dictionary<string, long> _phashPorSha = [];
     private Dictionary<int, string>? _placasPorItem;
 
     public SincronizadorSharePoint(AppDbContext db, ISitioViajes sitio, IAlmacenArchivos almacen, IPlanillaOcrService ocr,
@@ -302,7 +305,15 @@ public sealed partial class SincronizadorSharePoint
         await using var contenido = await _sitio.DescargarAdjuntoAsync(lista, spItemId, nombre, ct);
         try
         {
-            return (nombre, await _almacen.GuardarAsync(codigoConductor, viajeId, contenido, ct));
+            var archivo = await _almacen.GuardarAsync(codigoConductor, viajeId, contenido, ct);
+            if (HashPerceptual.EsImagen(archivo.ContentType) && !_phashPorSha.ContainsKey(archivo.Sha256))
+            {
+                await using var guardado = _almacen.Abrir(archivo.RutaRelativa);
+                using var memoria = new MemoryStream();
+                await guardado.CopyToAsync(memoria, ct);
+                if (HashPerceptual.Calcular(memoria.ToArray()) is { } phash) _phashPorSha[archivo.Sha256] = phash;
+            }
+            return (nombre, archivo);
         }
         catch (ArchivoNoPermitidoException ex)
         {
@@ -321,5 +332,6 @@ public sealed partial class SincronizadorSharePoint
         Sha256 = a.Sha256,
         RutaAlmacen = a.RutaRelativa,
         RecibidoEn = Ahora,
+        PHash = _phashPorSha.TryGetValue(a.Sha256, out var phash) ? phash : null,
     };
 }

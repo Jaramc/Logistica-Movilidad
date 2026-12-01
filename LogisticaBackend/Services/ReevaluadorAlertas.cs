@@ -37,8 +37,17 @@ public sealed class ReevaluadorAlertas(
     IConciliacionService conciliacion,
     IAuditoriaService auditoria,
     IOptions<AlertasOptions> opciones,
+    IOptions<EmpresaOptions> empresa,
     TimeProvider reloj) : IReevaluadorAlertas
 {
+    /// <summary>Fila del cruce de fotos por dHash (A05).</summary>
+    private sealed class ParSimilar
+    {
+        public int Soporte { get; set; }
+        public int Otro { get; set; }
+        public int OtroViaje { get; set; }
+    }
+
     public async Task<IReadOnlyList<CambioAlerta>> ReevaluarAsync(int viajeId, CancellationToken cancellationToken = default)
     {
         await BloquearViajeAsync(viajeId, cancellationToken);
@@ -135,15 +144,83 @@ public sealed class ReevaluadorAlertas(
                 new ReglasAlertas(opciones.Value.UmbralRojo));
 
         var resultado = await conciliacion.CalcularAsync(viaje.Id, viaje.Flete, ct);
-        var soportes = await db.Soportes.AsNoTracking()
+        var duplicados = await DuplicadosAsync(viajeId, ct);
+        var similares = await SimilaresAsync(viajeId, ct);
+        var soportes = (await db.Soportes.AsNoTracking()
             .Where(s => s.ViajeId == viajeId)
             .Select(s => new SoporteParaAlertas(s.Id, s.Tipo, s.Estado, s.FechaFactura, s.NitProveedor, s.DvProveedor,
-                s.NombreVendedor != null && s.NombreVendedor.Trim() != "", s.DocumentoVendedor != null && s.DocumentoVendedor.Trim() != ""))
-            .ToListAsync(ct);
+                s.NombreVendedor != null && s.NombreVendedor.Trim() != "", s.DocumentoVendedor != null && s.DocumentoVendedor.Trim() != "",
+                s.ValorLeido, s.NitComprador, s.ValorImpreso, s.NitImpreso, s.FechaImpresa, null, null, s.QrSinComparar))
+            .ToListAsync(ct))
+            .Select(s => s with
+            {
+                Duplicados = duplicados.Where(d => d.Soporte == s.Id).Select(d => d.Coincidencia).ToList(),
+                Similares = similares.Where(d => d.Soporte == s.Id).Select(d => new Coincidencia("foto", d.Otro, d.OtroViaje)).ToList(),
+            })
+            .ToList();
+        var cedula = await db.Conductores.AsNoTracking().Where(c => c.Id == viaje.ConductorId).Select(c => c.Cedula).FirstOrDefaultAsync(ct);
 
         return new ContextoAlertas(viaje.Id, viaje.ModoLiquidacion, viaje.FechaInicio, viaje.FechaFin, FechaNegocio.Hoy(reloj),
             resultado, await SaldoAnteriorAsync(viaje.Id, viaje.ConductorId, viaje.Estado, ct), soportes,
-            new ReglasAlertas(opciones.Value.UmbralRojo));
+            new ReglasAlertas(opciones.Value.UmbralRojo), empresa.Value.Nit?.Trim(), cedula);
+    }
+
+    /// <summary>
+    /// A04: para cada soporte del viaje, el primer soporte anterior (de cualquier viaje y conductor)
+    /// con el mismo CUFE, el mismo NIT + número de factura o una foto con el mismo SHA-256.
+    /// </summary>
+    private async Task<List<(int Soporte, Coincidencia Coincidencia)>> DuplicadosAsync(int viajeId, CancellationToken ct)
+    {
+        var porCufe = await (
+            from s in db.Soportes.AsNoTracking()
+            where s.ViajeId == viajeId && s.Cufe != null
+            from o in db.Soportes.AsNoTracking()
+            where o.Cufe == s.Cufe && o.Id < s.Id
+            group o by s.Id into g
+            select new { Soporte = g.Key, Otro = g.Min(o => o.Id) }).ToListAsync(ct);
+
+        var porNumero = await (
+            from s in db.Soportes.AsNoTracking()
+            where s.ViajeId == viajeId && s.NitProveedor != null && s.NumeroFactura != null
+            from o in db.Soportes.AsNoTracking()
+            where o.NitProveedor == s.NitProveedor && o.NumeroFactura == s.NumeroFactura && o.Id < s.Id
+            group o by s.Id into g
+            select new { Soporte = g.Key, Otro = g.Min(o => o.Id) }).ToListAsync(ct);
+
+        var porFoto = await (
+            from a in db.SoporteArchivos.AsNoTracking()
+            where a.SoporteId != null && a.Soporte!.ViajeId == viajeId
+            from b in db.SoporteArchivos.AsNoTracking()
+            where b.SoporteId != null && b.Sha256 == a.Sha256 && b.SoporteId < a.SoporteId
+            group b by a.SoporteId into g
+            select new { Soporte = g.Key!.Value, Otro = g.Min(b => b.SoporteId)!.Value }).ToListAsync(ct);
+
+        var otros = porCufe.Select(x => x.Otro).Concat(porNumero.Select(x => x.Otro)).Concat(porFoto.Select(x => x.Otro)).Distinct().ToList();
+        var viajeDe = await db.Soportes.AsNoTracking().Where(s => otros.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.ViajeId, ct);
+
+        return porCufe.Select(x => (x.Soporte, new Coincidencia("CUFE", x.Otro, viajeDe[x.Otro])))
+            .Concat(porNumero.Select(x => (x.Soporte, new Coincidencia("NIT y número de factura", x.Otro, viajeDe[x.Otro]))))
+            .Concat(porFoto.Select(x => (x.Soporte, new Coincidencia("foto", x.Otro, viajeDe[x.Otro]))))
+            .ToList();
+    }
+
+    /// <summary>
+    /// A05: fotos de los soportes del viaje casi idénticas (distancia de Hamming del dHash ≤ el umbral)
+    /// a fotos de soportes anteriores. Nunca contra el mismo soporte; las idénticas (mismo SHA-256) son A04.
+    /// </summary>
+    private async Task<List<ParSimilar>> SimilaresAsync(int viajeId, CancellationToken ct)
+    {
+        var distancia = opciones.Value.DistanciaPHash;
+        return await db.Database.SqlQuery<ParSimilar>($@"
+            SELECT a.soporte_id AS ""Soporte"", b.soporte_id AS ""Otro"", o.viaje_id AS ""OtroViaje""
+            FROM soporte_archivos a
+            JOIN soportes s ON s.id = a.soporte_id
+            JOIN soporte_archivos b ON b.soporte_id < a.soporte_id AND b.sha256 <> a.sha256 AND b.phash IS NOT NULL
+                AND bit_count((a.phash # b.phash)::bit(64)) <= {distancia}
+            JOIN soportes o ON o.id = b.soporte_id
+            WHERE s.viaje_id = {viajeId} AND a.phash IS NOT NULL")
+            .Distinct()
+            .ToListAsync(ct);
     }
 
     /// <summary>

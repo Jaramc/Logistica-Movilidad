@@ -5,7 +5,13 @@ using LogisticaBackend.Domain.Entities;
 
 namespace LogisticaBackend.Domain.Services;
 
-/// <summary>Lo que el motor necesita saber de un soporte. Sin datos personales.</summary>
+/// <summary>Otro soporte (de cualquier viaje y conductor, anterior a este) con el mismo dato.</summary>
+/// <param name="Criterio">"CUFE", "NIT y número de factura" o "foto".</param>
+public sealed record Coincidencia(string Criterio, int OtroSoporteId, int OtroViajeId);
+
+/// <summary>Lo que el motor necesita saber de un soporte.</summary>
+/// <param name="Duplicados">A04: soportes anteriores con el mismo CUFE, NIT + número o foto (SHA-256).</param>
+/// <param name="Similares">A05: soportes anteriores con una foto casi idéntica (dHash), sin contar las idénticas.</param>
 public sealed record SoporteParaAlertas(
     int Id,
     TipoSoporte Tipo,
@@ -14,9 +20,18 @@ public sealed record SoporteParaAlertas(
     string? NitProveedor,
     string? DvProveedor,
     bool TieneNombreVendedor,
-    bool TieneDocumentoVendedor);
+    bool TieneDocumentoVendedor,
+    decimal? ValorLeido = null,
+    string? NitComprador = null,
+    decimal? ValorImpreso = null,
+    string? NitImpreso = null,
+    DateOnly? FechaImpresa = null,
+    IReadOnlyList<Coincidencia>? Duplicados = null,
+    IReadOnlyList<Coincidencia>? Similares = null,
+    bool QrSinComparar = false);
 
-public sealed record ReglasAlertas(decimal UmbralRojo);
+/// <param name="ToleranciaQr">A08: diferencia máxima entre el valor del QR y el impreso.</param>
+public sealed record ReglasAlertas(decimal UmbralRojo, decimal ToleranciaQr = 100m);
 
 /// <summary>Todo lo que necesita el motor para un viaje. No toca la base de datos.</summary>
 public sealed record ContextoAlertas(
@@ -29,7 +44,11 @@ public sealed record ContextoAlertas(
     /// <summary>Saldo de la cuenta del conductor antes del cierre de este viaje.</summary>
     decimal SaldoAnterior,
     IReadOnlyList<SoporteParaAlertas> Soportes,
-    ReglasAlertas Reglas);
+    ReglasAlertas Reglas,
+    /// <summary>NIT de la empresa (Empresa:Nit). Sin él, A07 no se evalúa.</summary>
+    string? EmpresaNit = null,
+    /// <summary>Cédula del conductor del viaje (A07). Nunca va en el texto de una alerta.</summary>
+    string? CedulaConductor = null);
 
 /// <summary>
 /// Una alerta vigente. <see cref="Valores"/> son los datos que la dispararon, en texto estable: si
@@ -82,7 +101,12 @@ public static class MotorAlertas
         // Las reglas de soportes no miran los rechazados: ya están fuera.
         foreach (var s in contexto.Soportes.Where(s => s.Estado != EstadoSoporte.Rechazado).OrderBy(s => s.Id))
         {
+            if (A04Duplicado(s) is { } a04) alertas.Add(a04);
+            if (A05FotoCasiIdentica(s) is { } a05) alertas.Add(a05);
             if (A06Fecha(contexto, s) is { } a06) alertas.Add(a06);
+            if (A07Comprador(contexto, s) is { } a07) alertas.Add(a07);
+            if (A08QrContraImpreso(contexto, s) is { } a08) alertas.Add(a08);
+            if (A08SinComparar(s) is { } a08SinComparar) alertas.Add(a08SinComparar);
             if (A09Dv(s) is { } a09) alertas.Add(a09);
             if (A12ReciboInformal(s) is { } a12) alertas.Add(a12);
         }
@@ -144,6 +168,79 @@ public static class MotorAlertas
             $"La planilla trae {Pesos(p.Declarado)} de porcentaje y la regla da {Pesos(p.PorRegla)}.",
             null, Valores(p.Declarado, p.PorRegla));
     }
+
+    // A04: duplicado en cualquier viaje de cualquier conductor (CUFE, NIT + número o foto). Va en el más reciente.
+    private static AlertaEvaluada? A04Duplicado(SoporteParaAlertas s)
+    {
+        if (s.Duplicados is not { Count: > 0 } duplicados) return null;
+        var lista = duplicados.OrderBy(d => d.Criterio, StringComparer.Ordinal).ThenBy(d => d.OtroSoporteId).ToList();
+        return new AlertaEvaluada(A04, $"{A04}:soporte:{s.Id}", NivelAlerta.Roja,
+            $"Soporte #{s.Id}: " + string.Join("; ", lista.Select(d => $"{Mismo(d.Criterio)} que el soporte #{d.OtroSoporteId} (viaje #{d.OtroViajeId})")) + ".",
+            s.Id, string.Join('|', lista.Select(d => $"{d.Criterio}:{d.OtroSoporteId}")));
+    }
+
+    // A05: foto casi idéntica (dHash) a otra ya subida en otro soporte.
+    private static AlertaEvaluada? A05FotoCasiIdentica(SoporteParaAlertas s)
+    {
+        if (s.Similares is not { Count: > 0 } similares) return null;
+        var lista = similares.OrderBy(d => d.OtroSoporteId).ToList();
+        return new AlertaEvaluada(A05, $"{A05}:soporte:{s.Id}", NivelAlerta.Roja,
+            $"Soporte #{s.Id}: una foto es casi idéntica a la de " +
+            string.Join(", ", lista.Select(d => $"el soporte #{d.OtroSoporteId} (viaje #{d.OtroViajeId})")) + ".",
+            s.Id, string.Join('|', lista.Select(d => d.OtroSoporteId)));
+    }
+
+    // A07: factura electrónica cuyo comprador no es la empresa ni el conductor. Tiquetes y POS no.
+    private static AlertaEvaluada? A07Comprador(ContextoAlertas c, SoporteParaAlertas s)
+    {
+        if (s.Tipo != TipoSoporte.FacturaElectronica || s.NitComprador is not { } comprador || string.IsNullOrWhiteSpace(c.EmpresaNit)) return null;
+        if (MismoDocumento(comprador, c.EmpresaNit) || MismoDocumento(comprador, c.CedulaConductor)) return null;
+        return new AlertaEvaluada(A07, $"{A07}:soporte:{s.Id}", NivelAlerta.Amarilla,
+            $"Soporte #{s.Id}: la factura electrónica está a nombre de otro comprador (ni la empresa ni el conductor).",
+            s.Id, comprador);
+    }
+
+    // A08: el QR no coincide con lo impreso (valor ± tolerancia, NIT del emisor o fecha).
+    private static AlertaEvaluada? A08QrContraImpreso(ContextoAlertas c, SoporteParaAlertas s)
+    {
+        var diferencias = new List<string>();
+        if (s.ValorLeido is { } qr && s.ValorImpreso is { } impreso && Math.Abs(qr - impreso) > c.Reglas.ToleranciaQr)
+            diferencias.Add($"el valor ({Pesos(qr)} en el QR, {Pesos(impreso)} impreso)");
+        if (s.NitProveedor is { } nitQr && s.NitImpreso is { } nitImpreso && nitQr != nitImpreso)
+            diferencias.Add("el NIT del emisor");
+        if (s.FechaFactura is { } fechaQr && s.FechaImpresa is { } fechaImpresa && fechaQr != fechaImpresa)
+            diferencias.Add($"la fecha ({Fecha(fechaQr)} en el QR, {Fecha(fechaImpresa)} impresa)");
+        if (diferencias.Count == 0) return null;
+        return new AlertaEvaluada(A08, $"{A08}:soporte:{s.Id}", NivelAlerta.Roja,
+            $"Soporte #{s.Id}: el QR no coincide con lo impreso en " + string.Join(", ", diferencias) + ".",
+            s.Id, $"{s.ValorLeido?.ToString("0.00", CultureInfo.InvariantCulture)}|{s.ValorImpreso?.ToString("0.00", CultureInfo.InvariantCulture)}|" +
+                  $"{s.NitProveedor}|{s.NitImpreso}|{s.FechaFactura:yyyy-MM-dd}|{s.FechaImpresa:yyyy-MM-dd}");
+    }
+
+    // A08 sin comparar: la lectura de lo impreso con Azure se rechazó o se agotaron los intentos.
+    private static AlertaEvaluada? A08SinComparar(SoporteParaAlertas s) => s.QrSinComparar
+        ? new AlertaEvaluada(A08, $"{A08}:sincomparar:{s.Id}", NivelAlerta.Amarilla, "No se pudo comparar el QR con lo impreso.", s.Id, "sin-comparar")
+        : null;
+
+    private static string Mismo(string criterio) => criterio switch
+    {
+        "foto" => "misma foto",
+        _ => $"mismo {criterio}",
+    };
+
+    /// <summary>Mismo número de documento; acepta que uno traiga el DV pegado al final.</summary>
+    public static bool MismoDocumento(string? a, string? b)
+    {
+        var x = Digitos(a);
+        var y = Digitos(b);
+        if (x.Length == 0 || y.Length == 0) return false;
+        if (x == y) return true;
+        var (largo, corto) = x.Length > y.Length ? (x, y) : (y, x);
+        return largo.Length == corto.Length + 1 && largo.StartsWith(corto, StringComparison.Ordinal)
+            && NitDian.CalcularDv(corto) == largo[^1] - '0';
+    }
+
+    private static string Digitos(string? texto) => texto is null ? string.Empty : new string(texto.Where(char.IsAsciiDigit).ToArray());
 
     // A06: fecha de la factura fuera del viaje, con un día de margen. Si el viaje sigue abierto, el fin es hoy.
     private static AlertaEvaluada? A06Fecha(ContextoAlertas c, SoporteParaAlertas s)

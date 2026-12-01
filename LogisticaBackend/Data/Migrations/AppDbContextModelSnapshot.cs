@@ -993,6 +993,10 @@ namespace LogisticaBackend.Data.Migrations
                         .HasColumnType("date")
                         .HasColumnName("fecha_factura");
 
+                    b.Property<DateOnly?>("FechaImpresa")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_impresa");
+
                     b.Property<string>("FuenteLectura")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -1021,6 +1025,16 @@ namespace LogisticaBackend.Data.Migrations
                         .HasColumnType("character varying(300)")
                         .HasColumnName("motivo_rechazo");
 
+                    b.Property<string>("NitComprador")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("nit_comprador");
+
+                    b.Property<string>("NitImpreso")
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)")
+                        .HasColumnName("nit_impreso");
+
                     b.Property<string>("NitProveedor")
                         .HasMaxLength(15)
                         .HasColumnType("character varying(15)")
@@ -1045,6 +1059,12 @@ namespace LogisticaBackend.Data.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)")
                         .HasColumnName("numero_factura");
+
+                    b.Property<bool>("QrSinComparar")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("qr_sin_comparar");
 
                     b.Property<DateTime?>("RechazadoEn")
                         .HasColumnType("timestamp with time zone")
@@ -1086,6 +1106,11 @@ namespace LogisticaBackend.Data.Migrations
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("valor_conductor");
+
+                    b.Property<decimal?>("ValorImpreso")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("valor_impreso");
 
                     b.Property<decimal?>("ValorLeido")
                         .HasPrecision(14, 2)
@@ -1155,6 +1180,10 @@ namespace LogisticaBackend.Data.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)")
                         .HasColumnName("nombre_archivo");
+
+                    b.Property<long?>("PHash")
+                        .HasColumnType("bigint")
+                        .HasColumnName("phash");
 
                     b.Property<DateTime>("RecibidoEn")
                         .HasColumnType("timestamp with time zone")

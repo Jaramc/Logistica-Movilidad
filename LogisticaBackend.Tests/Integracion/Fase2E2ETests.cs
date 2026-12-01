@@ -146,8 +146,9 @@ public class Fase2E2ETests
             recibo.FuenteLectura.ShouldBe(FuenteLectura.Ninguna);
             recibo.ValorLeido.ShouldBeNull();
 
-            // Azure solo se llamó para el tiquete: la factura salió del QR y el recibo no se lee.
-            _fabrica.AzureSoportes.Llamadas.Count.ShouldBe(llamadasAzureAntes + 1);
+            // Azure se llamó para el tiquete y, desde la fase 3, también para lo impreso de la factura (A08):
+            // sus valores siguen saliendo del QR. El recibo no se lee.
+            _fabrica.AzureSoportes.Llamadas.Count.ShouldBe(llamadasAzureAntes + 2);
 
             // 4. C01 edita el valor del recibo ya enviado: queda marcado y el snapshot conserva el original.
             var snapshotRecibo = recibo.SnapshotOriginal;

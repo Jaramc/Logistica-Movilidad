@@ -77,6 +77,15 @@ builder.Services.AddScoped<IConciliacionService, ConciliacionService>();
 builder.Services.AddOptions<AlertasOptions>()
     .Bind(builder.Configuration.GetSection(AlertasOptions.SectionName))
     .Validate(o => o.UmbralRojo >= 0m, "Alertas: UmbralRojo no puede ser negativo.")
+    .Validate(o => o.DistanciaPHash is >= 0 and <= 64, "Alertas: DistanciaPHash debe estar entre 0 y 64.")
+    .ValidateOnStart();
+builder.Services.AddOptions<LecturaOptions>().Bind(builder.Configuration.GetSection(LecturaOptions.SectionName));
+// Empresa:Nit (user-secrets): obligatorio en Production; sin él, A07 no se evalúa.
+builder.Services.AddOptions<EmpresaOptions>()
+    .Bind(builder.Configuration.GetSection(EmpresaOptions.SectionName))
+    .Validate(o => string.IsNullOrWhiteSpace(o.Nit) || o.Nit.Trim() is { Length: >= 5 and <= 15 } n && n.All(char.IsAsciiDigit),
+        "Empresa: Nit debe tener solo dígitos, sin DV.")
+    .Validate(o => !builder.Environment.IsProduction() || !string.IsNullOrWhiteSpace(o.Nit), "Empresa: Nit es obligatorio en Production.")
     .ValidateOnStart();
 builder.Services.AddScoped<IReevaluadorAlertas, ReevaluadorAlertas>();
 builder.Services.AddScoped<IPlanillaOcrService, PlanillaOcrService>();

@@ -1,9 +1,11 @@
 using System.Globalization;
+using LogisticaBackend.Configuration;
 using LogisticaBackend.Data;
 using LogisticaBackend.Domain.Entities;
 using LogisticaBackend.Domain.Services;
 using LogisticaBackend.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace LogisticaBackend.Services.LecturaSoportes;
 
@@ -26,6 +28,7 @@ public sealed class LectorSoportes(
     TimeProvider reloj,
     IHostEnvironment entorno,
     IReevaluadorAlertas alertas,
+    IOptions<LecturaOptions> opcionesLectura,
     ILogger<LectorSoportes> log)
 {
     /// <summary>Diferencia máxima entre el valor del conductor y el leído antes de marcar.</summary>
@@ -118,9 +121,23 @@ public sealed class LectorSoportes(
             var agotado = soporte.IntentosLectura >= MaximoIntentos;
             if (agotado)
             {
-                soporte.FuenteLectura = FuenteLectura.Ninguna;
-                PasarALeido(soporte);
-                Marcar(soporte, TipoMarcaSoporte.LecturaFallida, $"No se pudo leer después de {soporte.IntentosLectura} intentos.");
+                // Con QR completo, lo único que falló fue la lectura de lo impreso: el soporte queda
+                // leído por el QR y sin comparar (A08). Si no, queda sin lectura, como antes.
+                var qr = soporte.Tipo == TipoSoporte.ReciboInformal ? null
+                    : await BuscarQrAsync(soporte.Archivos.OrderBy(a => a.RecibidoEn).ThenBy(a => a.Id).ToList(), ct);
+                if (qr is { Completo: true })
+                {
+                    AplicarQr(soporte, qr);
+                    soporte.QrSinComparar = true;
+                    PasarALeido(soporte);
+                    await MarcarAsync(soporte, ct);
+                }
+                else
+                {
+                    soporte.FuenteLectura = FuenteLectura.Ninguna;
+                    PasarALeido(soporte);
+                    Marcar(soporte, TipoMarcaSoporte.LecturaFallida, $"No se pudo leer después de {soporte.IntentosLectura} intentos.");
+                }
             }
             await db.SaveChangesAsync(ct);
             if (agotado) await ReevaluarAsync(soporteId, ct);
@@ -159,20 +176,11 @@ public sealed class LectorSoportes(
         // Las fotos originales primero (las que llegaron con el soporte).
         var archivos = soporte.Archivos.OrderBy(a => a.RecibidoEn).ThenBy(a => a.Id).ToList();
 
-        DatosQrDian? qr = null;
-        foreach (var archivo in archivos.Where(a => DecodificadorQr.PuedeLeer(a.ContentType)))
-        {
-            var texto = DecodificadorQr.Leer(await LeerBytesAsync(archivo.RutaAlmacen, ct));
-            if (QrFacturaDian.Interpretar(texto) is { } datos)
-            {
-                qr = datos;
-                break;
-            }
-        }
-
+        var qr = await BuscarQrAsync(archivos, ct);
         if (qr is { Completo: true })
         {
-            Aplicar(soporte, new Lectura(qr.ValorTotal, qr.NitEmisor, qr.DvEmisor, null, qr.Cufe, qr.Fecha, qr.NumeroFactura), FuenteLectura.QR, confianza: 1m);
+            AplicarQr(soporte, qr);
+            await LeerImpresoAsync(soporte, archivos, ct);
             return;
         }
 
@@ -198,16 +206,64 @@ public sealed class LectorSoportes(
             var dv = qr?.NitEmisor is not null ? qr.DvEmisor : nitAzure is { } n ? n.DvEscrito ?? NitDian.CalcularDv(n.Nit) : null;
             Aplicar(soporte, new Lectura(qr?.ValorTotal ?? lectura.Valor, nit, dv, lectura.NombreProveedor, qr?.Cufe,
                 qr?.Fecha ?? lectura.Fecha, qr?.NumeroFactura ?? lectura.Numero), FuenteLectura.Azure, lectura.Confianza);
+            soporte.NitComprador = qr?.NitComprador ?? NitDian.Separar(lectura.Comprador)?.Nit;
+            // Con QR, lo que Azure leyó es "lo impreso": se guarda para compararlo con el QR (A08).
+            if (qr is not null) Impreso(soporte, lectura);
         }
         else if (qr is not null)
         {
             // QR incompleto y Azure sin resultado: se guarda lo que haya.
             Aplicar(soporte, new Lectura(qr.ValorTotal, qr.NitEmisor, qr.DvEmisor, null, qr.Cufe, qr.Fecha, qr.NumeroFactura), FuenteLectura.QR, confianza: null);
+            soporte.NitComprador = qr.NitComprador;
         }
         else
         {
             soporte.FuenteLectura = FuenteLectura.Ninguna;
         }
+    }
+
+    private async Task<DatosQrDian?> BuscarQrAsync(IReadOnlyList<SoporteArchivo> archivos, CancellationToken ct)
+    {
+        foreach (var archivo in archivos.Where(a => DecodificadorQr.PuedeLeer(a.ContentType)))
+        {
+            var texto = DecodificadorQr.Leer(await LeerBytesAsync(archivo.RutaAlmacen, ct));
+            if (QrFacturaDian.Interpretar(texto) is { } datos) return datos;
+        }
+        return null;
+    }
+
+    private static void AplicarQr(Soporte soporte, DatosQrDian qr)
+    {
+        Aplicar(soporte, new Lectura(qr.ValorTotal, qr.NitEmisor, qr.DvEmisor, null, qr.Cufe, qr.Fecha, qr.NumeroFactura), FuenteLectura.QR, confianza: 1m);
+        soporte.NitComprador = qr.NitComprador;
+    }
+
+    /// <summary>
+    /// Lectura doble (fase 3, A08): una factura con QR completo también se lee con Azure para guardar
+    /// lo impreso y compararlo con el QR. Un fallo transitorio de Azure se propaga: el soporte se
+    /// vuelve a leer en el siguiente ciclo con el mismo contador de intentos y el mismo tope. Un
+    /// rechazo permanente (Azure devuelve null) deja el soporte leído por el QR y "sin comparar".
+    /// </summary>
+    private async Task LeerImpresoAsync(Soporte soporte, IReadOnlyList<SoporteArchivo> archivos, CancellationToken ct)
+    {
+        if (!opcionesLectura.Value.CompararQrConAzure || !azure.Disponible || archivos.Count == 0) return;
+        await using var contenido = almacen.Abrir(archivos[0].RutaAlmacen);
+        var lectura = await azure.LeerAsync(contenido, soporte.Tipo, ct);
+        if (lectura is null)
+        {
+            soporte.QrSinComparar = true;
+            log.LogWarning("Azure rechazó lo impreso del soporte {SoporteId}; queda sin comparar con el QR.", soporte.Id);
+            return;
+        }
+        Impreso(soporte, lectura);
+    }
+
+    private static void Impreso(Soporte s, LecturaAzure l)
+    {
+        s.ValorImpreso = l.Valor is { } v ? CalculadoraLiquidacion.Redondear(v) : null;
+        s.NitImpreso = NitDian.Separar(l.Proveedor)?.Nit is { Length: <= 15 } nit ? nit : null;
+        s.FechaImpresa = l.Fecha;
+        s.NitComprador ??= NitDian.Separar(l.Comprador)?.Nit;
     }
 
     private sealed record Lectura(decimal? Valor, string? Nit, int? Dv, string? Nombre, string? Cufe, DateOnly? Fecha, string? Numero);
