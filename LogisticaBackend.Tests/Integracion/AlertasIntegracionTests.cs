@@ -460,10 +460,10 @@ public class AlertasIntegracionTests
     private async Task<(int ViajeId, int ConductorId)> AprobadoAsync()
     {
         var viajeId = await SembrarAsync();
-        var (cliente, _) = await Sembrador.SesionAsync(_fabrica, Roles.Revisor);
+        var (cliente, _) = await Sembrador.SesionAsync(_fabrica, Roles.Administrador);
         using (cliente)
         {
-            (await cliente.PostAsync($"/api/viajes/{viajeId}/aprobar")).StatusCode.ShouldBe(HttpStatusCode.OK);
+            await AprobacionPruebas.AprobarOkAsync(cliente, viajeId, _fabrica);
         }
         var conductorId = await DbAsync(db => db.Viajes.Where(v => v.Id == viajeId).Select(v => v.ConductorId).SingleAsync());
         return (viajeId, conductorId);
@@ -520,5 +520,286 @@ public class AlertasIntegracionTests
         var (viajeId, _) = await AprobadoAsync();
         // A03 ya usa el saldo de antes del cierre (0) y el saldo del viaje calculado: sigue abierta y con el mismo texto.
         (await AlertaAsync(viajeId, "A03")).Detalle.ShouldContain("saldo anterior $0");
+    }
+
+    // ------------------------------------------------------------ bloque 3: semáforo, decisión y aprobación
+
+    private async Task<int> SembrarConAlertasAsync()
+    {
+        var viajeId = await SembrarAsync(); // A01 amarilla, A02 y A03 rojas
+        await ReevaluarAsync(viajeId);
+        return viajeId;
+    }
+
+    private static Task<HttpResponseMessage> DecidirAsync(ClienteApi cliente, int viajeId, AlertaViaje alerta, string decision, string comentario = "Revisado.") =>
+        cliente.PostAsync($"/api/viajes/{viajeId}/alertas/{alerta.Id}/decidir", new { decision, comentario, version = alerta.Version });
+
+    private async Task<Semaforo> SemaforoGuardadoAsync(int viajeId) =>
+        await DbAsync(db => db.Viajes.Where(v => v.Id == viajeId).Select(v => v.Semaforo).SingleAsync());
+
+    [Fact]
+    public async Task Semaforo_SeGuardaEnElViajeYSigueLasDecisiones()
+    {
+        var viajeId = await SembrarConAlertasAsync();
+        (await SemaforoGuardadoAsync(viajeId)).ShouldBe(Semaforo.Rojo);
+
+        var (admin, _) = await Sembrador.SesionAsync(_fabrica, Roles.Administrador);
+        using (admin)
+        {
+            // Las rojas aceptadas siguen contando: rojo.
+            (await DecidirAsync(admin, viajeId, await AlertaAsync(viajeId, "A02"), "Aceptar")).StatusCode.ShouldBe(HttpStatusCode.OK);
+            (await DecidirAsync(admin, viajeId, await AlertaAsync(viajeId, "A03"), "Aceptar")).StatusCode.ShouldBe(HttpStatusCode.OK);
+            (await SemaforoGuardadoAsync(viajeId)).ShouldBe(Semaforo.Rojo);
+
+            // Con los 50.000 justificados se resuelven A01, A02 y A03: las Resuelta no cuentan, aunque estuvieran aceptadas.
+            (await admin.PostAsync($"/api/viajes/{viajeId}/justificaciones", Justificacion(50_000m))).StatusCode.ShouldBe(HttpStatusCode.Created);
+            (await SemaforoGuardadoAsync(viajeId)).ShouldBe(Semaforo.Verde);
+
+            var lista = await (await admin.GetAsync($"/api/viajes/{viajeId}/alertas")).JsonAsync();
+            lista.GetProperty("semaforo").GetString().ShouldBe("Verde");
+            lista.GetProperty("alertasAbiertas").GetInt32().ShouldBe(0);
+            lista.GetProperty("alertas").EnumerateArray().ShouldAllBe(a => a.GetProperty("estado").GetString() == "Resuelta");
+        }
+    }
+
+    [Fact]
+    public async Task Semaforo_AmarillaAbiertaEsAmarilloYDecididaVerde()
+    {
+        // Sin rojas: con los 50.000 justificados de PARQUEO se van A01, A02 y A03; queda una amarilla (A16).
+        var viajeId = await SembrarAsync();
+        var soporteId = await SoporteLeidoAsync(viajeId, s => { s.ValorConductor = 60_000m; s.ValorLeido = 50_000m; });
+        var (admin, _) = await Sembrador.SesionAsync(_fabrica, Roles.Administrador);
+        using (admin)
+        {
+            (await admin.PostAsync($"/api/viajes/{viajeId}/justificaciones", Justificacion(50_000m))).StatusCode.ShouldBe(HttpStatusCode.Created);
+            (await SemaforoGuardadoAsync(viajeId)).ShouldBe(Semaforo.Amarillo);
+            (await DecidirAsync(admin, viajeId, await AlertaAsync(viajeId, $"A16:soporte:{soporteId}"), "Rechazar", "Valor mal escrito.")).StatusCode
+                .ShouldBe(HttpStatusCode.OK);
+            (await SemaforoGuardadoAsync(viajeId)).ShouldBe(Semaforo.Verde); // una amarilla decidida no cuenta
+        }
+    }
+
+    [Fact]
+    public async Task Decidir_RojaSoloLaAceptaUnAdministrador()
+    {
+        var viajeId = await SembrarConAlertasAsync();
+        var (revisor, usuario) = await Sembrador.SesionAsync(_fabrica, Roles.Revisor);
+        using (revisor)
+        {
+            (await DecidirAsync(revisor, viajeId, await AlertaAsync(viajeId, "A02"), "Aceptar")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+            (await AlertaAsync(viajeId, "A02")).Estado.ShouldBe(EstadoAlerta.Abierta);
+
+            // Un Revisor sí puede rechazar una roja y aceptar una amarilla.
+            (await DecidirAsync(revisor, viajeId, await AlertaAsync(viajeId, "A02"), "Rechazar", "Es un problema real.")).StatusCode.ShouldBe(HttpStatusCode.OK);
+            var a01 = await AlertaAsync(viajeId, "A01:PARQUEO");
+            var r = await DecidirAsync(revisor, viajeId, a01, "Aceptar", "Parqueadero conocido.");
+            r.StatusCode.ShouldBe(HttpStatusCode.OK);
+            var dto = (await r.JsonAsync()).GetProperty("alertas").EnumerateArray().Single(a => a.GetProperty("clave").GetString() == "A01:PARQUEO");
+            dto.GetProperty("estado").GetString().ShouldBe("Aceptada");
+            dto.GetProperty("comentario").GetString().ShouldBe("Parqueadero conocido.");
+            dto.GetProperty("decididaPor").GetGuid().ShouldBe(usuario.Id);
+        }
+
+        var a01Id = (await AlertaAsync(viajeId, "A01:PARQUEO")).Id.ToString();
+        var auditoria = await DbAsync(db => db.Auditoria.AsNoTracking()
+            .SingleAsync(a => a.Accion == AccionesAuditoria.AlertaDecidida && a.EntidadId == a01Id));
+        auditoria.Detalle!.ShouldContain("\"decision\": \"Aceptada\"");
+    }
+
+    [Fact]
+    public async Task Decidir_ValidacionesYConcurrencia()
+    {
+        var viajeId = await SembrarConAlertasAsync();
+        var (admin, _) = await Sembrador.SesionAsync(_fabrica, Roles.Administrador);
+        var (consulta, _) = await Sembrador.SesionAsync(_fabrica, Roles.Consulta);
+        using (admin)
+        using (consulta)
+        {
+            var a01 = await AlertaAsync(viajeId, "A01:PARQUEO");
+            (await DecidirAsync(admin, viajeId, a01, "Aceptar", " ")).StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);   // comentario obligatorio
+            (await DecidirAsync(admin, viajeId, a01, "Ignorar")).StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+            (await DecidirAsync(consulta, viajeId, a01, "Aceptar")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+            (await admin.PostAsync($"/api/viajes/{viajeId}/alertas/999999/decidir", new { decision = "Aceptar", comentario = "x", version = 0u }))
+                .StatusCode.ShouldBe(HttpStatusCode.NotFound);
+
+            (await DecidirAsync(admin, viajeId, a01, "Aceptar")).StatusCode.ShouldBe(HttpStatusCode.OK);
+            (await DecidirAsync(admin, viajeId, a01, "Rechazar")).StatusCode.ShouldBe(HttpStatusCode.Conflict); // versión vieja (xmin)
+
+            // Una resuelta no se decide.
+            (await admin.PostAsync($"/api/viajes/{viajeId}/justificaciones", Justificacion(50_000m))).StatusCode.ShouldBe(HttpStatusCode.Created);
+            var resuelta = await AlertaAsync(viajeId, "A01:PARQUEO");
+            resuelta.Estado.ShouldBe(EstadoAlerta.Resuelta);
+            (await DecidirAsync(admin, viajeId, resuelta, "Aceptar")).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        }
+    }
+
+    [Fact]
+    public async Task Decidir_RechazarLaAlertaDeUnSoporteNoRechazaElSoporte()
+    {
+        var viajeId = await SembrarAsync();
+        var soporteId = await SoporteLeidoAsync(viajeId, s => { s.ValorConductor = 60_000m; s.ValorLeido = 50_000m; }); // A16
+        await ReevaluarAsync(viajeId);
+        var (admin, _) = await Sembrador.SesionAsync(_fabrica, Roles.Administrador);
+        using (admin)
+        {
+            var a16 = await AlertaAsync(viajeId, $"A16:soporte:{soporteId}");
+            (await DecidirAsync(admin, viajeId, a16, "Rechazar", "El valor no cuadra.")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+        (await DbAsync(db => db.Soportes.Where(s => s.Id == soporteId).Select(s => s.Estado).SingleAsync())).ShouldBe(EstadoSoporte.Leido);
+    }
+
+    [Fact]
+    public async Task Aprobar_ConAlertasAbiertas_422ConLaLista()
+    {
+        var viajeId = await SembrarConAlertasAsync();
+        var (admin, _) = await Sembrador.SesionAsync(_fabrica, Roles.Administrador);
+        using (admin)
+        {
+            var r = await admin.PostAsync($"/api/viajes/{viajeId}/aprobar", new { justificacion = "Quiero aprobar." });
+            r.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+            var problema = await r.JsonAsync();
+            problema.GetProperty("detail").GetString().ShouldBe(CuentaConductorService.MensajeAlertasAbiertas);
+            problema.GetProperty("alertasAbiertas").EnumerateArray().Select(a => a.GetProperty("codigo").GetString()).Order()
+                .ShouldBe(["A01", "A02", "A03"]);
+        }
+        (await DbAsync(db => db.Viajes.Where(v => v.Id == viajeId).Select(v => v.Estado).SingleAsync())).ShouldBe(EstadoViaje.Abierto);
+        (await DbAsync(db => db.MovimientosSaldo.CountAsync(m => m.ViajeId == viajeId))).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Aprobar_EnRojo_RevisorNo_AdministradorSoloConJustificacion()
+    {
+        var viajeId = await SembrarConAlertasAsync();
+        var (admin, _) = await Sembrador.SesionAsync(_fabrica, Roles.Administrador);
+        var (revisor, _) = await Sembrador.SesionAsync(_fabrica, Roles.Revisor);
+        using (admin)
+        using (revisor)
+        {
+            await AprobacionPruebas.DecidirTodasAsync(admin, viajeId); // rojas aceptadas: sigue en rojo
+            (await SemaforoGuardadoAsync(viajeId)).ShouldBe(Semaforo.Rojo);
+
+            var r = await revisor.PostAsync($"/api/viajes/{viajeId}/aprobar", new { justificacion = "Lo apruebo." });
+            r.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+            (await r.JsonAsync()).GetProperty("detail").GetString().ShouldBe(CuentaConductorService.MensajeRojoSoloAdministrador);
+
+            var sinJustificacion = await admin.PostAsync($"/api/viajes/{viajeId}/aprobar");
+            sinJustificacion.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+            (await sinJustificacion.JsonAsync()).GetProperty("detail").GetString().ShouldBe(CuentaConductorService.MensajeRojoSinJustificacion);
+            (await admin.PostAsync($"/api/viajes/{viajeId}/aprobar", new { justificacion = "  " })).StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+
+            var ok = await admin.PostAsync($"/api/viajes/{viajeId}/aprobar", new { justificacion = "Diferencias conocidas; se cobran en la próxima quincena." });
+            ok.StatusCode.ShouldBe(HttpStatusCode.OK, await ok.Content.ReadAsStringAsync());
+            var detalle = (await ok.JsonAsync()).GetProperty("viaje");
+            detalle.GetProperty("estado").GetString().ShouldBe("Aprobado");
+            detalle.GetProperty("semaforo").GetString().ShouldBe("Rojo");
+            detalle.GetProperty("justificacionAprobacion").GetString().ShouldBe("Diferencias conocidas; se cobran en la próxima quincena.");
+        }
+
+        (await DbAsync(db => db.Viajes.Where(v => v.Id == viajeId).Select(v => v.JustificacionAprobacion).SingleAsync()))
+            .ShouldBe("Diferencias conocidas; se cobran en la próxima quincena.");
+        (await DbAsync(db => db.Auditoria.AsNoTracking().SingleAsync(a => a.Accion == AccionesAuditoria.ViajeCerrado && a.EntidadId == viajeId.ToString())))
+            .Detalle!.ShouldContain("se cobran en la próxima quincena");
+    }
+
+    [Fact]
+    public async Task RojaRechazada_ElViajeSigueEnRojoYElRevisorNoApruebaSinAdministrador()
+    {
+        var viajeId = await SembrarConAlertasAsync();
+        var (admin, _) = await Sembrador.SesionAsync(_fabrica, Roles.Administrador);
+        var (revisor, _) = await Sembrador.SesionAsync(_fabrica, Roles.Revisor);
+        using (admin)
+        using (revisor)
+        {
+            await AprobacionPruebas.DecidirTodasAsync(revisor, viajeId, "Rechazar"); // un Revisor sí puede rechazar rojas
+            (await AlertasAsync(viajeId)).ShouldAllBe(a => a.Estado == EstadoAlerta.Rechazada);
+            (await SemaforoGuardadoAsync(viajeId)).ShouldBe(Semaforo.Rojo); // "es un problema real": no queda verde
+
+            var r = await revisor.PostAsync($"/api/viajes/{viajeId}/aprobar");
+            r.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+            (await r.JsonAsync()).GetProperty("detail").GetString().ShouldBe(CuentaConductorService.MensajeRojoSoloAdministrador);
+        }
+        (await DbAsync(db => db.Viajes.Where(v => v.Id == viajeId).Select(v => v.Estado).SingleAsync())).ShouldBe(EstadoViaje.Abierto);
+    }
+
+    [Fact]
+    public async Task SoporteRechazado_SusAlertasSeResuelven_YAlAceptarloOtraVezSeReabren()
+    {
+        // Un viaje sin otras alertas: PARQUEO justificado, así que A01, A02 y A03 no aparecen.
+        var viajeId = await SembrarAsync();
+        await DbAsync(async db =>
+        {
+            db.JustificacionesSinSoporte.Add(new JustificacionSinSoporte { ViajeId = viajeId, Categoria = "PARQUEO", Valor = 50_000m, Texto = "Prueba.", CreadaEn = DateTime.UtcNow });
+            return await db.SaveChangesAsync();
+        });
+        var otroViaje = await SembrarAsync();
+        var cufe = Sha();
+        await SoporteLeidoAsync(otroViaje, s => s.Cufe = cufe);
+        var copia = await SoporteLeidoAsync(viajeId, s => s.Cufe = cufe); // A04 roja
+        await ReevaluarAsync(viajeId);
+        (await AlertasAsync(viajeId)).Where(a => a.Estado != EstadoAlerta.Resuelta).Select(a => a.Clave).ShouldBe([$"A04:soporte:{copia}"]);
+        (await SemaforoGuardadoAsync(viajeId)).ShouldBe(Semaforo.Rojo);
+
+        var (admin, _) = await Sembrador.SesionAsync(_fabrica, Roles.Administrador);
+        using (admin)
+        {
+            // (b) Se rechaza el soporte: su valor ya no cuenta y la alerta se resuelve; sin más alertas, verde.
+            var version = await DbAsync(db => db.Soportes.Where(s => s.Id == copia).Select(s => s.Version).SingleAsync());
+            (await admin.PostAsync($"/api/soportes/{copia}/rechazar", new { motivo = "Factura duplicada.", version })).StatusCode.ShouldBe(HttpStatusCode.OK);
+            var a04 = await AlertaAsync(viajeId, $"A04:soporte:{copia}");
+            a04.Estado.ShouldBe(EstadoAlerta.Resuelta);
+            (await AuditoriasAsync(AccionesAuditoria.AlertaResuelta, a04.Id)).ShouldBe(1);
+            (await SemaforoGuardadoAsync(viajeId)).ShouldBe(Semaforo.Verde);
+
+            // (c) Se vuelve a aceptar: la misma alerta se reabre.
+            version = await DbAsync(db => db.Soportes.Where(s => s.Id == copia).Select(s => s.Version).SingleAsync());
+            (await admin.PostAsync($"/api/soportes/{copia}/aceptar", new { version })).StatusCode.ShouldBe(HttpStatusCode.OK);
+            var reabierta = await AlertaAsync(viajeId, $"A04:soporte:{copia}");
+            reabierta.Id.ShouldBe(a04.Id);
+            reabierta.Estado.ShouldBe(EstadoAlerta.Abierta);
+            (await AuditoriasAsync(AccionesAuditoria.AlertaReabierta, a04.Id)).ShouldBe(1);
+            (await SemaforoGuardadoAsync(viajeId)).ShouldBe(Semaforo.Rojo);
+        }
+    }
+
+    [Fact]
+    public async Task SoporteRechazado_TambienResuelveSuAlertaYaDecidida()
+    {
+        var viajeId = await SembrarAsync();
+        var soporteId = await SoporteLeidoAsync(viajeId, s => { s.ValorConductor = 60_000m; s.ValorLeido = 50_000m; }); // A16
+        await ReevaluarAsync(viajeId);
+        var (admin, _) = await Sembrador.SesionAsync(_fabrica, Roles.Administrador);
+        using (admin)
+        {
+            (await DecidirAsync(admin, viajeId, await AlertaAsync(viajeId, $"A16:soporte:{soporteId}"), "Rechazar", "No cuadra.")).StatusCode.ShouldBe(HttpStatusCode.OK);
+            var version = await DbAsync(db => db.Soportes.Where(s => s.Id == soporteId).Select(s => s.Version).SingleAsync());
+            (await admin.PostAsync($"/api/soportes/{soporteId}/rechazar", new { motivo = "No corresponde.", version })).StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+        var a16 = await AlertaAsync(viajeId, $"A16:soporte:{soporteId}");
+        a16.Estado.ShouldBe(EstadoAlerta.Resuelta);
+        a16.Comentario.ShouldBe("No cuadra."); // conserva la decisión
+    }
+
+    [Fact]
+    public async Task Bandeja_FiltraPorSemaforoYVehiculoYCuentaLasAbiertas()
+    {
+        var rojo = await SembrarConAlertasAsync();
+        var vehiculoRojo = await DbAsync(db => db.Viajes.Where(v => v.Id == rojo).Select(v => v.VehiculoId).SingleAsync());
+        var verde = await SembrarAsync(ModoLiquidacion.Planilla);
+        var (consulta, _) = await Sembrador.SesionAsync(_fabrica, Roles.Consulta);
+        using (consulta)
+        {
+            var porVehiculo = await (await consulta.GetAsync($"/api/viajes?vehiculoId={vehiculoRojo}&semaforo=Rojo")).JsonAsync();
+            var item = porVehiculo.GetProperty("items").EnumerateArray().ShouldHaveSingleItem();
+            item.GetProperty("id").GetInt32().ShouldBe(rojo);
+            item.GetProperty("semaforo").GetString().ShouldBe("Rojo");
+            item.GetProperty("alertasAbiertas").GetInt32().ShouldBe(3);
+
+            var verdes = await (await consulta.GetAsync("/api/viajes?semaforo=Verde&tamano=100")).JsonAsync();
+            verdes.GetProperty("items").EnumerateArray().ShouldAllBe(v => v.GetProperty("semaforo").GetString() == "Verde");
+            verdes.GetProperty("items").EnumerateArray().ShouldNotContain(v => v.GetProperty("id").GetInt32() == rojo);
+
+            (await consulta.GetAsync($"/api/viajes/{verde}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+            (await consulta.GetAsync("/api/viajes?semaforo=Morado")).StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        }
     }
 }

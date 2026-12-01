@@ -252,7 +252,8 @@ public class MotorAlertasTests
     [Theory]
     [InlineData(NivelAlerta.Roja, EstadoAlerta.Abierta, Semaforo.Rojo)]
     [InlineData(NivelAlerta.Roja, EstadoAlerta.Aceptada, Semaforo.Rojo)]
-    [InlineData(NivelAlerta.Roja, EstadoAlerta.Rechazada, Semaforo.Verde)]
+    [InlineData(NivelAlerta.Roja, EstadoAlerta.Rechazada, Semaforo.Rojo)]       // un problema real no deja el viaje en verde
+    [InlineData(NivelAlerta.Amarilla, EstadoAlerta.Rechazada, Semaforo.Verde)]
     [InlineData(NivelAlerta.Roja, EstadoAlerta.Resuelta, Semaforo.Verde)]
     [InlineData(NivelAlerta.Amarilla, EstadoAlerta.Abierta, Semaforo.Amarillo)]
     [InlineData(NivelAlerta.Amarilla, EstadoAlerta.Aceptada, Semaforo.Verde)]

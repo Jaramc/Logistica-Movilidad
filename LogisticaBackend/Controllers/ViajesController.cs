@@ -43,7 +43,12 @@ public class ViajesController : ControllerBase
         {
             query = query.Where(v => v.Estado == estado);
         }
+        if (!string.IsNullOrWhiteSpace(consulta.Semaforo) && Enum.TryParse<Semaforo>(consulta.Semaforo, out var semaforo))
+        {
+            query = query.Where(v => v.Semaforo == semaforo);
+        }
         if (consulta.ConductorId is { } conductorId) query = query.Where(v => v.ConductorId == conductorId);
+        if (consulta.VehiculoId is { } vehiculoId) query = query.Where(v => v.VehiculoId == vehiculoId);
         if (!string.IsNullOrWhiteSpace(consulta.Placa))
         {
             var placa = Domain.Services.Placa.Normalizar(consulta.Placa);
@@ -62,7 +67,8 @@ public class ViajesController : ControllerBase
             .Select(v => new ViajeResumenDto(
                 v.Id, v.ConductorId, v.Conductor!.Codigo, v.Conductor.NombreCompleto, v.VehiculoId, v.Vehiculo!.Placa,
                 v.Origen, v.Destino, v.Cliente, v.Flete, v.FechaInicio, v.FechaFin,
-                v.Estado.ToString(), v.SaldoViaje, v.AprobadoEn))
+                v.Estado.ToString(), v.SaldoViaje, v.AprobadoEn, v.Semaforo.ToString(),
+                _db.AlertasViaje.Count(a => a.ViajeId == v.Id && a.Estado == EstadoAlerta.Abierta)))
             .ToListAsync(cancellationToken);
 
         return Ok(new PagedResultDto<ViajeResumenDto>(items, totalCount, consulta.Pagina, consulta.Tamano, totalPages));
@@ -180,12 +186,15 @@ public class ViajesController : ControllerBase
     [HttpPost("{id:int}/aprobar")]
     [Authorize(Policy = Politicas.PuedeRevisar)]
     [ProducesResponseType(typeof(AprobarViajeRespuestaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
-    public async Task<IActionResult> Aprobar(int id, CancellationToken cancellationToken)
+    public async Task<IActionResult> Aprobar(int id, [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] AprobarViajeDto? dto,
+        CancellationToken cancellationToken)
     {
-        var resultado = await _cuenta.CerrarViajeAsync(id, IdActual(), cancellationToken);
+        var resultado = await _cuenta.CerrarViajeAsync(id, IdActual(),
+            new AprobacionViaje(User.IsInRole(Roles.Administrador), dto?.Justificacion), cancellationToken);
 
         var advertencias = new List<string>();
         if (resultado.AnticipoDeclarado != resultado.AnticipoTraslados)
@@ -236,7 +245,9 @@ public class ViajesController : ControllerBase
             v.SaldoViaje, pendiente, anticipoTraslados, v.Planilla?.Id,
             v.Traslados.OrderBy(t => t.Fecha).Select(t => new TrasladoDto(t.Id, t.Fecha, t.Valor, t.Medio.ToString(), t.Nota, t.CreadoEn)).ToList(),
             v.AnticipoDeclarado, v.SpItemId is not null, v.Planilla?.EstadoRevision == EstadoRevision.Pendiente,
-            v.ModoLiquidacion.ToString());
+            v.ModoLiquidacion.ToString(), v.Semaforo.ToString(),
+            await _db.AlertasViaje.CountAsync(a => a.ViajeId == v.Id && a.Estado == EstadoAlerta.Abierta, cancellationToken),
+            v.JustificacionAprobacion);
     }
 
     private Guid? IdActual()

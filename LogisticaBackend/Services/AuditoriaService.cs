@@ -60,6 +60,7 @@ public static class AccionesAuditoria
     public const string JustificacionAnulada = "JustificacionAnulada";
     public const string AlertaResuelta = "AlertaResuelta";
     public const string AlertaReabierta = "AlertaReabierta";
+    public const string AlertaDecidida = "AlertaDecidida";
 }
 
 public interface IAuditoriaService

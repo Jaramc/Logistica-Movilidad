@@ -334,8 +334,10 @@ public class SincronizacionSharePointIntegracionTests
             });
             otraVez.StatusCode.ShouldBe(System.Net.HttpStatusCode.Conflict);
 
-            // 4. Aprobar: ahora sí.
-            var aprobar = await revisor.PostAsync($"/api/viajes/{viajeId}/aprobar");
+            // 4. Aprobar: ahora sí (fase 3: un Administrador decide antes sus alertas).
+            var (admin, _) = await Sembrador.SesionAsync(_fabrica, LogisticaBackend.Auth.Roles.Administrador);
+            using var _admin = admin;
+            var aprobar = await AprobacionPruebas.AprobarAsync(admin, viajeId);
             aprobar.StatusCode.ShouldBe(System.Net.HttpStatusCode.OK, await aprobar.Content.ReadAsStringAsync());
         }
 

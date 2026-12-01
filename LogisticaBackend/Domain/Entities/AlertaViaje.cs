@@ -6,6 +6,14 @@ public enum NivelAlerta
     Roja
 }
 
+/// <summary>Semáforo del viaje, calculado de sus alertas (SemaforoViaje). Se guarda en el viaje para filtrar.</summary>
+public enum Semaforo
+{
+    Verde,
+    Amarillo,
+    Rojo
+}
+
 public enum EstadoAlerta
 {
     /// <summary>Sin decidir.</summary>

@@ -6,7 +6,6 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
 using Shouldly;
-using SoporteViaje = LogisticaBackend.Domain.Entities.Soporte;
 
 namespace LogisticaBackend.Tests.Integracion;
 
@@ -35,15 +34,17 @@ public class MigracionMarcasTests(PostgresFixture postgres)
         await db.GetService<IMigrator>().MigrateAsync(AntesDeMigrarMarcas);
 
         // Un viaje de la app (en modo Planilla, como quedaron los existentes) con un soporte y sus marcas.
-        var viaje = new Viaje
-        {
-            Conductor = new Conductor { Codigo = "CMIG01", NombreCompleto = "CONDUCTOR PRUEBA MIGRACION", Cedula = "1234567" },
-            Vehiculo = new Vehiculo { Placa = "MIG101", Tipo = "Tractomula" },
-            Origen = "BOGOTA", Destino = "CALI", Cliente = "CLIENTE PRUEBA", FechaInicio = new DateOnly(2026, 11, 1), SpItemId = 501,
-        };
-        var soporte = new SoporteViaje { Viaje = viaje, SpItemId = 601, Tipo = TipoSoporte.FacturaElectronica, ValorConductor = 60_000m, Estado = EstadoSoporte.Leido };
-        db.Soportes.Add(soporte);
-        await db.SaveChangesAsync();
+        // Con SQL directo: el modelo actual tiene columnas que en este punto de la historia no existen.
+        await db.Database.ExecuteSqlRawAsync(@"
+            INSERT INTO conductores (codigo, nombre_completo, cedula) VALUES ('CMIG01', 'CONDUCTOR PRUEBA MIGRACION', '1234567');
+            INSERT INTO vehiculos (placa, tipo) VALUES ('MIG101', 'Tractomula');
+            INSERT INTO viajes (conductor_id, vehiculo_id, origen, destino, cliente, fecha_inicio, estado, sp_item_id)
+                SELECT c.id, v.id, 'BOGOTA', 'CALI', 'CLIENTE PRUEBA', DATE '2026-11-01', 'Abierto', 501
+                FROM conductores c, vehiculos v WHERE c.codigo = 'CMIG01' AND v.placa = 'MIG101';
+            INSERT INTO soportes (viaje_id, sp_item_id, tipo, valor_conductor, recibido_en, estado, fuente_lectura, snapshot_original)
+                SELECT id, 601, 'FacturaElectronica', 60000, now(), 'Leido', 'Ninguna', '{{}}' FROM viajes WHERE sp_item_id = 501;");
+        var viaje = new { Id = await db.Database.SqlQuery<int>($"SELECT id AS \"Value\" FROM viajes WHERE sp_item_id = 501").SingleAsync() };
+        var soporte = new { Id = await db.Database.SqlQuery<int>($"SELECT id AS \"Value\" FROM soportes WHERE sp_item_id = 601").SingleAsync() };
         await db.Database.ExecuteSqlInterpolatedAsync($@"
             INSERT INTO soporte_marcas (soporte_id, tipo, detalle, creada_en) VALUES
             ({soporte.Id}, 'FotoRepetida', 'Misma foto que el soporte #3.', '2026-11-20T10:00:00Z'),

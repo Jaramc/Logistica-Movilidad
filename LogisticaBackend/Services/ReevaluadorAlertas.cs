@@ -94,6 +94,16 @@ public sealed class ReevaluadorAlertas(
             alerta.ActualizadaEn = ahora;
         }
 
+        // Semáforo: de las alertas tal como quedan (las nuevas están abiertas). Solo se escribe si cambió,
+        // y sobre la instancia rastreada si quien llama ya tiene el viaje: así su xmin sigue al día.
+        var semaforo = SemaforoViaje.Calcular(existentes.Select(a => (a.Nivel, a.Estado))
+            .Concat(db.ChangeTracker.Entries<AlertaViaje>().Where(e => e.State == EntityState.Added && e.Entity.ViajeId == viajeId)
+                .Select(e => (e.Entity.Nivel, e.Entity.Estado))));
+        if (await db.Viajes.FindAsync([viajeId], cancellationToken) is { } viaje && viaje.Semaforo != semaforo)
+        {
+            viaje.Semaforo = semaforo;
+        }
+
         // Ids de las alertas que se reabren o resuelven: ya existen; se guardan primero los cambios.
         await db.SaveChangesAsync(cancellationToken);
         foreach (var c in cambios)

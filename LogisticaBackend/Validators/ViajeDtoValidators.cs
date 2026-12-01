@@ -48,6 +48,8 @@ public class ConsultaViajesDtoValidator : AbstractValidator<ConsultaViajesDto>
         RuleFor(x => x.Tamano).InclusiveBetween(1, ConsultaViajesDto.TamanoMaximo);
         RuleFor(x => x.Estado).Must(e => string.IsNullOrWhiteSpace(e) || Enum.TryParse<EstadoViaje>(e, out _))
             .WithMessage("El estado debe ser Abierto, EnRevision, Aprobado o Saldado.");
+        RuleFor(x => x.Semaforo).Must(s => string.IsNullOrWhiteSpace(s) || Enum.TryParse<Semaforo>(s, ignoreCase: false, out _))
+            .WithMessage("El semáforo debe ser Verde, Amarillo o Rojo.");
         RuleFor(x => x.Hasta).Must((dto, hasta) => dto.Desde is null || hasta is null || hasta >= dto.Desde)
             .WithMessage("La fecha final debe ser igual o posterior a la inicial.");
     }
@@ -71,5 +73,22 @@ public class AnularJustificacionDtoValidator : AbstractValidator<AnularJustifica
     public AnularJustificacionDtoValidator()
     {
         RuleFor(x => x.Motivo).NotEmpty().WithMessage("El motivo de la anulación es obligatorio.").MaximumLength(500);
+    }
+}
+
+public class DecidirAlertaDtoValidator : AbstractValidator<DecidirAlertaDto>
+{
+    public DecidirAlertaDtoValidator()
+    {
+        RuleFor(x => x.Decision).Must(d => d is "Aceptar" or "Rechazar").WithMessage("La decisión debe ser Aceptar o Rechazar.");
+        RuleFor(x => x.Comentario).NotEmpty().WithMessage("El comentario es obligatorio.").MaximumLength(500);
+    }
+}
+
+public class AprobarViajeDtoValidator : AbstractValidator<AprobarViajeDto>
+{
+    public AprobarViajeDtoValidator()
+    {
+        RuleFor(x => x.Justificacion).MaximumLength(500);
     }
 }

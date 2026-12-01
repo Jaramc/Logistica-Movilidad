@@ -12,7 +12,10 @@ public record TrasladoDto(int Id, DateOnly Fecha, decimal Valor, string Medio, s
 public record ViajeResumenDto(
     int Id, int ConductorId, string ConductorCodigo, string ConductorNombre, int VehiculoId, string Placa,
     string Origen, string Destino, string Cliente, decimal Flete, DateOnly FechaInicio, DateOnly? FechaFin,
-    string Estado, decimal? SaldoViaje, DateTime? AprobadoEn
+    string Estado, decimal? SaldoViaje, DateTime? AprobadoEn,
+    /// <summary>Verde, Amarillo o Rojo (fase 3).</summary>
+    string Semaforo = "Verde",
+    int AlertasAbiertas = 0
 );
 
 public record ViajeDetalleDto(
@@ -24,7 +27,11 @@ public record ViajeDetalleDto(
     /// <summary>La planilla llegó de la app y nadie la ha revisado: hay que abrirla en el procesador antes de aprobar.</summary>
     bool PlanillaPendiente = false,
     /// <summary>Planilla o Soportes (fase 3).</summary>
-    string ModoLiquidacion = "Planilla"
+    string ModoLiquidacion = "Planilla",
+    string Semaforo = "Verde",
+    int AlertasAbiertas = 0,
+    /// <summary>Por qué se aprobó en rojo (solo Administrador).</summary>
+    string? JustificacionAprobacion = null
 );
 
 public record AprobarViajeRespuestaDto(ViajeDetalleDto Viaje, List<string>? Advertencias);
@@ -37,7 +44,10 @@ public sealed class ConsultaViajesDto
     public int Pagina { get; init; } = 1;
     public int Tamano { get; init; } = 20;
     public string? Estado { get; init; }
+    /// <summary>Verde, Amarillo o Rojo (fase 3).</summary>
+    public string? Semaforo { get; init; }
     public int? ConductorId { get; init; }
+    public int? VehiculoId { get; init; }
     public string? Placa { get; init; }
     public DateOnly? Desde { get; init; }
     public DateOnly? Hasta { get; init; }

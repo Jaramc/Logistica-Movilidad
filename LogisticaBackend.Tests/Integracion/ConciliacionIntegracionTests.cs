@@ -96,7 +96,8 @@ public class ConciliacionIntegracionTests
     public async Task ModoSoportes_SinJustificacion_ConciliaYApruebaCon19200()
     {
         var viajeId = await SembrarJunioAsync(ModoLiquidacion.Soportes);
-        var (cliente, _) = await Sembrador.SesionAsync(_fabrica, Roles.Revisor);
+        // Junio queda con alertas (A01, A02, A03): un Administrador las decide y aprueba en rojo (bloque 3).
+        var (cliente, _) = await Sembrador.SesionAsync(_fabrica, Roles.Administrador);
         using (cliente)
         {
             var conciliacion = await (await cliente.GetAsync($"/api/viajes/{viajeId}/conciliacion")).JsonAsync();
@@ -112,7 +113,7 @@ public class ConciliacionIntegracionTests
             var parqueo = conciliacion.GetProperty("categorias").EnumerateArray().Single(c => c.GetProperty("categoria").GetString() == "PARQUEO");
             parqueo.GetProperty("porJustificar").GetDecimal().ShouldBe(50_000m);
 
-            var aprobar = await cliente.PostAsync($"/api/viajes/{viajeId}/aprobar");
+            var aprobar = await AprobacionPruebas.AprobarAsync(cliente, viajeId, _fabrica);
             aprobar.StatusCode.ShouldBe(HttpStatusCode.OK, await aprobar.Content.ReadAsStringAsync());
             (await aprobar.JsonAsync()).GetProperty("viaje").GetProperty("saldoViaje").GetDecimal().ShouldBe(19_200m);
         }
@@ -247,10 +248,10 @@ public class ConciliacionIntegracionTests
     public async Task Justificacion_ViajeAprobado_409()
     {
         var viajeId = await SembrarJunioAsync(ModoLiquidacion.Soportes);
-        var (cliente, _) = await Sembrador.SesionAsync(_fabrica, Roles.Revisor);
+        var (cliente, _) = await Sembrador.SesionAsync(_fabrica, Roles.Administrador);
         using (cliente)
         {
-            (await cliente.PostAsync($"/api/viajes/{viajeId}/aprobar")).StatusCode.ShouldBe(HttpStatusCode.OK);
+            await AprobacionPruebas.AprobarOkAsync(cliente, viajeId, _fabrica);
             (await cliente.PostAsync($"/api/viajes/{viajeId}/justificaciones", Justificacion(1_000m))).StatusCode
                 .ShouldBe(HttpStatusCode.Conflict);
         }

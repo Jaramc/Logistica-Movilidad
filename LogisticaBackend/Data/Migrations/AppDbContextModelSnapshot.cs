@@ -1556,6 +1556,11 @@ namespace LogisticaBackend.Data.Migrations
                         .HasDefaultValue(0m)
                         .HasColumnName("flete");
 
+                    b.Property<string>("JustificacionAprobacion")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("justificacion_aprobacion");
+
                     b.Property<string>("Manifiesto")
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)")
@@ -1582,6 +1587,12 @@ namespace LogisticaBackend.Data.Migrations
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("saldo_viaje");
 
+                    b.Property<string>("Semaforo")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("semaforo");
+
                     b.Property<int?>("SpItemId")
                         .HasColumnType("integer")
                         .HasColumnName("sp_item_id");
@@ -1606,6 +1617,9 @@ namespace LogisticaBackend.Data.Migrations
                         .HasFilter("estado IN ('Abierto', 'EnRevision')");
 
                     b.HasIndex("CreadoPorUsuarioId");
+
+                    b.HasIndex("Semaforo")
+                        .HasDatabaseName("ix_viajes_semaforo");
 
                     b.HasIndex("SpItemId")
                         .IsUnique()

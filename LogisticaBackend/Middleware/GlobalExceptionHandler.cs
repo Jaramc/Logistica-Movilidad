@@ -34,6 +34,11 @@ public class GlobalExceptionHandler : IExceptionHandler
                 .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).ToArray());
         }
 
+        if (exception is ReglaDeNegocioException { Extensiones: { } extensiones })
+        {
+            foreach (var (clave, valor) in extensiones) problema.Extensions[clave] = valor;
+        }
+
         httpContext.Response.StatusCode = status;
         return await _problemDetails.TryWriteAsync(new ProblemDetailsContext
         {

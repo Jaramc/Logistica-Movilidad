@@ -35,6 +35,12 @@ public class Viaje
     /// <summary>Planilla para los viajes del panel; Soportes para los que llegan de la app (fase 3).</summary>
     public ModoLiquidacion ModoLiquidacion { get; set; } = ModoLiquidacion.Planilla;
 
+    /// <summary>Semáforo de las alertas (fase 3). Lo recalcula el reevaluador; nunca se publica en SharePoint.</summary>
+    public Semaforo Semaforo { get; set; } = Semaforo.Verde;
+
+    /// <summary>Por qué un Administrador aprobó el viaje en rojo (fase 3). Null si no estaba en rojo.</summary>
+    public string? JustificacionAprobacion { get; set; }
+
     /// <summary>Saldo del viaje (= Σ gastos aceptados − anticipo). Null hasta que se aprueba.</summary>
     public decimal? SaldoViaje { get; set; }
 

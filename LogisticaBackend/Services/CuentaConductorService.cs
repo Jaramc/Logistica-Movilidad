@@ -13,6 +13,9 @@ public sealed record CierreViajeResultado(
     decimal AnticipoTraslados,
     decimal AnticipoDeclarado);
 
+/// <summary>Quién aprueba y, si el viaje (modo Soportes) está en rojo, por qué.</summary>
+public sealed record AprobacionViaje(bool EsAdministrador, string? Justificacion);
+
 public interface ICuentaConductorService
 {
     /// <summary>Solo si el conductor no tiene ningún movimiento; si ya tiene, lanza un 409.</summary>
@@ -23,7 +26,11 @@ public interface ICuentaConductorService
     /// Calcula el saldo del viaje y crea el movimiento CierreViaje. Modo Planilla: TotalGastos de la
     /// planilla − Σ traslados. Modo Soportes: el saldo calculado de la conciliación.
     /// </summary>
-    Task<CierreViajeResultado> CerrarViajeAsync(int viajeId, Guid? usuarioId, CancellationToken cancellationToken = default);
+    /// <remarks>
+    /// Modo Soportes (fase 3): reevalúa las alertas en la misma transacción; 422 con la lista si hay
+    /// alertas abiertas; si el semáforo queda en rojo, solo un Administrador (403) y con justificación (422).
+    /// </remarks>
+    Task<CierreViajeResultado> CerrarViajeAsync(int viajeId, Guid? usuarioId, AprobacionViaje? aprobacion = null, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Revierte el CierreViaje de un viaje aprobado (crea un Ajuste exactamente contrario, ligado al
@@ -104,7 +111,7 @@ public sealed class CuentaConductorService : ICuentaConductorService
         return movimiento;
     }
 
-    public async Task<CierreViajeResultado> CerrarViajeAsync(int viajeId, Guid? usuarioId, CancellationToken cancellationToken = default)
+    public async Task<CierreViajeResultado> CerrarViajeAsync(int viajeId, Guid? usuarioId, AprobacionViaje? aprobacion = null, CancellationToken cancellationToken = default)
     {
         var viaje = await _db.Viajes.Include(v => v.Planilla).Include(v => v.Traslados)
             .FirstOrDefaultAsync(v => v.Id == viajeId, cancellationToken);
@@ -143,6 +150,10 @@ public sealed class CuentaConductorService : ICuentaConductorService
             cancellationToken,
             antesDeGuardar: async ct =>
             {
+                if (viaje.ModoLiquidacion == ModoLiquidacion.Soportes)
+                {
+                    await ValidarAlertasAsync(viaje, aprobacion ?? new AprobacionViaje(false, null), ct);
+                }
                 viaje.SaldoViaje = saldoViaje;
                 viaje.FechaFin = fechaCorte;
                 // Provisional: si la compensación deja la partida en 0, la sincronización la sube a Saldado.
@@ -155,7 +166,8 @@ public sealed class CuentaConductorService : ICuentaConductorService
         // viaje sigue siendo la misma instancia rastreada: SincronizarEstadosViajesAsync ya actualizó
         // su Estado (a Saldado) si la compensación dejó la partida en 0.
         await _auditoria.RegistrarAsync(AccionesAuditoria.ViajeCerrado, true, usuarioId, "Viaje", viajeId.ToString(),
-            new { viajeId, saldoViaje, estado = viaje.Estado.ToString(), modo = viaje.ModoLiquidacion.ToString() }, cancellationToken);
+            new { viajeId, saldoViaje, estado = viaje.Estado.ToString(), modo = viaje.ModoLiquidacion.ToString(),
+                semaforo = viaje.Semaforo.ToString(), justificacion = viaje.JustificacionAprobacion }, cancellationToken);
 
         return new CierreViajeResultado(saldoViaje, viaje.Estado, anticipoTraslados, viaje.Planilla.Anticipo);
     }
@@ -318,6 +330,40 @@ public sealed class CuentaConductorService : ICuentaConductorService
         var movimientos = await _db.MovimientosSaldo.AsNoTracking().Where(m => m.ConductorId == conductorId).ToListAsync(cancellationToken);
         var partida = CompensacionCuenta.Calcular(movimientos).LastOrDefault(p => p.ViajeId == viajeId);
         return partida?.Pendiente;
+    }
+
+    public const string MensajeAlertasAbiertas = "El viaje tiene alertas abiertas. Decídelas (aceptar o rechazar) antes de aprobarlo.";
+    public const string MensajeRojoSoloAdministrador = "El viaje está en rojo: solo un Administrador puede aprobarlo.";
+    public const string MensajeRojoSinJustificacion = "El viaje está en rojo: aprobarlo exige una justificación.";
+
+    /// <summary>
+    /// Fase 3: con las alertas reevaluadas en esta misma transacción (y el viaje bloqueado), no se
+    /// aprueba con alertas abiertas; en rojo, solo un Administrador y con justificación, que se guarda
+    /// en el viaje y en la auditoría.
+    /// </summary>
+    private async Task ValidarAlertasAsync(Viaje viaje, AprobacionViaje aprobacion, CancellationToken ct)
+    {
+        await _alertas.ReevaluarAsync(viaje.Id, ct);
+        var abiertas = await _db.AlertasViaje.AsNoTracking()
+            .Where(a => a.ViajeId == viaje.Id && a.Estado == EstadoAlerta.Abierta)
+            .OrderByDescending(a => a.Nivel).ThenBy(a => a.Codigo).ThenBy(a => a.Id)
+            .Select(a => new { a.Id, a.Codigo, Nivel = a.Nivel.ToString(), a.Detalle, a.SoporteId })
+            .ToListAsync(ct);
+        if (abiertas.Count > 0)
+        {
+            throw new ReglaDeNegocioException(StatusCodes.Status422UnprocessableEntity, MensajeAlertasAbiertas,
+                new Dictionary<string, object?> { ["alertasAbiertas"] = abiertas });
+        }
+        if (viaje.Semaforo != Semaforo.Rojo) return;
+        if (!aprobacion.EsAdministrador)
+        {
+            throw new ReglaDeNegocioException(StatusCodes.Status403Forbidden, MensajeRojoSoloAdministrador);
+        }
+        if (string.IsNullOrWhiteSpace(aprobacion.Justificacion))
+        {
+            throw new ReglaDeNegocioException(StatusCodes.Status422UnprocessableEntity, MensajeRojoSinJustificacion);
+        }
+        viaje.JustificacionAprobacion = aprobacion.Justificacion.Trim();
     }
 
     private readonly record struct SaldoAnterior(decimal Valor, bool TieneMovimientos);

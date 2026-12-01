@@ -144,6 +144,40 @@ public class PublicacionSharePointIntegracionTests
     // ------------------------------------------------------------------ lo que se publica
 
     [Fact]
+    public async Task Publicacion_NuncaEscribeAlertasNiSemaforo()
+    {
+        var e = await EscenarioAsync();
+        // El soporte leído (18.700) contra lo que escribió el conductor deja una alerta; además, una roja a mano.
+        await DbAsync(async db =>
+        {
+            db.AlertasViaje.Add(new AlertaViaje
+            {
+                ViajeId = e.ViajeId, SoporteId = e.SoporteId, Codigo = "A04", Clave = "A04:prueba", Nivel = NivelAlerta.Roja,
+                Detalle = "Soporte duplicado de prueba.", ValoresHash = new string('a', 64), CreadaEn = DateTime.UtcNow, ActualizadaEn = DateTime.UtcNow,
+            });
+            await db.Viajes.Where(v => v.Id == e.ViajeId).ExecuteUpdateAsync(u => u.SetProperty(v => v.Semaforo, Semaforo.Rojo));
+            return await db.SaveChangesAsync();
+        });
+        await CuentaAsync(c => c.RegistrarAjusteAsync(e.ConductorId, 1_000m, "Ajuste para publicar", null));
+        var escriturasAntes = _sitio.Escrituras.Count;
+
+        await CicloAsync();
+
+        var viaje = _sitio.Campos(ListaSitio.Viajes, e.ViajeItem);
+        viaje.GetValueOrDefault(CamposSp.Semaforo).ShouldBeNull(); // el campo de la lista queda vacío
+        foreach (var escritura in _sitio.Escrituras.Skip(escriturasAntes))
+        {
+            escritura.Campos.Keys.ShouldNotContain(CamposSp.Semaforo);
+            foreach (var valor in escritura.Campos.Values.OfType<string>())
+            {
+                valor.ShouldNotContain("Rojo");
+                valor.ShouldNotContain("alerta", Case.Insensitive);
+                valor.ShouldNotContain("duplicado", Case.Insensitive);
+            }
+        }
+    }
+
+    [Fact]
     public async Task Publicacion_EscribeViajeSoportePerfilYReporteDelConductor()
     {
         var e = await EscenarioAsync();

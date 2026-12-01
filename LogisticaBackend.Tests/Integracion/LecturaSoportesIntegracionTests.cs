@@ -237,10 +237,12 @@ public class LecturaSoportesIntegracionTests
 
         await CicloAsync();
 
-        (await CodigosAsync(primero)).ShouldBeEmpty();
+        // FotoSinQr genera fotos casi iguales en todas las pruebas y la base es compartida: A05 puede
+        // aparecer por fotos de otras pruebas, así que aquí solo se miran A04 y A16.
+        (await CodigosAsync(primero)).ShouldNotContain("A04");
         var repetida = await AlertasAsync(mismaFoto);
-        repetida.Select(a => a.Codigo).ShouldBe(["A04"]); // 500 de diferencia: dentro de la tolerancia de A16
-        repetida[0].Detalle.ShouldContain("misma foto que el soporte #");
+        repetida.Single(a => a.Codigo == "A04").Detalle.ShouldContain("misma foto que el soporte #");
+        repetida.ShouldNotContain(a => a.Codigo == "A16"); // 500 de diferencia: dentro de la tolerancia
 
         (await CodigosAsync(facturaA)).ShouldNotContain("A04");
         var cufeRepetido = await AlertasAsync(facturaB);

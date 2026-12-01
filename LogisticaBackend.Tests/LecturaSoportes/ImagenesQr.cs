@@ -61,6 +61,19 @@ public static class ImagenesQr
     public static byte[] FotoSinQr(int ancho = 800, int alto = 600)
     {
         using var foto = Fondo(ancho, alto);
+        // Bloques grandes al azar: cada foto es otro "documento" para el hash perceptual (A05). Sin
+        // ellos, todas las fotos de prueba se parecen y A05 las junta entre pruebas (la base es compartida).
+        using (var lienzo = new SKCanvas(foto))
+        using (var pincel = new SKPaint())
+        {
+            for (var i = 0; i < 6; i++)
+            {
+                var gris = (byte)Random.Shared.Next(0, 200);
+                pincel.Color = new SKColor(gris, gris, gris);
+                lienzo.DrawRect(Random.Shared.Next(0, ancho - 150), Random.Shared.Next(0, alto - 120),
+                    Random.Shared.Next(100, ancho / 2), Random.Shared.Next(80, alto / 2), pincel);
+            }
+        }
         return Codificar(foto, SKEncodedImageFormat.Jpeg);
     }
 

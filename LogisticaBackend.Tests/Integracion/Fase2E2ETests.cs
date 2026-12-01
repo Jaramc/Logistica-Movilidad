@@ -225,7 +225,8 @@ public class Fase2E2ETests
             totales.GetProperty("totalAceptado").GetDecimal().ShouldBe(70_700m);
             totales.GetProperty("totalPlanilla").GetDecimal().ShouldBe(570_700m);
 
-            var rAprobar = await admin.PostAsync($"/api/viajes/{viajeId}/aprobar");
+            // Fase 3: el viaje de la app tiene alertas (p. ej. la factura a nombre de consumidor final, A07); se deciden antes.
+            var rAprobar = await AprobacionPruebas.AprobarAsync(admin, viajeId);
             rAprobar.StatusCode.ShouldBe(HttpStatusCode.OK, await rAprobar.Content.ReadAsStringAsync());
             var aprobado = (await rAprobar.JsonAsync()).GetProperty("viaje");
             aprobado.GetProperty("estado").GetString().ShouldBe("Aprobado");
