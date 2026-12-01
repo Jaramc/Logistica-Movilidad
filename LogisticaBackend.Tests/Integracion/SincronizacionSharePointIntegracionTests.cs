@@ -519,6 +519,24 @@ public class SincronizacionSharePointIntegracionTests
     }
 
     [Fact]
+    public async Task Soporte_AlViajeDeOtroConductor_EnDosCiclos_SeAuditaUnaSolaVez()
+    {
+        var (_, viajeDeC01, viajeId) = await ViajeAbiertoAsync();
+        var c02 = await ConductorAsync();
+        var item = _sitio.CrearComo(c02.Oid, ListaSitio.Soportes, CamposSoporte(viajeDeC01));
+        _sitio.Adjuntar(ListaSitio.Soportes, item, "foto.jpg", Jpeg());
+
+        // El rechazo escribe en el elemento y vuelve en el delta del segundo ciclo.
+        await CicloAsync();
+        await CicloAsync();
+
+        (await DbAsync(db => db.Soportes.AnyAsync(s => s.SpItemId == item))).ShouldBeFalse();
+        _sitio.Campos(ListaSitio.Soportes, item)[CamposSp.MotivoRechazo].ShouldBe("Este viaje no es tuyo.");
+        (await DbAsync(db => db.Auditoria.CountAsync(a => a.Accion == AccionesAuditoria.SoporteSospechoso && a.EntidadId == viajeId.ToString())))
+            .ShouldBe(1);
+    }
+
+    [Fact]
     public async Task Soporte_DeViajeAprobado_Rechazado()
     {
         var (c, viajeItem, viajeId) = await ViajeAbiertoAsync();

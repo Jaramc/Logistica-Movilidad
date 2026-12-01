@@ -291,8 +291,13 @@ public sealed partial class SincronizadorSharePoint
         }
         if (viaje.ConductorId != conductor.Id)
         {
-            await _auditoria.RegistrarAsync(AccionesAuditoria.SoporteSospechoso, false, null, "Viaje", viaje.Id.ToString(),
-                new { spItemId = e.Id, conductorId = conductor.Id, duenoViajeId = viaje.ConductorId, motivo = "El soporte apunta al viaje de otro conductor." }, ct);
+            // El rechazo escribe en el elemento y lo devuelve en el siguiente delta: se audita una sola vez por elemento.
+            var yaAuditado = await _db.Auditoria.AsNoTracking().AnyAsync(a =>
+                a.Accion == AccionesAuditoria.SoporteSospechoso
+                && EF.Functions.JsonContains(a.Detalle!, JsonSerializer.Serialize(new { spItemId = e.Id })), ct);
+            if (!yaAuditado)
+                await _auditoria.RegistrarAsync(AccionesAuditoria.SoporteSospechoso, false, null, "Viaje", viaje.Id.ToString(),
+                    new { spItemId = e.Id, conductorId = conductor.Id, duenoViajeId = viaje.ConductorId, motivo = "El soporte apunta al viaje de otro conductor." }, ct);
             await RechazarSoporteAsync(e, "Este viaje no es tuyo.", ct);
             return;
         }

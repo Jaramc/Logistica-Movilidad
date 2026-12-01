@@ -19,9 +19,10 @@ Todo lo de esta fase se probó con el **falso de SharePoint** (`SitioViajesFalso
 | 7. Publicación | `00e0282` | Outbox en la misma transacción de cada operación; escritura solo de los campos que cambiaron (hash por campo); viajes saldados hace más de 30 días fuera; nunca datos de un conductor en elementos de otro; sincronización de Placas. |
 | 8. Panel | `7436377` | Pestaña "Soportes" (aceptar con justificación si cambia el valor, rechazar con motivo, quién y cuándo), archivos servidos solo por id, revisión del borrador de la planilla en el procesador, "Reportes de conductores", cuenta de Microsoft 365 en la ficha del conductor e indicador de sincronización (solo Administrador). |
 | 9. Punta a punta | `d09e5af` | `Fase2E2ETests`: los 9 pasos del documento en una sola prueba con el falso de SharePoint, el falso de Azure y PostgreSQL real. |
-| Ajuste: soportes incompletos | este commit | Columna `Listo` (Sí/No, por defecto No) en Soportes: la ingesta ignora los soportes con `Listo = No` sin rechazarlos ni escribirles nada. `Listo` entra en la huella y el snapshot; pasar de No a Sí no cuenta como edición. La planilla sigue la misma regla con `EstadoApp = EnviadoARevision`. |
+| Ajuste: soportes incompletos | `ac5f672` | Columna `Listo` (Sí/No, por defecto No) en Soportes: la ingesta ignora los soportes con `Listo = No` sin rechazarlos ni escribirles nada. `Listo` entra en la huella y el snapshot; pasar de No a Sí no cuenta como edición. La planilla sigue la misma regla con `EstadoApp = EnviadoARevision`. `Invoke-ScriptAnalyzer` sin hallazgos (PowerShell 7.6.10 como herramienta de dotnet en la Mac). |
+| Ajuste: auditoría duplicada | este commit | `SoporteSospechoso` se audita una sola vez por elemento de SharePoint, aunque el elemento vuelva en el delta después del rechazo. |
 
-Al cierre del ajuste de soportes incompletos: backend 598/598 pruebas y frontend 150/150.
+Al cierre del ajuste de auditoría duplicada: backend 599/599 pruebas y frontend 150/150.
 
 ## Decisiones tomadas fuera del documento de la fase
 
@@ -53,6 +54,9 @@ Al cierre del ajuste de soportes incompletos: backend 598/598 pruebas y frontend
 - `Listo` ausente o con un valor que no se reconoce cuenta como No.
 - Un snapshot guardado antes de que existiera `Listo` no tiene el campo; los campos que el snapshot no tiene no se comparan, para no marcar como editados los soportes viejos.
 - Volver a poner `Listo = No` después de recibido sí cuenta como edición.
+
+### Auditoría de soportes sospechosos
+- Antes de auditar se busca una auditoría `SoporteSospechoso` cuyo detalle (jsonb) tenga el mismo `spItemId`. El rechazo en el elemento se sigue escribiendo en cada ciclo, porque solo escribe los campos que cambiaron.
 
 ### Lectura
 - Paquetes con al menos dos semanas de publicados: Microsoft.Graph 6.10.0, Azure.Identity 1.21.0, Microsoft.Extensions.Http.Resilience 10.11.0, ZXing.Net 0.16.11, ZXing.Net.Bindings.SkiaSharp 0.16.25 y SkiaSharp 4.156.1 con los nativos `NoDependencies` (sin libfontconfig).
