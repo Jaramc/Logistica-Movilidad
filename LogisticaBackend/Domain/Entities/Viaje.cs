@@ -41,6 +41,12 @@ public class Viaje
     /// <summary>Por qué un Administrador aprobó el viaje en rojo (fase 3). Null si no estaba en rojo.</summary>
     public string? JustificacionAprobacion { get; set; }
 
+    /// <summary>
+    /// El viaje se aprobó pero su expediente (fase 3, bloque 4) todavía no se generó: la tarea de
+    /// reintentos lo genera. La aprobación nunca se revierte por esto.
+    /// </summary>
+    public bool ExpedientePendiente { get; set; }
+
     /// <summary>Saldo del viaje (= Σ gastos aceptados − anticipo). Null hasta que se aprueba.</summary>
     public decimal? SaldoViaje { get; set; }
 

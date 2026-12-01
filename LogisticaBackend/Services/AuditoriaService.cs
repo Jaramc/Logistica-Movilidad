@@ -61,6 +61,8 @@ public static class AccionesAuditoria
     public const string AlertaResuelta = "AlertaResuelta";
     public const string AlertaReabierta = "AlertaReabierta";
     public const string AlertaDecidida = "AlertaDecidida";
+    public const string ExpedienteGenerado = "ExpedienteGenerado";
+    public const string ExpedienteFallido = "ExpedienteFallido";
 }
 
 public interface IAuditoriaService

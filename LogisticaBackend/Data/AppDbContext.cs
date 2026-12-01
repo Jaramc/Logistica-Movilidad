@@ -43,6 +43,9 @@ public class AppDbContext : IdentityDbContext<Usuario, IdentityRole<Guid>, Guid>
     public DbSet<JustificacionSinSoporte> JustificacionesSinSoporte => Set<JustificacionSinSoporte>();
     public DbSet<AlertaViaje> AlertasViaje => Set<AlertaViaje>();
 
+    /// <summary>Solo inserción (ver ExpedienteViaje).</summary>
+    public DbSet<ExpedienteViaje> ExpedientesViaje => Set<ExpedienteViaje>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -56,6 +59,7 @@ public class AppDbContext : IdentityDbContext<Usuario, IdentityRole<Guid>, Guid>
         modelBuilder.ApplyConfiguration(new ViajeConfiguration());
         modelBuilder.ApplyConfiguration(new JustificacionSinSoporteConfiguration());
         modelBuilder.ApplyConfiguration(new AlertaViajeConfiguration());
+        modelBuilder.ApplyConfiguration(new ExpedienteViajeConfiguration());
         modelBuilder.ApplyConfiguration(new TrasladoConfiguration());
         modelBuilder.ApplyConfiguration(new PagoSaldoConfiguration());
         modelBuilder.ApplyConfiguration(new MovimientoSaldoConfiguration());

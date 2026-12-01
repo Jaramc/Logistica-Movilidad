@@ -14,7 +14,7 @@ public static class Sembrador
     public const string PasswordPorDefecto = "caballo bateria grapa azul";
 
     public static async Task<UsuarioPrueba> CrearUsuarioAsync(
-        FabricaApi fabrica, string rol, bool con2fa = true, bool debeCambiarPassword = false, string? password = null)
+        Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> fabrica, string rol, bool con2fa = true, bool debeCambiarPassword = false, string? password = null)
     {
         using var scope = fabrica.Services.CreateScope();
         var um = scope.ServiceProvider.GetRequiredService<UserManager<Usuario>>();
@@ -41,7 +41,7 @@ public static class Sembrador
     }
 
     /// <summary>Cliente con sesión completa (contraseña + TOTP).</summary>
-    public static async Task<(ClienteApi Cliente, UsuarioPrueba Usuario)> SesionAsync(FabricaApi fabrica, string rol)
+    public static async Task<(ClienteApi Cliente, UsuarioPrueba Usuario)> SesionAsync(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> fabrica, string rol)
     {
         var usuario = await CrearUsuarioAsync(fabrica, rol);
         var cliente = new ClienteApi(fabrica);

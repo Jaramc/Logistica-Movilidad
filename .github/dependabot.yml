@@ -12,6 +12,10 @@ updates:
       menores-y-parches:
         update-types: [minor, patch]
     labels: [dependencias, backend]
+    ignore:
+      # Desde la 6.5.0 la licencia es AGPL-3.0; la 6.2.4 es la última MIT (ver docs/fase3-estado.md).
+      - dependency-name: PDFsharp-MigraDoc
+        versions: [">= 6.5.0"]
 
   - package-ecosystem: npm
     directory: /LogisticaFrontend

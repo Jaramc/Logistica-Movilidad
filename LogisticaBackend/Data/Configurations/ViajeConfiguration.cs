@@ -36,6 +36,7 @@ public class ViajeConfiguration : IEntityTypeConfiguration<Viaje>
         builder.Property(x => x.ModoLiquidacion).HasColumnName("modo_liquidacion").HasConversion<string>().HasMaxLength(20).IsRequired();
         builder.Property(x => x.Semaforo).HasColumnName("semaforo").HasConversion<string>().HasMaxLength(10).IsRequired();
         builder.Property(x => x.JustificacionAprobacion).HasColumnName("justificacion_aprobacion").HasMaxLength(500);
+        builder.Property(x => x.ExpedientePendiente).HasColumnName("expediente_pendiente").HasDefaultValue(false).IsRequired();
 
         builder.Property(x => x.SaldoViaje).HasColumnName("saldo_viaje").HasPrecision(14, 2);
 

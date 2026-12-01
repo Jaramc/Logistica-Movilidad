@@ -196,6 +196,72 @@ namespace LogisticaBackend.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("LogisticaBackend.Domain.Entities.ExpedienteViaje", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("GeneradoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("generado_en");
+
+                    b.Property<string>("Json")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("json");
+
+                    b.Property<int>("Numero")
+                        .HasColumnType("integer")
+                        .HasColumnName("numero");
+
+                    b.Property<string>("RutaPdf")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("ruta_pdf");
+
+                    b.Property<string>("Sha256Json")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .HasColumnName("sha256_json")
+                        .IsFixedLength();
+
+                    b.Property<string>("Sha256Pdf")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .HasColumnName("sha256_pdf")
+                        .IsFixedLength();
+
+                    b.Property<long>("TamanoPdf")
+                        .HasColumnType("bigint")
+                        .HasColumnName("tamano_pdf");
+
+                    b.Property<int>("ViajeId")
+                        .HasColumnType("integer")
+                        .HasColumnName("viaje_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ViajeId", "Numero")
+                        .IsUnique()
+                        .HasDatabaseName("ux_expedientes_viaje_numero");
+
+                    b.ToTable("expedientes_viaje", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_expedientes_numero", "numero >= 1");
+
+                            t.HasCheckConstraint("ck_expedientes_sha256_json", "sha256_json ~ '^[0-9a-f]{64}$'");
+
+                            t.HasCheckConstraint("ck_expedientes_sha256_pdf", "sha256_pdf ~ '^[0-9a-f]{64}$'");
+                        });
+                });
+
             modelBuilder.Entity("LogisticaBackend.Domain.Entities.GastoDetalle", b =>
                 {
                     b.Property<int>("Id")
@@ -1541,6 +1607,12 @@ namespace LogisticaBackend.Data.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("estado");
 
+                    b.Property<bool>("ExpedientePendiente")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("expediente_pendiente");
+
                     b.Property<DateOnly?>("FechaFin")
                         .HasColumnType("date")
                         .HasColumnName("fecha_fin");
@@ -1788,6 +1860,17 @@ namespace LogisticaBackend.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Soporte");
+
+                    b.Navigation("Viaje");
+                });
+
+            modelBuilder.Entity("LogisticaBackend.Domain.Entities.ExpedienteViaje", b =>
+                {
+                    b.HasOne("LogisticaBackend.Domain.Entities.Viaje", "Viaje")
+                        .WithMany()
+                        .HasForeignKey("ViajeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
 
                     b.Navigation("Viaje");
                 });

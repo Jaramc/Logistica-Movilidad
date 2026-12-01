@@ -153,6 +153,9 @@ public sealed class CuentaConductorService : ICuentaConductorService
                 if (viaje.ModoLiquidacion == ModoLiquidacion.Soportes)
                 {
                     await ValidarAlertasAsync(viaje, aprobacion ?? new AprobacionViaje(false, null), ct);
+                    // Fase 3, bloque 4: en la misma transacción queda marcado; el expediente se genera al
+                    // confirmar y, si falla, la tarea de reintentos lo vuelve a intentar.
+                    viaje.ExpedientePendiente = true;
                 }
                 viaje.SaldoViaje = saldoViaje;
                 viaje.FechaFin = fechaCorte;
@@ -222,6 +225,9 @@ public sealed class CuentaConductorService : ICuentaConductorService
                 viaje.SaldoViaje = null;
                 viaje.AprobadoEn = null;
                 viaje.AprobadoPorUsuarioId = null;
+                // La próxima aprobación decide de nuevo; los expedientes ya generados se conservan.
+                viaje.JustificacionAprobacion = null;
+                viaje.ExpedientePendiente = false;
                 await Task.CompletedTask;
             });
 

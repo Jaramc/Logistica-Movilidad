@@ -31,7 +31,11 @@ public record ViajeDetalleDto(
     string Semaforo = "Verde",
     int AlertasAbiertas = 0,
     /// <summary>Por qué se aprobó en rojo (solo Administrador).</summary>
-    string? JustificacionAprobacion = null
+    string? JustificacionAprobacion = null,
+    /// <summary>Aprobado pero sin expediente todavía (se reintenta).</summary>
+    bool ExpedientePendiente = false,
+    /// <summary>Expedientes generados (uno por cada aprobación).</summary>
+    int Expedientes = 0
 );
 
 public record AprobarViajeRespuestaDto(ViajeDetalleDto Viaje, List<string>? Advertencias);

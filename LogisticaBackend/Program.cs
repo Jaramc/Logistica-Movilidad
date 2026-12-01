@@ -81,6 +81,11 @@ builder.Services.AddOptions<AlertasOptions>()
     .Validate(o => o.DiasPlazoPago > 0, "Alertas: DiasPlazoPago debe ser positivo.")
     .ValidateOnStart();
 builder.Services.AddScoped<TareaAlertasDiaria>();
+builder.Services.AddScoped<LogisticaBackend.Services.Expedientes.IExpedienteService, LogisticaBackend.Services.Expedientes.ExpedienteService>();
+if (builder.Configuration.GetValue("Expediente:ReintentosActivos", true))
+{
+    builder.Services.AddHostedService<LogisticaBackend.Services.Expedientes.ExpedientesPendientesWorker>();
+}
 if (builder.Configuration.GetValue("Alertas:TareaDiariaActiva", true))
 {
     builder.Services.AddHostedService<TareaAlertasDiariaWorker>();

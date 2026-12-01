@@ -12,7 +12,8 @@ Principio: **el soporte manda, la planilla se compara.** En los viajes que llega
 | 2a. Alertas: entidad, reevaluador y reglas de estado | `d95da9d` | `AlertaViaje` (única por viaje y clave), `MotorAlertas.Evaluar` (función pura), `ReevaluadorAlertas` y las reglas A01, A02, A03, A06, A09, A12, A14 y A15. |
 | 2b. Duplicados, foto casi idéntica, comprador y QR contra lo impreso | `26d7bc9` | A04 (CUFE, NIT + número o misma foto en cualquier viaje), A05 (dHash de 64 bits en `SoporteArchivo.PHash`), A07 (comprador de la factura) y A08 (lectura doble QR + Azure). |
 | 2c. A13, tarea diaria y marcas a alertas | `1d70369` | A13 con la tarea diaria y en cada movimiento de la cuenta; A16 y A17 nuevos; las marcas de la fase 2 pasan a alertas `Resuelta` y `soporte_marcas` se elimina en una migración aparte. |
-| 3. Semáforo y aprobación | este commit | `Viaje.Semaforo` guardado y recalculado por el reevaluador; `GET /api/viajes/{id}/alertas` y `POST …/alertas/{alertaId}/decidir`; aprobar en modo `Soportes` sin alertas abiertas y, en rojo, solo Administrador con justificación; bandeja con filtros por semáforo, estado, conductor, vehículo y fechas. |
+| 3. Semáforo y aprobación | `e593d94` | `Viaje.Semaforo` guardado y recalculado por el reevaluador; `GET /api/viajes/{id}/alertas` y `POST …/alertas/{alertaId}/decidir`; aprobar en modo `Soportes` sin alertas abiertas y, en rojo, solo Administrador con justificación; bandeja con filtros por semáforo, estado, conductor, vehículo y fechas. |
+| 4. Expediente del viaje | este commit | Al aprobar en modo `Soportes`: JSON canónico con su SHA-256 y PDF (PDFsharp/MigraDoc 6.2.4, MIT) en el almacén; reintentos si falla; `expediente.pdf`, `expediente.json` y `expediente/verificar`. |
 
 ## Configuración
 
@@ -24,6 +25,7 @@ Principio: **el soporte manda, la planilla se compara.** En los viajes que llega
 | `Alertas:DistanciaPHash` | `6` | A05: bits distintos como máximo entre dos fotos casi idénticas. |
 | `Alertas:DiasPlazoPago` | `30` | A13: días que la partida del viaje aprobado puede seguir pendiente. |
 | `Alertas:TareaDiariaActiva` | `true` | Corre la tarea diaria (al arrancar y cada 24 horas). Las pruebas la apagan. |
+| `Expediente:ReintentosActivos` | `true` | Reintenta cada 10 minutos los expedientes pendientes. Las pruebas lo apagan. |
 | `Lectura:CompararQrConAzure` | `true` | A08: leer también con Azure las facturas con QR. Cuesta una lectura de Azure más por factura. |
 | `Empresa:Nit` | (user-secrets) | NIT de la empresa sin DV, para A07. Obligatorio en Production; sin él, A07 no se evalúa. En las pruebas, `900123456`. |
 
@@ -81,6 +83,18 @@ Principio: **el soporte manda, la planilla se compara.** En los viajes que llega
 - **SharePoint**: ni el semáforo ni las alertas se publican. El campo `Semaforo` de la lista Viajes (lo crea `1-Crear-SitioViajes.ps1`) queda vacío: el publicador nunca lo escribe, para que el conductor no vea qué señales antifraude se dispararon. Sigue viendo solo el estado de sus soportes y el saldo estimado. Hay una prueba que lo comprueba con una alerta roja.
 - Las pruebas que solo necesitan un viaje de la app aprobado usan un ayudante (`AprobacionPruebas`): un Administrador acepta las alertas abiertas por la API y aprueba con justificación.
 - Las fotos de prueba sin QR (`ImagenesQr.FotoSinQr`) ahora llevan bloques grandes al azar: antes todas se parecían y, con la base de pruebas compartida, A05 las juntaba entre pruebas distintas según el orden en que corrieran.
+
+### Expediente (bloque 4)
+- **Licencia de PDFsharp/MigraDoc:** se fijó la **6.2.4**, la última MIT. Desde la 6.5.0 (y la 7.0.0-preview-2), ambas del 14 de octubre de 2026, la licencia es **AGPL-3.0**. El `.csproj` lo explica y Dependabot ignora las versiones `>= 6.5.0`. No actualizar sin revisar la licencia.
+- PDFsharp 6.2.4 trae `System.Security.Cryptography.Pkcs` 8.0.1, con dos vulnerabilidades conocidas (GHSA-2fmv-rv2c-59x7, moderada, y GHSA-846f-f764-76mx, alta): se fijó la 10.0.14 como dependencia directa.
+- **Fuentes:** Liberation Sans Regular y Bold 2.1.5 (SIL Open Font License 1.1, licencia en `LogisticaBackend/Recursos/Fuentes/LICENSE-LiberationFonts.txt`), incrustadas en el ensamblado. `FuentesExpediente` (un `IFontResolver`) resuelve cualquier familia a Liberation Sans, así que el PDF no depende de las fuentes del sistema.
+- **Cuándo se genera:** la aprobación marca `Viaje.ExpedientePendiente = true` en su propia transacción; al confirmarse, el expediente se genera en otra (con el viaje bloqueado para no duplicar el número) y quita la marca. Si falla, la aprobación no se revierte: queda pendiente, se audita `ExpedienteFallido` y la tarea de reintentos (cada 10 minutos) lo genera. Solo para viajes en modo `Soportes`.
+- **JSON canónico:** versión de formato 1, propiedades en orden fijo, listas ordenadas por id, sin sangría, camelCase, fechas ISO 8601 en UTC y caracteres fuera de ASCII escapados (`\uXXXX`), para que los mismos datos den los mismos bytes en cualquier máquina. Lleva: el viaje (con el código y el nombre del conductor, sin la cédula), los soportes **aceptados** (valores, categoría efectiva, proveedor, CUFE, número y fecha de factura y el SHA-256 de cada foto), los traslados, las justificaciones vigentes, la conciliación, **todas** las alertas del viaje con su estado y decisión, y la aprobación (quién, cuándo, semáforo, justificación, saldo y el id del movimiento de cierre). Se guarda como **texto**, no `jsonb` (jsonb reordena y cambiaría los bytes), en `expedientes_viaje`, que es de solo inserción (trigger).
+- **PDF:** datos del viaje y de la aprobación, soportes aceptados, traslados, totales por categoría y conciliación, justificaciones, alertas con su decisión y miniaturas JPEG (480 px de ancho) de las fotos JPEG y PNG de los soportes aceptados; el SHA-256 del JSON va al pie de cada página y en el campo "Asunto" del PDF. Se guarda en el almacén como las fotos (nombre = SHA-256, nunca se sobrescribe). Una foto que no está en el almacén se omite y queda en el log.
+- **Reabrir:** limpia la marca de pendiente y la justificación de la aprobación. Volver a aprobar genera el expediente número 2; el 1 se conserva y se consulta con `?numero=1`.
+- **Endpoints** (PuedeLeer): `GET /api/viajes/{id}/expediente.pdf` y `.json` (el más reciente o `?numero=`), con `nosniff`, `inline` y `no-store`; el JSON se entrega con los bytes exactos del hash. `GET /api/viajes/{id}/expediente/verificar` recalcula el SHA-256 del JSON guardado y, además, el del PDF en el almacén.
+- El detalle del viaje trae `expedientePendiente` y el número de expedientes.
+- **Verificado en Linux sin fuentes:** las pruebas `ExpedienteTests` (JSON, hash, fuentes, PDF y miniaturas) corrieron dentro de `mcr.microsoft.com/dotnet/sdk:10.0` (arm64), que no trae `/usr/share/fonts` ni `fc-list`; además se borró `/usr/share/fonts` antes de correrlas. Pasaron las 6: el PDF solo depende de las fuentes incrustadas, y SkiaSharp (nativos `NoDependencies`) genera las miniaturas en Linux.
 
 ## Reservados (sin implementar)
 - **A10** (peajes fuera de ruta o con otra tarifa): necesita las tarifas por categoría de vehículo.

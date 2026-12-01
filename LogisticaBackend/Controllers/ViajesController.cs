@@ -21,11 +21,15 @@ public class ViajesController : ControllerBase
     private readonly IAuditoriaService _auditoria;
     private readonly TimeProvider _reloj;
     private readonly IReevaluadorAlertas _alertas;
+    private readonly Services.Expedientes.IExpedienteService _expedientes;
+    private readonly ILogger<ViajesController> _log;
 
     public ViajesController(AppDbContext db, ICuentaConductorService cuenta, IAuditoriaService auditoria, TimeProvider reloj,
-        IReevaluadorAlertas alertas)
+        IReevaluadorAlertas alertas, Services.Expedientes.IExpedienteService expedientes, ILogger<ViajesController> log)
     {
         _alertas = alertas;
+        _expedientes = expedientes;
+        _log = log;
         _db = db;
         _cuenta = cuenta;
         _auditoria = auditoria;
@@ -196,6 +200,19 @@ public class ViajesController : ControllerBase
         var resultado = await _cuenta.CerrarViajeAsync(id, IdActual(),
             new AprobacionViaje(User.IsInRole(Roles.Administrador), dto?.Justificacion), cancellationToken);
 
+        // Fase 3, bloque 4: el expediente sale con la aprobación ya confirmada. Si falla, la aprobación
+        // no se revierte: el viaje queda con el expediente pendiente y la tarea de reintentos lo genera.
+        try
+        {
+            await _expedientes.GenerarAsync(id, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log.LogError(ex, "No se pudo generar el expediente del viaje {ViajeId}; queda pendiente.", id);
+            await _auditoria.RegistrarAsync(AccionesAuditoria.ExpedienteFallido, false, IdActual(), "Viaje", id.ToString(),
+                new { viajeId = id, tipo = ex.GetType().Name }, CancellationToken.None);
+        }
+
         var advertencias = new List<string>();
         if (resultado.AnticipoDeclarado != resultado.AnticipoTraslados)
         {
@@ -247,7 +264,8 @@ public class ViajesController : ControllerBase
             v.AnticipoDeclarado, v.SpItemId is not null, v.Planilla?.EstadoRevision == EstadoRevision.Pendiente,
             v.ModoLiquidacion.ToString(), v.Semaforo.ToString(),
             await _db.AlertasViaje.CountAsync(a => a.ViajeId == v.Id && a.Estado == EstadoAlerta.Abierta, cancellationToken),
-            v.JustificacionAprobacion);
+            v.JustificacionAprobacion, v.ExpedientePendiente,
+            await _db.ExpedientesViaje.CountAsync(e => e.ViajeId == v.Id, cancellationToken));
     }
 
     private Guid? IdActual()

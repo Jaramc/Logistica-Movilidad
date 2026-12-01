@@ -19,7 +19,7 @@ public sealed class ClienteApi : IDisposable
     public CookieContainer Cookies { get; } = new();
     public HttpClient Http { get; }
 
-    public ClienteApi(FabricaApi fabrica)
+    public ClienteApi(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> fabrica)
     {
         Http = fabrica.CreateDefaultClient(Base, new CookieContainerHandler(Cookies));
     }
