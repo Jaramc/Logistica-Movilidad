@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -49,7 +49,7 @@ describe('ViajesPage: abrir un viaje', () => {
     let cuerpoEnviado: Record<string, unknown> | null = null;
     servidor.use(
       http.get('/api/viajes', () => HttpResponse.json({ items: [], totalCount: 0, page: 1, pageSize: 20, totalPages: 0 })),
-      http.get('/api/conductores', () => HttpResponse.json([{ id: 5, codigo: 'C05', nombreCompleto: 'PEDRO PEREZ', cedula: '••••1234', activo: true, creadoEn: '2026-01-01', saldo: 0, tieneMovimientos: false, partidasPendientes: [] }])),
+      http.get('/api/conductores', () => HttpResponse.json([{ id: 5, codigo: 'C05', nombreCompleto: 'PEDRO PEREZ', cedula: '••••1234', cuentaMicrosoft: null, cuentaVinculada: false, activo: true, creadoEn: '2026-01-01', saldo: 0, tieneMovimientos: false, partidasPendientes: [] }])),
       http.get('/api/vehiculos', () => HttpResponse.json([{ id: 9, placa: 'STW514', tipo: 'Tractomula', categoriaPeaje: null, activo: true }])),
       http.post('/api/viajes', async ({ request }) => {
         cuerpoEnviado = (await request.json()) as Record<string, unknown>;
@@ -119,5 +119,71 @@ describe('ViajesPage: aprobar sin planilla', () => {
     await user.click(await screen.findByRole('button', { name: 'Aprobar viaje' }));
 
     expect(await screen.findByText(/debe tener una planilla guardada/i)).toBeInTheDocument();
+  });
+});
+
+describe('ViajesPage: viaje que llegó de la app', () => {
+  const VIAJE_APP = { ...VIAJE_BASE, estado: 'EnRevision', planillaId: 77, desdeApp: true, planillaPendiente: true, anticipoDeclarado: 500_000 };
+  const SOPORTES = {
+    soportes: [],
+    totalAceptado: 0,
+    totalPlanilla: 45_000,
+    fotosPlanilla: [{ id: 9, nombreArchivo: 'planilla.jpg', contentType: 'image/jpeg', tamanoBytes: 3, url: '/api/viajes/1/archivos/9', original: true }],
+  };
+  const BORRADOR = {
+    id: 77, placa: 'STW514', conductor: 'PEDRO PEREZ', origen: 'BOGOTA', destino: 'CALI', fechaInicial: '2026-06-13', fechaFinal: '2026-06-15',
+    manifiesto: null, empresaTransportadora: null, flete: 1_000_000, anticipo: 2_800_000, totalGastos: 45_000, estadoRevision: 'Pendiente',
+    gastos: [{ id: 1, concepto: 'Peaje Pescadero', conceptoCanonico: 'PEAJES', valor: 45_000, orden: 1, etiqueta: null, descripcion: 'Peaje Pescadero' }],
+  };
+
+  function handlersBase() {
+    return [
+      http.get('/api/viajes', () => HttpResponse.json({ items: [VIAJE_APP], totalCount: 1, page: 1, pageSize: 20, totalPages: 1 })),
+      http.get('/api/viajes/1', () => HttpResponse.json(VIAJE_APP)),
+      http.get('/api/viajes/1/soportes', () => HttpResponse.json(SOPORTES)),
+    ];
+  }
+
+  it('la pestaña Soportes carga los soportes del viaje', async () => {
+    servidor.use(...handlersBase());
+    const user = userEvent.setup();
+    montar();
+    await user.click(await screen.findByRole('button', { name: 'Ver' }));
+    await user.click(await screen.findByRole('tab', { name: 'Soportes' }));
+    expect(await screen.findByText('El conductor todavía no ha enviado soportes para este viaje.')).toBeInTheDocument();
+    expect(screen.getByTestId('totales-soportes')).toHaveTextContent(/45\.000/);
+  });
+
+  it('avisa que la planilla no está revisada y la abre en el procesador para revisarla y guardarla', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:planilla');
+    URL.revokeObjectURL = vi.fn();
+    let cuerpo: Record<string, unknown> | null = null;
+    servidor.use(
+      ...handlersBase(),
+      http.get('/api/conductores/5', () => HttpResponse.json({ id: 5, codigo: 'C05', nombreCompleto: 'PEDRO PEREZ', cedula: '••••1234', cuentaMicrosoft: null, cuentaVinculada: false, activo: true, creadoEn: '2026-01-01', saldo: 0, tieneMovimientos: false, partidasPendientes: [] })),
+      http.get('/api/planillas/77', () => HttpResponse.json(BORRADOR)),
+      http.get('/api/viajes/1/archivos/9', () => new HttpResponse(new Uint8Array([0xff, 0xd8, 0xff]), { headers: { 'Content-Type': 'image/jpeg' } })),
+      http.post('/api/planillas', async ({ request }) => {
+        cuerpo = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ mensaje: 'ok', id: 77, data: { placa: 'STW514', totalGastos: 45_000, saldoViaje: 0, saldoAnterior: 0, saldoTotal: 0 } }, { status: 201 });
+      })
+    );
+    const user = userEvent.setup();
+    montar();
+    await user.click(await screen.findByRole('button', { name: 'Ver' }));
+
+    expect(await screen.findByText(/La planilla llegó de la app y nadie la ha revisado/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cargar planilla' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Revisar planilla' }));
+
+    expect(await screen.findByText('Borrador que llegó de la app')).toBeInTheDocument();
+    // El origen está en la pestaña "Datos del viaje"; se verifica en lo que se envía al guardar.
+    expect(await screen.findByDisplayValue('Peaje Pescadero')).toBeInTheDocument();
+    await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalled()); // la foto de la planilla en el visor
+
+    await user.click(screen.getByRole('button', { name: /Aprobar y Guardar en BD/ }));
+    await waitFor(() => expect(cuerpo).not.toBeNull());
+    expect(cuerpo).toMatchObject({ viajeId: 1, origen: 'BOGOTA', destino: 'CALI', anticipo: 2_800_000 });
+    expect((cuerpo as unknown as { gastos: unknown[] }).gastos).toHaveLength(1);
   });
 });

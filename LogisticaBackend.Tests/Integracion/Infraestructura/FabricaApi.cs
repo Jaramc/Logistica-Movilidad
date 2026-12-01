@@ -20,6 +20,9 @@ public class FabricaApi : WebApplicationFactory<Program>
 
     public OcrFalso Ocr { get; } = new();
 
+    /// <summary>Azure de los soportes (bloque 6).</summary>
+    public AzureSoportesFalso AzureSoportes { get; } = new();
+
     /// <summary>Desarmada por defecto; las pruebas de concurrencia la arman.</summary>
     public BarreraBloqueoConductor BarreraBloqueo { get; } = new();
 
@@ -36,6 +39,10 @@ public class FabricaApi : WebApplicationFactory<Program>
             ["LimitePeticiones:LoginPorUsuario"] = "10000",
             ["LimitePeticiones:OcrPorUsuario"] = "10000",
             ["LimitePeticiones:GlobalPorCliente"] = "100000",
+            // Almacén de fotos en una carpeta temporal propia de cada fábrica.
+            // El worker de SharePoint no corre solo: las pruebas ejecutan el ciclo a mano sobre el falso.
+            ["SharePoint:Sincronizacion:Activa"] = "false",
+            ["Almacen:Ruta"] = Path.Combine(Path.GetTempPath(), "lm-almacen-pruebas", Guid.NewGuid().ToString("N")),
         };
         foreach (var (clave, valor) in ajustes ?? new())
         {
@@ -56,6 +63,8 @@ public class FabricaApi : WebApplicationFactory<Program>
         {
             servicios.RemoveAll<IPlanillaOcrService>();
             servicios.AddSingleton<IPlanillaOcrService>(Ocr);
+            servicios.RemoveAll<LogisticaBackend.Services.LecturaSoportes.ILectorDocumentosAzure>();
+            servicios.AddSingleton<LogisticaBackend.Services.LecturaSoportes.ILectorDocumentosAzure>(AzureSoportes);
             servicios.ConfigureDbContext<AppDbContext>(o => o.AddInterceptors(BarreraBloqueo));
         });
     }

@@ -51,6 +51,12 @@ export interface ViajeDetalle {
   anticipoTraslados: number;
   planillaId: number | null;
   traslados: Traslado[];
+  /** Anticipo que el conductor declaró en la app (informativo). */
+  anticipoDeclarado?: number | null;
+  /** El viaje se abrió desde la app de los conductores. */
+  desdeApp?: boolean;
+  /** La planilla llegó de la app y nadie la ha revisado: hay que abrirla en el procesador antes de aprobar. */
+  planillaPendiente?: boolean;
 }
 
 export interface Pagina<T> {

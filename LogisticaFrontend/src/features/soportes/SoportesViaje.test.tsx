@@ -1,0 +1,147 @@
+import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { servidor } from '../../test/servidorMsw';
+import { montarConSesion } from '../../test/montaje';
+import { SoportesViaje } from './SoportesViaje';
+import type { Soporte, SoportesViaje as SoportesViajeDatos } from './soportesApi';
+
+beforeAll(() => servidor.listen({ onUnhandledFrame: 'error' }));
+afterEach(() => {
+  servidor.resetHandlers();
+  document.cookie = 'XSRF-TOKEN=token-prueba; path=/';
+});
+afterAll(() => servidor.close());
+
+const SOPORTE: Soporte = {
+  id: 11, viajeId: 1, tipo: 'TiquetePeaje', valorConductor: 20_000, categoriaConductor: 'PEAJES', nota: null,
+  nombreVendedor: null, documentoVendedor: null, celularVendedor: null, capturadoEn: null, recibidoEn: '2026-11-02T15:00:00Z',
+  estado: 'Leido', valorLeido: 18_700, nitProveedor: '800197268', dvProveedor: '4', nombreProveedor: 'PEAJE DE PRUEBA', cufe: null,
+  fechaFactura: '2026-11-02', numeroFactura: null, fuenteLectura: 'Azure', confianzaLectura: 0.95, valorAceptado: null,
+  justificacionAceptacion: null, aceptadoPor: null, aceptadoEn: null, motivoRechazo: null, rechazadoPor: null, rechazadoEn: null,
+  editadoDespuesDeEnviar: true, version: 777,
+  archivos: [{ id: 5, nombreArchivo: 'peaje.jpg', contentType: 'image/jpeg', tamanoBytes: 1000, url: '/api/soportes/11/archivos/5', original: true }],
+  marcas: [{ tipo: 'ValorDistinto', detalle: 'El conductor escribió $20.000 y se leyó $18.700.' }],
+};
+
+function datos(cambios: Partial<SoportesViajeDatos> = {}): SoportesViajeDatos {
+  return { soportes: [SOPORTE], totalAceptado: 9_000, totalPlanilla: 10_000, fotosPlanilla: [], ...cambios };
+}
+
+describe('SoportesViaje', () => {
+  it('muestra miniatura, tipo, valores, proveedor, estado, marcas y totales', async () => {
+    servidor.use(http.get('/api/viajes/1/soportes', () => HttpResponse.json(datos())));
+    montarConSesion(<SoportesViaje viajeId={1} puedeRevisar bloqueado={false} />);
+
+    const fila = await screen.findByTestId('soporte-11');
+    expect(within(fila).getByRole('img', { name: 'Foto peaje.jpg' })).toHaveAttribute('src', '/api/soportes/11/archivos/5');
+    expect(fila).toHaveTextContent('Tiquete de peaje');
+    expect(fila).toHaveTextContent(/20\.000/);
+    expect(fila).toHaveTextContent(/18\.700/);
+    expect(fila).toHaveTextContent('PEAJE DE PRUEBA');
+    expect(fila).toHaveTextContent('NIT 800197268-4');
+    expect(fila).toHaveTextContent('Valor distinto');
+    expect(fila).toHaveTextContent('Editado después de enviar');
+
+    const totales = screen.getByTestId('totales-soportes');
+    expect(totales).toHaveTextContent(/9\.000/);
+    expect(totales).toHaveTextContent(/10\.000/);
+    expect(totales).toHaveTextContent(/-\s?\$\s?1\.000|−\s?\$\s?1\.000|\$\s?-1\.000/);
+  });
+
+  it('aceptar sin cambiar el valor envía solo la versión (el servidor toma el leído)', async () => {
+    let cuerpo: Record<string, unknown> | null = null;
+    servidor.use(
+      http.get('/api/viajes/1/soportes', () => HttpResponse.json(datos())),
+      http.post('/api/soportes/11/aceptar', async ({ request }) => {
+        cuerpo = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ ...SOPORTE, estado: 'Aceptado', valorAceptado: 18_700 });
+      })
+    );
+    const user = userEvent.setup();
+    montarConSesion(<SoportesViaje viajeId={1} puedeRevisar bloqueado={false} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Aceptar' }));
+    await user.click(screen.getByRole('button', { name: 'Confirmar aceptación' }));
+
+    await waitFor(() => expect(cuerpo).toEqual({ valorAceptado: null, justificacion: null, version: 777 }));
+  });
+
+  it('aceptar otro valor exige la justificación', async () => {
+    let cuerpo: Record<string, unknown> | null = null;
+    servidor.use(
+      http.get('/api/viajes/1/soportes', () => HttpResponse.json(datos())),
+      http.post('/api/soportes/11/aceptar', async ({ request }) => {
+        cuerpo = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ ...SOPORTE, estado: 'Aceptado', valorAceptado: 20_000 });
+      })
+    );
+    const user = userEvent.setup();
+    montarConSesion(<SoportesViaje viajeId={1} puedeRevisar bloqueado={false} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Aceptar' }));
+    const dialogo = screen.getByRole('form', { name: 'Aceptar soporte' });
+    const valor = within(dialogo).getByLabelText('Valor aceptado');
+    await user.clear(valor);
+    await user.type(valor, '20000');
+    const confirmar = within(dialogo).getByRole('button', { name: 'Confirmar aceptación' });
+    expect(confirmar).toBeDisabled();
+
+    await user.type(within(dialogo).getByLabelText(/Justificación/), 'Tiene dos peajes');
+    await user.click(confirmar);
+
+    await waitFor(() => expect(cuerpo).toEqual({ valorAceptado: 20_000, justificacion: 'Tiene dos peajes', version: 777 }));
+  });
+
+  it('rechazar exige el motivo y lo envía con la versión', async () => {
+    let cuerpo: Record<string, unknown> | null = null;
+    servidor.use(
+      http.get('/api/viajes/1/soportes', () => HttpResponse.json(datos())),
+      http.post('/api/soportes/11/rechazar', async ({ request }) => {
+        cuerpo = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ ...SOPORTE, estado: 'Rechazado', motivoRechazo: 'Foto ilegible' });
+      })
+    );
+    const user = userEvent.setup();
+    montarConSesion(<SoportesViaje viajeId={1} puedeRevisar bloqueado={false} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Rechazar' }));
+    const confirmar = screen.getByRole('button', { name: 'Confirmar rechazo' });
+    expect(confirmar).toBeDisabled();
+    await user.type(screen.getByLabelText(/Motivo del rechazo/), 'Foto ilegible');
+    await user.click(confirmar);
+
+    await waitFor(() => expect(cuerpo).toEqual({ motivo: 'Foto ilegible', version: 777 }));
+  });
+
+  it('muestra quién aceptó y cuándo, y el error 409 del servidor', async () => {
+    servidor.use(
+      http.get('/api/viajes/1/soportes', () =>
+        HttpResponse.json(datos({ soportes: [{ ...SOPORTE, estado: 'Aceptado', valorAceptado: 18_700, aceptadoPor: 'Ana Gómez', aceptadoEn: '2026-11-03T14:00:00Z' }] }))),
+      http.post('/api/soportes/11/rechazar', () =>
+        HttpResponse.json({ title: 'Conflicto de concurrencia', detail: 'El registro fue modificado por otra persona. Recarga e intenta de nuevo.', status: 409 }, { status: 409 }))
+    );
+    const user = userEvent.setup();
+    montarConSesion(<SoportesViaje viajeId={1} puedeRevisar bloqueado={false} />);
+
+    expect(await screen.findByTestId('soporte-11')).toHaveTextContent('Ana Gómez');
+    await user.click(screen.getByRole('button', { name: 'Rechazar' }));
+    await user.type(screen.getByLabelText(/Motivo del rechazo/), 'Otra cosa');
+    await user.click(screen.getByRole('button', { name: 'Confirmar rechazo' }));
+    expect(await screen.findByText(/modificado por otra persona/)).toBeInTheDocument();
+  });
+
+  it('sin permiso, o con el viaje aprobado, no hay acciones', async () => {
+    servidor.use(http.get('/api/viajes/1/soportes', () => HttpResponse.json(datos())));
+    const { unmount } = montarConSesion(<SoportesViaje viajeId={1} puedeRevisar={false} bloqueado={false} />, ['Consulta']);
+    await screen.findByTestId('soporte-11');
+    expect(screen.queryByRole('button', { name: 'Aceptar' })).toBeNull();
+    unmount();
+
+    montarConSesion(<SoportesViaje viajeId={1} puedeRevisar bloqueado />);
+    await screen.findByTestId('soporte-11');
+    expect(screen.queryByRole('button', { name: 'Aceptar' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Rechazar' })).toBeNull();
+  });
+});

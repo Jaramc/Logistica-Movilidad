@@ -106,7 +106,12 @@ public class PlanillasController : ControllerBase
         {
             return Problem(statusCode: StatusCodes.Status404NotFound, title: "Viaje no encontrado", detail: "El viaje no existe.");
         }
-        if (await _context.Planillas.AnyAsync(p => p.ViajeId == dto.ViajeId, cancellationToken))
+        // Una planilla que llegó de la app queda en borrador (Pendiente, armada con el OCR): guardarla
+        // desde el procesador de planillas es su revisión y la reemplaza. Una planilla ya revisada no
+        // se sobrescribe.
+        var borrador = await _context.Planillas.Include(p => p.Gastos)
+            .FirstOrDefaultAsync(p => p.ViajeId == dto.ViajeId, cancellationToken);
+        if (borrador is not null && borrador.EstadoRevision != EstadoRevision.Pendiente)
         {
             return PlanillaDuplicadaDelViaje();
         }
@@ -191,7 +196,17 @@ public class PlanillasController : ControllerBase
             ? await _context.Database.BeginTransactionAsync(cancellationToken)
             : null;
 
-        await _context.Planillas.AddAsync(entidad, cancellationToken);
+        if (borrador is null)
+        {
+            await _context.Planillas.AddAsync(entidad, cancellationToken);
+        }
+        else
+        {
+            AplicarRevision(borrador, entidad, usuarioId, ahora);
+            entidad = borrador;
+        }
+        // El estado del viaje (y su planilla) es parte de lo que el conductor ve en la app.
+        Outbox.Encolar(_context, viaje.ConductorId, "PlanillaGuardada", ahora);
         try
         {
             await _context.SaveChangesAsync(cancellationToken);
@@ -220,13 +235,53 @@ public class PlanillasController : ControllerBase
                 $"del conductor ({DescribirSaldo(entidad.SaldoAnterior)}). Se guardó el saldo real.");
         }
         await _auditoria.RegistrarAsync(AccionesAuditoria.PlanillaGuardada, true, usuarioId, "PlanillaViaje", entidad.Id.ToString(),
-            new { viajeId = viaje.Id, placa = entidad.Placa, renglones = entidad.Gastos.Count, entidad.TotalGastos, entidad.SaldoTotal });
+            new { viajeId = viaje.Id, placa = entidad.Placa, renglones = entidad.Gastos.Count, entidad.TotalGastos, entidad.SaldoTotal,
+                revisionDeBorrador = borrador is not null });
 
         return CreatedAtAction(
             nameof(ObtenerPlanillaPorId),
             new { id = entidad.Id },
             new PlanillaGuardadaDto("Planilla aprobada y guardada.", entidad.Id, ADetalle(entidad),
                 advertencias.Count > 0 ? advertencias : null));
+    }
+
+    /// <summary>
+    /// Pasa lo revisado al borrador que llegó de la app: mismos datos que una planilla nueva, los
+    /// renglones se reemplazan y queda Aprobado con quien la revisó. Conserva CreadoEn y el autor
+    /// (null: la creó la sincronización). El xmin detecta a dos personas revisando a la vez.
+    /// </summary>
+    private void AplicarRevision(PlanillaViaje borrador, PlanillaViaje revisada, Guid? usuarioId, DateTime ahora)
+    {
+        borrador.Placa = revisada.Placa;
+        borrador.Conductor = revisada.Conductor;
+        borrador.Origen = revisada.Origen;
+        borrador.Destino = revisada.Destino;
+        borrador.FechaInicial = revisada.FechaInicial;
+        borrador.FechaFinal = revisada.FechaFinal;
+        borrador.Manifiesto = revisada.Manifiesto;
+        borrador.EmpresaTransportadora = revisada.EmpresaTransportadora;
+        borrador.Flete = revisada.Flete;
+        borrador.Anticipo = revisada.Anticipo;
+        borrador.SaldoAnterior = revisada.SaldoAnterior;
+        borrador.TotalGastos = revisada.TotalGastos;
+        borrador.SaldoViaje = revisada.SaldoViaje;
+        borrador.SaldoTotal = revisada.SaldoTotal;
+        borrador.TotalGastosDeclarado = revisada.TotalGastosDeclarado;
+        borrador.SaldoViajeDeclarado = revisada.SaldoViajeDeclarado;
+        borrador.SaldoAnteriorDeclarado = revisada.SaldoAnteriorDeclarado;
+        borrador.SaldoNuevoDeclarado = revisada.SaldoNuevoDeclarado;
+        borrador.TieneDiferencias = revisada.TieneDiferencias;
+        borrador.JsonOcrCrudo = revisada.JsonOcrCrudo ?? borrador.JsonOcrCrudo;
+        borrador.EstadoRevision = EstadoRevision.Aprobado;
+        borrador.RevisadoPorUsuarioId = usuarioId;
+        borrador.ActualizadoEn = ahora;
+
+        _context.GastosDetalle.RemoveRange(borrador.Gastos);
+        borrador.Gastos.Clear();
+        foreach (var gasto in revisada.Gastos)
+        {
+            borrador.Gastos.Add(gasto);
+        }
     }
 
     private ObjectResult PlanillaDuplicadaDelViaje() =>

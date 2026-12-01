@@ -160,6 +160,7 @@ public class ViajesController : ControllerBase
         // Reescribe la fila del viaje en el mismo SaveChanges: si alguien lo aprobó entre la lectura y
         // este guardado, el xmin no coincide y EF lanza DbUpdateConcurrencyException (409), sin traslado.
         viaje.ActualizadoEn = ahora;
+        Outbox.Encolar(_db, viaje.ConductorId, "TrasladoRegistrado", ahora);
         await _db.SaveChangesAsync(cancellationToken);
 
         await _auditoria.RegistrarAsync(AccionesAuditoria.TrasladoRegistrado, true, IdActual(), "Traslado", traslado.Id.ToString(),
@@ -230,7 +231,8 @@ public class ViajesController : ControllerBase
             v.Id, v.ConductorId, v.Conductor!.Codigo, v.Conductor.NombreCompleto, v.VehiculoId, v.Vehiculo!.Placa,
             v.Origen, v.Destino, v.Cliente, v.Manifiesto, v.Flete, v.FechaInicio, v.FechaFin, v.Estado.ToString(),
             v.SaldoViaje, pendiente, anticipoTraslados, v.Planilla?.Id,
-            v.Traslados.OrderBy(t => t.Fecha).Select(t => new TrasladoDto(t.Id, t.Fecha, t.Valor, t.Medio.ToString(), t.Nota, t.CreadoEn)).ToList());
+            v.Traslados.OrderBy(t => t.Fecha).Select(t => new TrasladoDto(t.Id, t.Fecha, t.Valor, t.Medio.ToString(), t.Nota, t.CreadoEn)).ToList(),
+            v.AnticipoDeclarado, v.SpItemId is not null, v.Planilla?.EstadoRevision == EstadoRevision.Pendiente);
     }
 
     private Guid? IdActual()

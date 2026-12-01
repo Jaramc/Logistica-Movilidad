@@ -15,7 +15,13 @@ public class Conductor
 
     public string Cedula { get; set; } = string.Empty;
 
-    /// <summary>Cuenta de Microsoft del conductor, para la app móvil de la fase 2. Aún no se usa.</summary>
+    /// <summary>
+    /// Id de objeto de la cuenta de Microsoft 365 (Entra ID) del conductor. Con él se resuelve el
+    /// autor (createdBy.user.id) de los elementos que crea en SharePoint. Único cuando no es nulo.
+    /// </summary>
+    public Guid? EntraObjectId { get; set; }
+
+    /// <summary>UPN de la cuenta de Microsoft 365, solo para mostrar. Se enmascara salvo al Administrador.</summary>
     public string? CuentaMicrosoft { get; set; }
 
     public bool Activo { get; set; } = true;

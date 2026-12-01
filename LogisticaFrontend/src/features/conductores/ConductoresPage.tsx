@@ -7,6 +7,7 @@ import { Input } from '../../components/ui/Input';
 import { MoneyInput } from '../../components/ui/MoneyInput';
 import { describirSaldo } from '../planillas/utils/money';
 import { hoyLocalISO } from '../../lib/fechas';
+import { useSesion } from '../auth/sesionContext';
 import {
   actualizarConductor,
   crearConductor,
@@ -14,6 +15,7 @@ import {
   obtenerMovimientos,
   registrarSaldoInicial,
   listarConductores,
+  vincularCuentaMicrosoft,
   type Conductor,
 } from './conductoresApi';
 
@@ -34,6 +36,9 @@ function TarjetaSaldo({ saldo }: { saldo: number }) {
 
 export function ConductoresPage() {
   const queryClient = useQueryClient();
+  const { usuario } = useSesion();
+  const esAdministrador = usuario?.roles.includes('Administrador') ?? false;
+  const [cuentaDe, setCuentaDe] = useState<Conductor | null>(null);
   const { data: conductores = [], isLoading, error } = useQuery({ queryKey: CLAVE, queryFn: () => listarConductores() });
 
   const [nombreCompleto, setNombreCompleto] = useState('');
@@ -113,6 +118,7 @@ export function ConductoresPage() {
               <th className="px-4 py-2">Código</th>
               <th className="px-4 py-2">Nombre</th>
               <th className="px-4 py-2">Cédula</th>
+              <th className="px-4 py-2">Cuenta Microsoft 365</th>
               <th className="px-4 py-2">Estado</th>
               <th className="px-4 py-2">Saldo</th>
               <th className="px-4 py-2">Acciones</th>
@@ -121,7 +127,7 @@ export function ConductoresPage() {
           <tbody className="divide-y divide-slate-100">
             {isLoading && (
               <tr>
-                <td colSpan={6} className="px-4 py-6 text-center text-slate-500">
+                <td colSpan={7} className="px-4 py-6 text-center text-slate-500">
                   Cargando…
                 </td>
               </tr>
@@ -141,6 +147,9 @@ export function ConductoresPage() {
                   )}
                 </td>
                 <td className="px-4 py-2 font-mono text-xs">{c.cedula}</td>
+                <td className="px-4 py-2 text-xs" data-testid={`cuenta-${c.id}`}>
+                  {c.cuentaVinculada ? <span className="font-mono">{c.cuentaMicrosoft}</span> : <span className="text-slate-400">Sin vincular</span>}
+                </td>
                 <td className="px-4 py-2 text-xs">{c.activo ? 'Activo' : 'Inactivo'}</td>
                 <td className="px-4 py-2">
                   <TarjetaSaldo saldo={c.saldo} />
@@ -179,6 +188,11 @@ export function ConductoresPage() {
                       <Button size="sm" variant="outline" onClick={() => setMovimientosDe(c)}>
                         Movimientos
                       </Button>
+                      {esAdministrador && (
+                        <Button size="sm" variant="outline" onClick={() => setCuentaDe(c)}>
+                          Cuenta 365
+                        </Button>
+                      )}
                       <Button
                         size="sm"
                         variant={c.activo ? 'danger' : 'success'}
@@ -211,7 +225,100 @@ export function ConductoresPage() {
       )}
 
       {movimientosDe && <PanelMovimientos conductor={movimientosDe} onCerrar={() => setMovimientosDe(null)} />}
+
+      {cuentaDe && (
+        <DialogoCuentaMicrosoft
+          conductor={cuentaDe}
+          onCerrar={() => setCuentaDe(null)}
+          onGuardado={() => {
+            setCuentaDe(null);
+            void refrescar();
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Vincula al conductor con su cuenta de Microsoft 365 (solo Administrador). Con el id de objeto de
+ * Entra se reconoce quién creó cada elemento en SharePoint; el UPN es solo para mostrar.
+ */
+function DialogoCuentaMicrosoft({ conductor, onCerrar, onGuardado }: { conductor: Conductor; onCerrar: () => void; onGuardado: () => void }) {
+  const [entraObjectId, setEntraObjectId] = useState('');
+  const [cuenta, setCuenta] = useState(conductor.cuentaMicrosoft ?? '');
+  const [error, setError] = useState<string | null>(null);
+
+  const guardar = useMutation({
+    mutationFn: (datos: { entraObjectId: string | null; cuentaMicrosoft: string | null }) => vincularCuentaMicrosoft(conductor.id, datos),
+    onSuccess: onGuardado,
+    onError: (e) => setError(textoError(e)),
+  });
+
+  const idValido = GUID.test(entraObjectId.trim());
+  const enviar = (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    guardar.mutate({ entraObjectId: entraObjectId.trim(), cuentaMicrosoft: cuenta.trim() });
+  };
+
+  return (
+    <form onSubmit={enviar} className="bg-white border border-slate-200 rounded-xl p-5 space-y-3" aria-label="Cuenta de Microsoft 365">
+      <div className="flex items-center justify-between">
+        <h3 className="font-bold text-slate-900">Cuenta de Microsoft 365 de {conductor.codigo} · {conductor.nombreCompleto}</h3>
+        <button type="button" onClick={onCerrar} className="text-slate-400 hover:text-slate-600 text-sm">
+          Cerrar
+        </button>
+      </div>
+      <p className="text-sm text-slate-600">
+        {conductor.cuentaVinculada ? `Vinculada a ${conductor.cuentaMicrosoft}.` : 'Sin vincular: lo que cree en la app no se procesará.'}
+      </p>
+      {error && (
+        <Alert variant="error" onDismiss={() => setError(null)}>
+          {error}
+        </Alert>
+      )}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Input
+          label="Id de objeto (Entra ID)"
+          value={entraObjectId}
+          onChange={(e) => setEntraObjectId(e.target.value)}
+          placeholder="00000000-0000-0000-0000-000000000000"
+          helperText="Está en el perfil del usuario en el centro de administración de Entra."
+          required
+        />
+        <Input
+          label="Cuenta (UPN)"
+          type="email"
+          value={cuenta}
+          onChange={(e) => setCuenta(e.target.value)}
+          placeholder="conductor1@ejemplo.com"
+          maxLength={200}
+          required
+        />
+      </div>
+      <div className="flex justify-end gap-2">
+        {conductor.cuentaVinculada && (
+          <Button
+            type="button"
+            variant="danger"
+            isLoading={guardar.isPending}
+            onClick={() => {
+              if (window.confirm(`¿Desvincular la cuenta de ${conductor.nombreCompleto}?`)) {
+                guardar.mutate({ entraObjectId: null, cuentaMicrosoft: null });
+              }
+            }}
+          >
+            Desvincular
+          </Button>
+        )}
+        <Button type="submit" disabled={!idValido || !cuenta.trim()} isLoading={guardar.isPending}>
+          Vincular cuenta
+        </Button>
+      </div>
+    </form>
   );
 }
 

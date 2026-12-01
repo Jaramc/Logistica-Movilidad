@@ -32,10 +32,28 @@ public static class AccionesAuditoria
     public const string ConductorCreado = "ConductorCreado";
     public const string ConductorActualizado = "ConductorActualizado";
     public const string ConductorDesactivado = "ConductorDesactivado";
+    public const string CuentaMicrosoftVinculada = "CuentaMicrosoftVinculada";
+    public const string CuentaMicrosoftDesvinculada = "CuentaMicrosoftDesvinculada";
     public const string VehiculoCreado = "VehiculoCreado";
     public const string VehiculoDesactivado = "VehiculoDesactivado";
     public const string ViajeAbierto = "ViajeAbierto";
     public const string TrasladoRegistrado = "TrasladoRegistrado";
+
+    // Sincronización con SharePoint (fase 2)
+    public const string ViajeAbiertoDesdeApp = "ViajeAbiertoDesdeApp";
+    public const string ViajeEnviadoARevisionDesdeApp = "ViajeEnviadoARevisionDesdeApp";
+    public const string PlanillaAppSinLectura = "PlanillaAppSinLectura";
+    public const string SoporteRecibido = "SoporteRecibido";
+    public const string SoporteEditadoDespuesDeEnviar = "SoporteEditadoDespuesDeEnviar";
+    public const string SoporteSospechoso = "SoporteSospechoso";
+    public const string ReporteConductorRecibido = "ReporteConductorRecibido";
+    public const string PerfilSharePointVinculado = "PerfilSharePointVinculado";
+    public const string ElementoSharePointEliminado = "ElementoSharePointEliminado";
+    public const string ErrorSincronizacionSharePoint = "ErrorSincronizacionSharePoint";
+    public const string ErrorPublicacionSharePoint = "ErrorPublicacionSharePoint";
+    public const string SoporteAceptado = "SoporteAceptado";
+    public const string SoporteRechazado = "SoporteRechazado";
+    public const string ReporteConductorAtendido = "ReporteConductorAtendido";
 }
 
 public interface IAuditoriaService

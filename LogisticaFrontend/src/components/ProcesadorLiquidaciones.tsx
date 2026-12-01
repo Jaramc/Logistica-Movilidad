@@ -8,7 +8,10 @@ import {
   type GuardarPlanillaDto,
   type SaldoDeclarado,
   conceptoDeGasto,
+  esCategoriaGasto,
 } from '../features/planillas/schemas/planillaSchema';
+import { descargarArchivoApi, obtenerPlanillaApi } from '../api/planillasApi';
+import { listarSoportesViaje } from '../features/soportes/soportesApi';
 import { calcularLiquidacionEconomica, describirSaldo, formatCOP, toApiDecimalNumber } from '../features/planillas/utils/money';
 import { SaldosDeclarados as BloqueSaldosDeclarados } from '../features/planillas/components/SaldosDeclarados';
 import Big from 'big.js';
@@ -42,10 +45,15 @@ export interface SaldosDeclarados {
 export interface ProcesadorLiquidacionesProps {
   /** El conductor y la placa del viaje no se editan: salen de este viaje. */
   viajeId: number;
+  /**
+   * Planilla en borrador que llegó de la app (Pendiente). Se carga en el formulario con la foto
+   * que mandó el conductor; al guardar, el servidor la reemplaza y queda revisada.
+   */
+  planillaBorradorId?: number;
   onGuardado?: () => void;
 }
 
-export default function ProcesadorLiquidaciones({ viajeId, onGuardado }: ProcesadorLiquidacionesProps) {
+export default function ProcesadorLiquidaciones({ viajeId, planillaBorradorId, onGuardado }: ProcesadorLiquidacionesProps) {
   const { data: viaje } = useQuery({ queryKey: ['viajes', 'detalle', viajeId], queryFn: () => obtenerViaje(viajeId) });
   const { data: conductor } = useQuery({
     queryKey: ['conductores', viaje?.conductorId],
@@ -90,6 +98,58 @@ export default function ProcesadorLiquidaciones({ viajeId, onGuardado }: Procesa
   });
 
   const { reset: resetForm, handleSubmit, formState: { isDirty } } = form;
+
+  // Revisión del borrador que llegó de la app: datos de la planilla y foto de la planilla.
+  const esBorrador = planillaBorradorId !== undefined;
+  const { data: borrador, error: errorBorrador } = useQuery({
+    queryKey: ['planillas', 'detalle', planillaBorradorId],
+    queryFn: () => obtenerPlanillaApi(planillaBorradorId!),
+    enabled: esBorrador,
+  });
+  const { data: soportesViaje } = useQuery({
+    queryKey: ['viajes', 'soportes', viajeId],
+    queryFn: () => listarSoportesViaje(viajeId),
+    enabled: esBorrador,
+  });
+  const borradorCargado = useRef(false);
+  useEffect(() => {
+    if (!borrador || borradorCargado.current) return;
+    borradorCargado.current = true;
+    resetForm({
+      origen: borrador.origen ?? '',
+      destino: borrador.destino ?? '',
+      fechaInicial: borrador.fechaInicial,
+      fechaFinal: borrador.fechaFinal,
+      manifiesto: borrador.manifiesto ?? '',
+      empresaTransportadora: borrador.empresaTransportadora ?? '',
+      flete: borrador.flete,
+      anticipo: borrador.anticipo,
+      saldoAnterior: 0,
+      detalleGastos: borrador.gastos.map((g) => ({
+        id: `borrador_${g.id}`,
+        etiqueta: g.etiqueta ?? '',
+        descripcion: g.descripcion ?? (g.etiqueta ? '' : g.concepto),
+        categoria: esCategoriaGasto(g.conceptoCanonico) ? g.conceptoCanonico : 'OTROS',
+        valor: g.valor,
+      })),
+    });
+    setEstado('revisando');
+  }, [borrador, resetForm]);
+  const fotoPlanilla = soportesViaje?.fotosPlanilla[0];
+  useEffect(() => {
+    if (!fotoPlanilla) return;
+    let vigente = true;
+    descargarArchivoApi(fotoPlanilla.url, fotoPlanilla.nombreArchivo)
+      .then((f) => {
+        if (vigente) setArchivo((actual) => actual ?? f);
+      })
+      .catch(() => {
+        // Sin la foto igual se puede revisar con los datos del borrador.
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [fotoPlanilla]);
 
   // Hooks de mutación con TanStack Query
   const { extraer, estaExtrayendo, error: errorOcr, reset: resetOcr } = usePlanillaExtraccion();
@@ -310,6 +370,18 @@ export default function ProcesadorLiquidaciones({ viajeId, onGuardado }: Procesa
         )}
       </div>
 
+      {esBorrador && estado === 'revisando' && (
+        <Alert variant="warning" title="Borrador que llegó de la app" className="mb-6">
+          Estos datos los leyó el OCR de la foto que envió el conductor. Revísalos contra la foto, corrige lo que haga falta y guarda:
+          así la planilla queda revisada y el viaje se puede aprobar.
+        </Alert>
+      )}
+      {errorBorrador && (
+        <Alert variant="error" title="No se pudo abrir el borrador" className="mb-6">
+          No se pudo cargar la planilla en borrador. Vuelve al viaje e inténtalo de nuevo.
+        </Alert>
+      )}
+
       {/* Alertas de Estado del Servidor */}
       {guardadoExitoso && estado === 'guardado' && (
         <Alert variant="success" title="Liquidación Guardada y Aprobada" className="mb-6">
@@ -350,7 +422,7 @@ export default function ProcesadorLiquidaciones({ viajeId, onGuardado }: Procesa
       )}
 
       {/* Flujo: Dropzone Inicial si no hay archivo */}
-      {estado === 'idle' && (
+      {estado === 'idle' && !esBorrador && (
         <div className="max-w-2xl mx-auto my-12">
           <UploadDropzone onArchivoAceptado={handleArchivoAceptado} />
         </div>

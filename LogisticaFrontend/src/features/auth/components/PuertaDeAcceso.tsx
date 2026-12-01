@@ -3,7 +3,8 @@ import { Navbar } from '../../../components/Navbar';
 import { HistorialLiquidaciones } from '../../../components/HistorialLiquidaciones';
 import { ErrorBoundary } from '../../../components/ErrorBoundary';
 import { useSesion } from '../sesionContext';
-import { pasoDeAcceso, puedeDescargarConsolidado, vistasPermitidas, type Vista } from '../permisos';
+import { pasoDeAcceso, puedeDescargarConsolidado, veEstadoSincronizacion, vistasPermitidas, type Vista } from '../permisos';
+import { ReportesConductoresPage } from '../../reportes/ReportesConductoresPage';
 import { LoginPage } from './LoginPage';
 import { Configurar2faPage } from './Configurar2faPage';
 import { CambiarPasswordPage } from './CambiarPasswordPage';
@@ -33,6 +34,7 @@ function AplicacionAutenticada() {
         nombreUsuario={usuario.nombreCompleto}
         rol={usuario.roles.join(', ')}
         onCerrarSesion={() => void cerrarSesion()}
+        mostrarSincronizacion={veEstadoSincronizacion(usuario)}
       />
 
       <main className="flex-1">
@@ -41,6 +43,7 @@ function AplicacionAutenticada() {
           {vistaActiva === 'conductores' && <ConductoresPage />}
           {vistaActiva === 'vehiculos' && <VehiculosPage />}
           {vistaActiva === 'historial' && <HistorialLiquidaciones puedeDescargar={puedeDescargarConsolidado(usuario)} />}
+          {vistaActiva === 'reportes' && <ReportesConductoresPage />}
           {vistaActiva === 'usuarios' && <UsuariosPage />}
           {vistaActiva === 'auditoria' && <AuditoriaPage />}
         </ErrorBoundary>

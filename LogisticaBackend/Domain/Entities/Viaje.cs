@@ -21,6 +21,12 @@ public class Viaje
 
     public decimal Flete { get; set; }
 
+    /// <summary>Anticipo que el conductor declara en la app al abrir el viaje. Solo informativo: el saldo usa los traslados.</summary>
+    public decimal? AnticipoDeclarado { get; set; }
+
+    /// <summary>Id del elemento de la lista Viajes de SharePoint si el viaje se abrió desde la app. Único cuando no es nulo.</summary>
+    public int? SpItemId { get; set; }
+
     public DateOnly FechaInicio { get; set; }
     public DateOnly? FechaFin { get; set; }
 
@@ -35,6 +41,9 @@ public class Viaje
     /// <summary>Usuario que aprobó el viaje. Se toma de la sesión, nunca del cuerpo de la petición.</summary>
     public Guid? AprobadoPorUsuarioId { get; set; }
     public DateTime? AprobadoEn { get; set; }
+
+    /// <summary>Cuándo quedó Saldado (null si no lo está). La publicación omite los saldados hace más de 30 días.</summary>
+    public DateTime? SaldadoEn { get; set; }
 
     /// <summary>
     /// Última modificación del viaje o de sus hijos (p. ej. un traslado). Tocarla al guardar un hijo

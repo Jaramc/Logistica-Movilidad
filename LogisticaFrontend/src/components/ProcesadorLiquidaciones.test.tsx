@@ -30,7 +30,7 @@ const VIAJE = {
 };
 
 function conductorConSaldo(saldo: number) {
-  return { id: 5, codigo: 'C05', nombreCompleto: 'PEDRO PEREZ', cedula: '••••1234', activo: true, creadoEn: '2026-01-01', saldo, tieneMovimientos: true, partidasPendientes: [] };
+  return { id: 5, codigo: 'C05', nombreCompleto: 'PEDRO PEREZ', cedula: '••••1234', cuentaMicrosoft: null, cuentaVinculada: false, activo: true, creadoEn: '2026-01-01', saldo, tieneMovimientos: true, partidasPendientes: [] };
 }
 
 /** Lo que devuelve /extraer para la planilla real (PEAJES ya corregido a 82.900: la suma cuadra). */

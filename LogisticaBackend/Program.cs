@@ -14,6 +14,7 @@ using LogisticaBackend.Data;
 using LogisticaBackend.Interfaces;
 using LogisticaBackend.Middleware;
 using LogisticaBackend.Services;
+using LogisticaBackend.SharePoint;
 using LogisticaBackend.Validators;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -45,8 +46,8 @@ builder.Services.AddValidatorsFromAssemblyContaining<GuardarPlanillaDtoValidator
 
 // 4. Configuración Fuertemente Tipada de Azure Document Intelligence
 // Se lee de user-secrets (desarrollo) o de variables de entorno AzureDocumentIntelligence__*.
-builder.Services.AddOptions<AzureOcrOptions>()
-    .Bind(builder.Configuration.GetSection(AzureOcrOptions.SectionName));
+// En Production la app no arranca sin Azure (ValidateOnStart), igual que con el almacén.
+builder.Services.AddOpcionesAzureOcr(builder.Configuration);
 
 // 5. Inyección Singleton de DocumentAnalysisClient (Reutilización de Sockets HTTP)
 builder.Services.AddSingleton(sp =>
@@ -75,6 +76,26 @@ builder.Services.AddScoped<IExcelExportService, ExcelExportService>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IAuditoriaService, AuditoriaService>();
 builder.Services.AddScoped<ICuentaConductorService, CuentaConductorService>();
+
+// Lectura de soportes (fase 2, bloque 6): QR de la DIAN con ZXing.Net y, si falta, Azure (prebuilt).
+builder.Services.AddScoped<LogisticaBackend.Services.LecturaSoportes.ILectorDocumentosAzure, LogisticaBackend.Services.LecturaSoportes.LectorDocumentosAzure>();
+builder.Services.AddScoped<LogisticaBackend.Services.LecturaSoportes.LectorSoportes>();
+
+// Almacén de fotos de soportes y planillas (fase 2). La ruta se resuelve aquí para que la app no
+// arranque si falta en Production o si cae dentro de la carpeta de la aplicación.
+builder.Services.AddOptions<AlmacenOptions>()
+    .Bind(builder.Configuration.GetSection(AlmacenOptions.SectionName))
+    .Validate(o => o.TamanoMaximoBytes > 0, "Almacen: TamanoMaximoBytes debe ser positivo.")
+    .ValidateOnStart();
+var opcionesAlmacen = builder.Configuration.GetSection(AlmacenOptions.SectionName).Get<AlmacenOptions>() ?? new AlmacenOptions();
+var rutaAlmacen = opcionesAlmacen.RutaEfectiva(builder.Environment);
+// Sitio Viajes de SharePoint (fase 2). Con SharePoint:Habilitado = false (por defecto) usa el
+// falso en memoria fuera de Production (CI y desarrollo sin tenant); en Production no hace nada
+// y avisa en el log.
+builder.Services.AddSitioViajes(builder.Configuration, builder.Environment);
+
+builder.Services.AddSingleton<IAlmacenArchivos>(sp =>
+    new AlmacenArchivosDisco(rutaAlmacen, sp.GetRequiredService<IOptions<AlmacenOptions>>().Value.TamanoMaximoBytes));
 
 // 7. Base de Datos PostgreSQL con Entity Framework Core (obligatoria).
 // En Production se niega a arrancar si falta la cadena o contiene valores de ejemplo.

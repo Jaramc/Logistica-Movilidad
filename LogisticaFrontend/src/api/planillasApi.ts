@@ -1,4 +1,4 @@
-import { apiClient } from './client';
+import { apiClient, API_BASE_URL } from './client';
 import { 
   PlanillaOcrResponseSchema, 
   PagedPlanillasSchema,
@@ -113,4 +113,36 @@ export async function obtenerHistorialApi(
   }
 
   return parseResult.data;
+}
+
+/** Planilla guardada (GET /api/planillas/{id}). Se usa para abrir en el procesador el borrador que llegó de la app. */
+export interface PlanillaDetalle {
+  id: number;
+  placa: string;
+  conductor: string;
+  origen: string | null;
+  destino: string | null;
+  fechaInicial: string;
+  fechaFinal: string;
+  manifiesto: string | null;
+  empresaTransportadora: string | null;
+  flete: number;
+  anticipo: number;
+  totalGastos: number;
+  estadoRevision: 'Pendiente' | 'Aprobado';
+  gastos: { id: number; concepto: string; conceptoCanonico: string; valor: number; orden: number; etiqueta?: string | null; descripcion?: string | null }[];
+}
+
+export const obtenerPlanillaApi = (id: number) => apiClient<PlanillaDetalle>(`/api/planillas/${id}`);
+
+/**
+ * Descarga un archivo servido por la API (misma origen, con la cookie de sesión) como File, para
+ * mostrarlo en el visor. Solo acepta rutas relativas de la propia API.
+ */
+export async function descargarArchivoApi(url: string, nombre: string): Promise<File> {
+  if (!url.startsWith('/api/')) throw new Error(`Ruta de archivo inválida: ${url}`);
+  const respuesta = await fetch(`${API_BASE_URL}${url}`, { credentials: 'include' });
+  if (!respuesta.ok) throw new Error(`No se pudo descargar el archivo (${respuesta.status}).`);
+  const blob = await respuesta.blob();
+  return new File([blob], nombre, { type: blob.type || respuesta.headers.get('content-type') || 'application/octet-stream' });
 }

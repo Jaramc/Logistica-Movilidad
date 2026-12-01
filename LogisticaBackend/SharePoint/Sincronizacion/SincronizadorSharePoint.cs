@@ -1,0 +1,312 @@
+using FluentValidation;
+using LogisticaBackend.Configuration;
+using LogisticaBackend.Data;
+using LogisticaBackend.Domain.Entities;
+using LogisticaBackend.DTOs;
+using LogisticaBackend.Interfaces;
+using LogisticaBackend.Services;
+using LogisticaBackend.Services.LecturaSoportes;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+
+namespace LogisticaBackend.SharePoint.Sincronizacion;
+
+/// <summary>Resumen de una lista en un ciclo.</summary>
+/// <param name="DeltaAvanzado">true si se guardó el nuevo deltaLink (no hubo fallos transitorios).</param>
+public record ResumenLista(ListaSitio Lista, int Procesados, int ConError, bool DeltaAvanzado, string? UltimoError);
+
+/// <param name="Ejecutado">false si otro proceso tenía el advisory lock y este ciclo no hizo nada.</param>
+/// <param name="SoportesLeidos">Soportes que el lector pasó a Leido en este ciclo.</param>
+/// <param name="Publicacion">Resultado de la publicación hacia SharePoint (bloque 7).</param>
+public record ResultadoSincronizacion(bool Ejecutado, IReadOnlyList<ResumenLista> Listas, int SoportesLeidos = 0, ResultadoPublicacion? Publicacion = null)
+{
+    public static readonly ResultadoSincronizacion Ocupado = new(false, []);
+}
+
+/// <summary>
+/// Ingesta del sitio Viajes (bloque 5). Un advisory lock de Postgres evita dos ciclos a la vez.
+/// Recorre Perfiles, Viajes, Soportes y Reportes con delta; cada elemento va en su propia
+/// transacción y un elemento que falla se audita y no frena a los demás. Es idempotente por
+/// SpItemId. Nunca borra nada en Postgres.
+///
+/// Las escrituras del backend también aparecen en el delta: la ingesta solo mira los campos que
+/// escribe la app, escribe un aviso solo si cambia el valor que ya tiene el elemento, y en los
+/// soportes reconoce sus propias escrituras por la huella de los campos de la app.
+/// </summary>
+public sealed partial class SincronizadorSharePoint
+{
+    /// <summary>Clave del advisory lock ("LM_SP").</summary>
+    public const long ClaveBloqueo = 0x4C4D5F5350L;
+
+    public const string MensajeSinVinculo = "Tu cuenta no está vinculada. Avisa a la administración.";
+
+    public static readonly IReadOnlyList<ListaSitio> Orden = [ListaSitio.Perfiles, ListaSitio.Viajes, ListaSitio.Soportes, ListaSitio.Reportes];
+
+    private readonly AppDbContext _db;
+    private readonly ISitioViajes _sitio;
+    private readonly IAlmacenArchivos _almacen;
+    private readonly IPlanillaOcrService _ocr;
+    private readonly ICuentaConductorService _cuenta;
+    private readonly IAuditoriaService _auditoria;
+    private readonly IValidator<AbrirViajeDto> _validadorViaje;
+    private readonly LiquidacionesOptions _reglas;
+    private readonly TimeProvider _reloj;
+    private readonly ILogger<SincronizadorSharePoint> _log;
+    private readonly LectorSoportes _lector;
+    private readonly PublicadorSharePoint _publicador;
+
+    /// <summary>Soportes que se leen como máximo por ciclo (cada lectura puede ir a Azure).</summary>
+    public const int LecturasPorCiclo = 50;
+
+    // Cachés del ciclo (el sincronizador es scoped: uno por ciclo).
+    private readonly Dictionary<Guid, Conductor?> _conductores = [];
+    private Dictionary<int, string>? _placasPorItem;
+
+    public SincronizadorSharePoint(AppDbContext db, ISitioViajes sitio, IAlmacenArchivos almacen, IPlanillaOcrService ocr,
+        ICuentaConductorService cuenta, IAuditoriaService auditoria, IValidator<AbrirViajeDto> validadorViaje,
+        IOptions<LiquidacionesOptions> reglas, TimeProvider reloj, ILogger<SincronizadorSharePoint> log, LectorSoportes lector,
+        PublicadorSharePoint publicador)
+    {
+        _lector = lector;
+        _publicador = publicador;
+        _db = db;
+        _sitio = sitio;
+        _almacen = almacen;
+        _ocr = ocr;
+        _cuenta = cuenta;
+        _auditoria = auditoria;
+        _validadorViaje = validadorViaje;
+        _reglas = reglas.Value;
+        _reloj = reloj;
+        _log = log;
+    }
+
+    public async Task<ResultadoSincronizacion> EjecutarCicloAsync(CancellationToken cancellationToken = default)
+    {
+        // El lock es de sesión: se toma y se suelta en la misma conexión, que queda abierta todo el ciclo.
+        await _db.Database.OpenConnectionAsync(cancellationToken);
+        try
+        {
+            var obtenido = await _db.Database
+                .SqlQuery<bool>($"SELECT pg_try_advisory_lock({ClaveBloqueo}) AS \"Value\"")
+                .SingleAsync(cancellationToken);
+            if (!obtenido)
+            {
+                _log.LogInformation("Sincronización con SharePoint omitida: otro proceso tiene el bloqueo.");
+                return ResultadoSincronizacion.Ocupado;
+            }
+
+            try
+            {
+                var resumen = new List<ResumenLista>();
+                foreach (var lista in Orden)
+                {
+                    resumen.Add(await ProcesarListaAsync(lista, cancellationToken));
+                }
+                // Bloque 6: los soportes recién ingresados se leen en el mismo ciclo.
+                var leidos = await _lector.LeerPendientesAsync(LecturasPorCiclo, cancellationToken);
+                // Bloque 7: lo que cambió (ingesta, lectura y operaciones del panel) se publica al final.
+                var publicacion = await _publicador.PublicarAsync(cancellationToken);
+                return new ResultadoSincronizacion(true, resumen, leidos, publicacion);
+            }
+            finally
+            {
+                await _db.Database.ExecuteSqlAsync($"SELECT pg_advisory_unlock({ClaveBloqueo})", CancellationToken.None);
+            }
+        }
+        finally
+        {
+            await _db.Database.CloseConnectionAsync();
+        }
+    }
+
+    private async Task<ResumenLista> ProcesarListaAsync(ListaSitio lista, CancellationToken ct)
+    {
+        var clave = lista.ToString();
+        var deltaGuardado = await _db.SyncEstados.AsNoTracking().Where(s => s.Lista == clave).Select(s => s.DeltaLink).FirstOrDefaultAsync(ct);
+
+        var procesados = 0;
+        var conError = 0;
+        var transitorio = false;
+        string? ultimoError = null;
+        string? nuevoDelta = null;
+        var enlace = deltaGuardado;
+
+        try
+        {
+            while (true)
+            {
+                var pagina = await _sitio.LeerCambiosAsync(lista, enlace, ct);
+                foreach (var elemento in pagina.Elementos)
+                {
+                    var error = await ProcesarEnTransaccionAsync(lista, elemento, ct);
+                    if (error is null)
+                    {
+                        procesados++;
+                        continue;
+                    }
+                    conError++;
+                    ultimoError = error.Value.Mensaje;
+                    transitorio |= error.Value.Transitorio;
+                }
+
+                if (pagina.DeltaLink is not null)
+                {
+                    nuevoDelta = pagina.DeltaLink;
+                    break;
+                }
+                enlace = pagina.SiguientePagina ?? throw new SitioViajesException($"La página de cambios de {lista} no trae enlace siguiente ni deltaLink.");
+            }
+        }
+        catch (SitioViajesException ex)
+        {
+            // Falla al leer una página (p. ej. 429 tras agotar los reintentos): el siguiente ciclo
+            // vuelve a empezar desde el último deltaLink guardado; lo ya procesado es idempotente.
+            transitorio = true;
+            ultimoError = $"No se pudieron leer los cambios de {lista}: {ex.Message}";
+            _log.LogWarning(ex, "Sincronización de {Lista} interrumpida.", lista);
+        }
+
+        // Un fallo transitorio deja el deltaLink anterior para reintentar en el próximo ciclo.
+        var avanzar = !transitorio && nuevoDelta is not null;
+        var estado = await _db.SyncEstados.FirstOrDefaultAsync(s => s.Lista == clave, ct);
+        if (estado is null)
+        {
+            estado = new SyncEstado { Lista = clave };
+            _db.SyncEstados.Add(estado);
+        }
+        if (avanzar) estado.DeltaLink = nuevoDelta;
+        estado.UltimaEjecucion = _reloj.GetUtcNow().UtcDateTime;
+        estado.UltimoError = ultimoError is null ? null : PlanillaDesdeApp.Recortar(ultimoError, 2000);
+        await _db.SaveChangesAsync(ct);
+        _db.ChangeTracker.Clear();
+
+        return new ResumenLista(lista, procesados, conError, avanzar, estado.UltimoError);
+    }
+
+    /// <summary>Procesa un elemento en su propia transacción. Devuelve null si salió bien.</summary>
+    private async Task<(string Mensaje, bool Transitorio)?> ProcesarEnTransaccionAsync(ListaSitio lista, ElementoSp elemento, CancellationToken ct)
+    {
+        await using var transaccion = await _db.Database.BeginTransactionAsync(ct);
+        try
+        {
+            await ProcesarElementoAsync(lista, elemento, transaccion, ct);
+            await _db.SaveChangesAsync(ct);
+            await transaccion.CommitAsync(ct);
+            return null;
+        }
+        catch (Exception ex) when (!(ex is OperationCanceledException && ct.IsCancellationRequested))
+        {
+            await transaccion.RollbackAsync(CancellationToken.None);
+            var transitorio = ex is SitioViajesException s && EsTransitorio(s);
+            var mensaje = $"{lista} #{elemento.Id}: {ex.Message}";
+            _log.LogWarning(ex, "Error al sincronizar el elemento {Id} de {Lista}.", elemento.Id, lista);
+            await _auditoria.RegistrarAsync(AccionesAuditoria.ErrorSincronizacionSharePoint, false, null, lista.ToString(), elemento.Id.ToString(),
+                new { mensaje = ex.Message, tipo = ex.GetType().Name, transitorio }, CancellationToken.None);
+            return (mensaje, transitorio);
+        }
+        finally
+        {
+            _db.ChangeTracker.Clear();
+        }
+    }
+
+    /// <summary>429, 503, 5xx, 408 y errores de red se reintentan en el próximo ciclo; un 4xx no.</summary>
+    public static bool EsTransitorio(SitioViajesException ex) =>
+        ex.EsLimite || ex.CodigoHttp is null or 408 or >= 500;
+
+    private Task ProcesarElementoAsync(ListaSitio lista, ElementoSp e, Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction tx, CancellationToken ct)
+    {
+        if (e.Eliminado)
+        {
+            // El conductor no tiene permiso de eliminar: si pasa, es una alerta. Nada se borra en Postgres.
+            return _auditoria.RegistrarAsync(AccionesAuditoria.ElementoSharePointEliminado, false, null, lista.ToString(), e.Id.ToString(),
+                new { lista = lista.ToString(), spItemId = e.Id }, ct);
+        }
+
+        return lista switch
+        {
+            ListaSitio.Perfiles => ProcesarPerfilAsync(e, ct),
+            ListaSitio.Viajes => ProcesarViajeAsync(e, tx, ct),
+            ListaSitio.Soportes => ProcesarSoporteAsync(e, ct),
+            ListaSitio.Reportes => ProcesarReporteAsync(e, ct),
+            _ => Task.CompletedTask,
+        };
+    }
+
+    // ------------------------------------------------------------------ auxiliares comunes
+
+    private DateTime Ahora => _reloj.GetUtcNow().UtcDateTime;
+
+    private async Task<Conductor?> ConductorAsync(Guid? entraObjectId, CancellationToken ct)
+    {
+        if (entraObjectId is not { } id) return null;
+        if (!_conductores.TryGetValue(id, out var conductor))
+        {
+            conductor = await _db.Conductores.AsNoTracking().FirstOrDefaultAsync(c => c.EntraObjectId == id, ct);
+            _conductores[id] = conductor;
+        }
+        return conductor;
+    }
+
+    private void Encolar(int conductorId, string motivo) => Outbox.Encolar(_db, conductorId, motivo, Ahora);
+
+    /// <summary>
+    /// Escribe campos del backend en el elemento solo si cambian su valor actual. Así un aviso que
+    /// ya está escrito no se vuelve a escribir y la escritura no genera otro cambio en el delta.
+    /// </summary>
+    private async Task AvisarAsync(ListaSitio lista, ElementoSp e, IReadOnlyDictionary<string, object?> campos, CancellationToken ct)
+    {
+        var cambios = campos
+            .Where(c => !MismoValor(e.Campos.GetValueOrDefault(c.Key), MapeoSharePoint.Valor(c.Value)))
+            .ToDictionary(c => c.Key, c => c.Value);
+        if (cambios.Count > 0)
+        {
+            await _sitio.ActualizarCamposAsync(lista, e.Id, cambios, ct);
+        }
+    }
+
+    private static bool MismoValor(object? actual, object? nuevo) => (actual, nuevo) switch
+    {
+        (null or "", null or "") => true,
+        (decimal a, decimal b) => a == b,
+        _ => Equals(actual, nuevo),
+    };
+
+    /// <summary>
+    /// SharePoint no debería permitir dos adjuntos con el mismo nombre en un elemento; si pasa, no
+    /// se sabe cuál es cuál al descargarlos por nombre, así que la ingesta lo rechaza.
+    /// </summary>
+    public static bool TieneNombresRepetidos(IEnumerable<AdjuntoSp> adjuntos) =>
+        adjuntos.GroupBy(a => a.Nombre, StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1);
+
+    public const string MensajeNombresRepetidos = "Hay fotos con el mismo nombre. Quita la repetida y vuelve a guardar.";
+
+    /// <summary>Descarga un adjunto y lo guarda en el almacén. Null si el contenido no es un tipo permitido.</summary>
+    private async Task<(string Nombre, ArchivoAlmacenado Archivo)?> GuardarAdjuntoAsync(
+        ListaSitio lista, int spItemId, string nombre, string codigoConductor, int viajeId, CancellationToken ct)
+    {
+        await using var contenido = await _sitio.DescargarAdjuntoAsync(lista, spItemId, nombre, ct);
+        try
+        {
+            return (nombre, await _almacen.GuardarAsync(codigoConductor, viajeId, contenido, ct));
+        }
+        catch (ArchivoNoPermitidoException ex)
+        {
+            _log.LogWarning("Adjunto descartado en {Lista} #{Id}: {Motivo}", lista, spItemId, ex.Message);
+            return null;
+        }
+    }
+
+    private SoporteArchivo NuevoArchivo(string nombre, ArchivoAlmacenado a, int? soporteId = null, int? viajeId = null) => new()
+    {
+        SoporteId = soporteId,
+        ViajeId = viajeId,
+        NombreArchivo = PlanillaDesdeApp.Recortar(nombre, 255) ?? "adjunto",
+        ContentType = a.ContentType,
+        TamanoBytes = a.TamanoBytes,
+        Sha256 = a.Sha256,
+        RutaAlmacen = a.RutaRelativa,
+        RecibidoEn = Ahora,
+    };
+}

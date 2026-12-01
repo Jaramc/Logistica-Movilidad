@@ -1,6 +1,7 @@
 import React from 'react';
-import { History, IdCard, LogOut, Route, ScrollText, Truck, Users } from 'lucide-react';
+import { History, IdCard, LogOut, MessageSquareWarning, Route, ScrollText, Truck, Users } from 'lucide-react';
 import type { Vista } from '../features/auth/permisos';
+import { IndicadorSincronizacion } from './IndicadorSincronizacion';
 
 interface NavbarProps {
   vistas: Vista[];
@@ -9,6 +10,8 @@ interface NavbarProps {
   nombreUsuario: string;
   rol: string;
   onCerrarSesion: () => void;
+  /** Solo Administrador: estado de la sincronización con SharePoint. */
+  mostrarSincronizacion?: boolean;
 }
 
 const ETIQUETAS: Record<Vista, { texto: string; icono: React.ReactNode }> = {
@@ -16,12 +19,13 @@ const ETIQUETAS: Record<Vista, { texto: string; icono: React.ReactNode }> = {
   conductores: { texto: 'Conductores', icono: <IdCard className="w-4 h-4" /> },
   vehiculos: { texto: 'Vehículos', icono: <Truck className="w-4 h-4" /> },
   historial: { texto: 'Historial', icono: <History className="w-4 h-4" /> },
+  reportes: { texto: 'Reportes', icono: <MessageSquareWarning className="w-4 h-4" /> },
   usuarios: { texto: 'Usuarios', icono: <Users className="w-4 h-4" /> },
   auditoria: { texto: 'Auditoría', icono: <ScrollText className="w-4 h-4" /> },
 };
 
 /** El menú solo muestra lo que el rol puede usar. Es comodidad: el backend valida cada petición. */
-export const Navbar: React.FC<NavbarProps> = ({ vistas, vistaActiva, setVistaActiva, nombreUsuario, rol, onCerrarSesion }) => {
+export const Navbar: React.FC<NavbarProps> = ({ vistas, vistaActiva, setVistaActiva, nombreUsuario, rol, onCerrarSesion, mostrarSincronizacion }) => {
   return (
     <nav className="bg-slate-900 text-white px-6 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-50 shadow-md">
       <div className="flex items-center gap-4">
@@ -34,6 +38,7 @@ export const Navbar: React.FC<NavbarProps> = ({ vistas, vistaActiva, setVistaAct
           <h1 className="font-bold tracking-wide text-sm">SISTEMA LOGÍSTICO</h1>
           <p className="text-xs text-slate-400">Logística & Movilidad</p>
         </div>
+        {mostrarSincronizacion && <IndicadorSincronizacion />}
       </div>
 
       <div className="flex flex-wrap items-center gap-2" role="navigation" aria-label="Menú principal">

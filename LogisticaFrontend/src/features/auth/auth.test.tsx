@@ -226,17 +226,17 @@ describe('Menú según el rol', () => {
   }
 
   it('Consulta ve viajes, conductores, vehículos e historial, pero no la descarga', async () => {
-    expect(await botonesDelMenu(['Consulta'])).toEqual(['Viajes', 'Conductores', 'Vehículos', 'Historial']);
+    expect(await botonesDelMenu(['Consulta'])).toEqual(['Viajes', 'Conductores', 'Vehículos', 'Historial', 'Reportes']);
     expect(screen.queryByRole('button', { name: /Descargar Consolidado/ })).toBeNull();
   });
 
   it('Revisor ve lo mismo que Consulta (sin usuarios ni auditoría)', async () => {
-    expect(await botonesDelMenu(['Revisor'])).toEqual(['Viajes', 'Conductores', 'Vehículos', 'Historial']);
+    expect(await botonesDelMenu(['Revisor'])).toEqual(['Viajes', 'Conductores', 'Vehículos', 'Historial', 'Reportes']);
   });
 
   it('Administrador ve además usuarios, auditoría y la descarga del Excel', async () => {
     const user = userEvent.setup();
-    expect(await botonesDelMenu(['Administrador'])).toEqual(['Viajes', 'Conductores', 'Vehículos', 'Historial', 'Usuarios', 'Auditoría']);
+    expect(await botonesDelMenu(['Administrador'])).toEqual(['Viajes', 'Conductores', 'Vehículos', 'Historial', 'Reportes', 'Usuarios', 'Auditoría']);
     await user.click(screen.getByRole('button', { name: /Historial/ }));
     expect(await screen.findByRole('button', { name: /Descargar Consolidado/ })).toBeInTheDocument();
   });

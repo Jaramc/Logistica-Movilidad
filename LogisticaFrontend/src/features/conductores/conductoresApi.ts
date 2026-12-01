@@ -15,6 +15,10 @@ export interface Conductor {
   nombreCompleto: string;
   /** Enmascarada ("••••3223") salvo para el rol Administrador. */
   cedula: string;
+  /** UPN de Microsoft 365, enmascarado ("c•••••••••@ejemplo.com") salvo para el rol Administrador. */
+  cuentaMicrosoft: string | null;
+  /** true si el conductor tiene vinculado su id de objeto de Entra. */
+  cuentaVinculada: boolean;
   activo: boolean;
   creadoEn: string;
   /** Con signo: positivo = la empresa le debe al conductor. */
@@ -51,6 +55,10 @@ export const listarConductores = (activo?: boolean) => {
 };
 
 export const obtenerConductor = (id: number) => apiClient<Conductor>(`/api/conductores/${id}`);
+
+/** Solo Administrador. Los dos campos van juntos: ambos para vincular, ambos null para desvincular. */
+export const vincularCuentaMicrosoft = (id: number, datos: { entraObjectId: string | null; cuentaMicrosoft: string | null }) =>
+  apiClient<Conductor>(`/api/conductores/${id}/cuenta-microsoft`, { method: 'PUT', body: datos });
 
 export const crearConductor = (datos: { nombreCompleto: string; cedula: string }) =>
   apiClient<Conductor>('/api/conductores', { method: 'POST', body: datos });

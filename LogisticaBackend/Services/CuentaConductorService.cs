@@ -59,6 +59,9 @@ public interface ICuentaConductorService
 /// </summary>
 public sealed class CuentaConductorService : ICuentaConductorService
 {
+    public const string MensajePlanillaSinRevisar =
+        "La planilla del viaje no ha sido revisada. Ábrela, corrige lo que haga falta y guárdala antes de aprobar.";
+
     private readonly AppDbContext _db;
     private readonly TimeProvider _reloj;
     private readonly IAuditoriaService _auditoria;
@@ -109,6 +112,12 @@ public sealed class CuentaConductorService : ICuentaConductorService
         {
             throw new ReglaDeNegocioException(StatusCodes.Status422UnprocessableEntity,
                 "El viaje debe tener una planilla guardada y al menos un traslado registrado para poder aprobarse.");
+        }
+        // Solo las planillas que llegan de la app quedan en Pendiente (borrador del OCR): alguien tiene
+        // que revisarlas y guardarlas con el procesador de planillas antes de aprobar.
+        if (viaje.Planilla.EstadoRevision == EstadoRevision.Pendiente)
+        {
+            throw new ReglaDeNegocioException(StatusCodes.Status422UnprocessableEntity, MensajePlanillaSinRevisar);
         }
 
         var anticipoTraslados = CalculadoraLiquidacion.Redondear(viaje.Traslados.Sum(t => t.Valor));
@@ -359,6 +368,9 @@ public sealed class CuentaConductorService : ICuentaConductorService
         }
 
         _db.MovimientosSaldo.Add(movimiento);
+        // Saldo inicial, cierre (aprobar), reapertura, pagos y ajustes cambian lo que el conductor ve:
+        // la publicación se encola en la misma transacción que el movimiento.
+        Outbox.Encolar(_db, conductorId, $"Movimiento{movimiento.Tipo}", _reloj.GetUtcNow().UtcDateTime);
         await _db.SaveChangesAsync(cancellationToken);
 
         await SincronizarEstadosViajesAsync(conductorId, cancellationToken);
@@ -392,6 +404,8 @@ public sealed class CuentaConductorService : ICuentaConductorService
             if (viaje.Estado != nuevoEstado)
             {
                 viaje.Estado = nuevoEstado;
+                // La publicación hacia SharePoint deja de incluir los viajes saldados hace más de 30 días.
+                viaje.SaldadoEn = nuevoEstado == EstadoViaje.Saldado ? _reloj.GetUtcNow().UtcDateTime : null;
                 cambios = true;
             }
         }
