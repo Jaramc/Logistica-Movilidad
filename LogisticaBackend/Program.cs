@@ -11,6 +11,7 @@ using Microsoft.Extensions.Options;
 using LogisticaBackend.Auth;
 using LogisticaBackend.Configuration;
 using LogisticaBackend.Data;
+using LogisticaBackend.E2E;
 using LogisticaBackend.Interfaces;
 using LogisticaBackend.Middleware;
 using LogisticaBackend.Services;
@@ -24,7 +25,7 @@ builder.Services.AddControllers(o =>
 {
     o.Filters.Add<ValidarAntiforgeryFilter>(); // CSRF en todo POST/PUT/PATCH/DELETE
     o.Filters.Add<ValidacionFluentFilter>();
-});
+}).ConControladoresSegunEntorno(builder.Environment); // el controlador de soporte E2E solo existe en ese entorno
 builder.Services.AddAntiforgeryLogistica();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
@@ -198,7 +199,13 @@ builder.Services.AddHsts(o =>
     o.Preload = false;
 });
 
+// 12. Entorno E2E (ASPNETCORE_ENVIRONMENT=E2E): falsos de Azure y del reloj. Fuera de E2E no hace nada.
+builder.Services.AddEntornoE2E(builder.Configuration, builder.Environment);
+
 var app = builder.Build();
+
+// Antes de tocar la base: el controlador E2E fuera de E2E, o un E2E sin aislar, no arrancan.
+EntornoE2E.VerificarArranque(app);
 
 app.UseForwardedHeaders(); // primero: el resto del pipeline ve la IP real
 app.UseEncabezadosSeguridad(app.Environment);

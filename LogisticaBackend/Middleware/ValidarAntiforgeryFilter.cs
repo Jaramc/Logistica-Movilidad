@@ -17,16 +17,26 @@ public sealed class ValidarAntiforgeryFilter : IAsyncAuthorizationFilter
 
     private readonly IAntiforgery _antiforgery;
     private readonly ILogger<ValidarAntiforgeryFilter> _logger;
+    private readonly IHostEnvironment _entorno;
 
-    public ValidarAntiforgeryFilter(IAntiforgery antiforgery, ILogger<ValidarAntiforgeryFilter> logger)
+    public ValidarAntiforgeryFilter(IAntiforgery antiforgery, ILogger<ValidarAntiforgeryFilter> logger, IHostEnvironment entorno)
     {
         _antiforgery = antiforgery;
         _logger = logger;
+        _entorno = entorno;
     }
 
     public async Task OnAuthorizationAsync(AuthorizationFilterContext context)
     {
         if (MetodosSeguros.Contains(context.HttpContext.Request.Method))
+        {
+            return;
+        }
+
+        // El controlador de soporte E2E lo protege su propio secreto. Las dos condiciones: el atributo
+        // solo no basta (un controlador marcado por error en Production sigue exigiendo el token).
+        if (E2E.EntornoE2E.Es(_entorno)
+            && context.ActionDescriptor.EndpointMetadata.OfType<E2E.SoloEntornoE2EAttribute>().Any())
         {
             return;
         }

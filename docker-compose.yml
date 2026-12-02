@@ -19,5 +19,26 @@ services:
       timeout: 5s
       retries: 5
 
+  # Pruebas de punta a punta (PROMPT_E2E): solo con --profile e2e, nunca se levanta con el de desarrollo.
+  # Base aparte en 127.0.0.1:5433 con los datos en memoria (tmpfs): se borran al bajarla.
+  # La contraseña la genera e2e/levantar.sh en cada corrida.
+  postgres-e2e:
+    image: postgres:16-alpine
+    profiles: ["e2e"]
+    container_name: logistica_postgres_e2e
+    environment:
+      POSTGRES_DB: logistica_e2e
+      POSTGRES_USER: e2e
+      POSTGRES_PASSWORD: ${E2E_POSTGRES_PASSWORD:?Lo define e2e/levantar.sh}
+    ports:
+      - "127.0.0.1:5433:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U e2e -d logistica_e2e"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
 volumes:
   postgres_data:

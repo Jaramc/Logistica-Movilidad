@@ -1,0 +1,48 @@
+# Pruebas de punta a punta (E2E)
+
+Entorno aislado, todo en este equipo. Nunca habla con Microsoft 365 ni con Azure.
+
+```bash
+e2e/levantar.sh          # PostgreSQL e2e (127.0.0.1:5433) + backend E2E + vite preview
+e2e/bajar.sh             # lo apaga todo y borra e2e/.estado
+```
+
+| Pieza | Dónde | Notas |
+|---|---|---|
+| PostgreSQL | `127.0.0.1:5433`, base `logistica_e2e` | perfil `e2e` de `docker-compose.yml`, datos en tmpfs |
+| Backend | `http://127.0.0.1:5199` | `ASPNETCORE_ENVIRONMENT=E2E`, `LogisticaBackend/appsettings.E2E.json` |
+| Frontend | `https://localhost:4173` | `vite preview` del build, certificado de desarrollo de .NET, reenvía `/api` |
+| Secreto | `e2e/.estado/entorno` | `LOGISTICA_E2E_SECRETO`, nuevo en cada corrida (ignorado por git) |
+
+En el entorno E2E el backend usa el falso de SharePoint en memoria y un falso de Azure Document
+Intelligence. Los servicios de OCR son los reales; el falso reconoce el archivo por su SHA-256 y responde con su
+fixture de `LogisticaBackend.Tests/Fixtures`. Además, un reloj que se puede adelantar.
+Las tareas en segundo plano no corren solas: se disparan desde las pruebas.
+
+## Controlador de soporte `/api/_e2e`
+
+Solo existe con `ASPNETCORE_ENVIRONMENT=E2E` (exacto) y exige el encabezado `X-E2E-Secreto`; si no, responde 404.
+La app no arranca si lo encuentra activo en otro entorno. Tampoco arranca si la base no es local y `*_e2e`,
+si `SharePoint:Habilitado` es `true` o si el almacén no está en una carpeta `e2e`.
+
+| Método y ruta | Qué hace |
+|---|---|
+| `POST reiniciar` `{ "semilla": "minima" \| "vacia" }` | Borra y migra la base, vacía el almacén y el sitio, pone el reloj en cero y siembra. Devuelve usuarios (con contraseña y clave TOTP generadas), conductores y vehículos |
+| `POST sitio/{lista}` `{ autor, campos }` | Crea un elemento como el conductor `autor` (Entra object id). `lista`: `Perfiles`, `Viajes`, `Soportes`, `Reportes`, `Placas`. Los nombres de campo distinguen mayúsculas (`PlacaLookupId`, `Listo`…) |
+| `PATCH sitio/{lista}/{id}` `{ autor, campos }` | Edita campos (marcar `Listo`, `EstadoApp = EnviadoARevision`…); `autor` puede ser otro conductor |
+| `POST sitio/{lista}/{id}/adjuntos` `{ nombre, archivo \| base64, autor? }` | Adjunta un archivo del catálogo o cualquier contenido |
+| `GET sitio/{lista}/{id}`, `GET sitio/placas`, `GET sitio/escrituras` | Lo que ve el conductor y lo que publicó el backend |
+| `POST sincronizar` · `POST tarea-diaria` · `POST expedientes-pendientes` | Un ciclo de cada tarea en segundo plano |
+| `GET reloj` · `POST reloj` `{ "avanzar": "31.00:00:00" }` o `{ "desfase": "00:00:00" }` | Reloj de toda la app. Al adelantarlo vencen las sesiones: el TOTP se calcula con `ahora` |
+| `GET archivos` · `GET archivos/{nombre}` | Archivos ficticios: `planilla_01.jpg`, `factura_qr_01.jpg`, `peaje_01.jpg`, `recibo_01.jpg`, `desconocido_01.jpg` |
+
+## Límites de inicio de sesión y Bloque 4
+
+`appsettings.E2E.json` sube `LimitePeticiones:LoginPorIp` y `LoginPorUsuario` a 1000, porque todas las pruebas
+inician sesión desde la misma IP. Por eso el resto de la suite no dice nada sobre esos límites.
+El bloqueo de cuenta de Identity no cambia.
+
+**El Bloque 4 debe probar el bloqueo de cuenta y el límite de peticiones con los valores de producción.** Para eso
+arranca su propio backend con la configuración de producción para esos límites, o reinicia el backend E2E con ellos;
+por ejemplo, `LimitePeticiones__LoginPorIp=5` y `LimitePeticiones__LoginPorUsuario=5` (los valores por defecto de
+`LimitePeticionesOptions`). Pasar con los límites de E2E no prueba nada.

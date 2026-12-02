@@ -21,53 +21,7 @@ public static class PlanillaReal01
     private static readonly Lazy<JsonElement> Json = new(() =>
         JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "planilla_real_01.azure.json"))).RootElement);
 
-    public static AnalyzeResult CrearAnalyzeResult()
-    {
-        var raiz = Json.Value;
-        var tablas = raiz.GetProperty("tables").EnumerateArray().Select(t => DocumentAnalysisModelFactory.DocumentTable(
-            t.GetProperty("rowCount").GetInt32(),
-            t.GetProperty("columnCount").GetInt32(),
-            t.GetProperty("cells").EnumerateArray().Select(c => DocumentAnalysisModelFactory.DocumentTableCell(
-                DocumentTableCellKind.Content,
-                c.GetProperty("rowIndex").GetInt32(),
-                c.GetProperty("columnIndex").GetInt32(),
-                c.GetProperty("rowSpan").GetInt32(),
-                c.GetProperty("columnSpan").GetInt32(),
-                c.GetProperty("content").GetString()!,
-                Array.Empty<BoundingRegion>(),
-                Array.Empty<DocumentSpan>())).ToList(),
-            Array.Empty<BoundingRegion>(),
-            Array.Empty<DocumentSpan>())).ToList();
-
-        var documentos = raiz.GetProperty("documents").EnumerateArray().Select(d => DocumentAnalysisModelFactory.AnalyzedDocument(
-            d.GetProperty("docType").GetString()!,
-            Array.Empty<BoundingRegion>(),
-            Array.Empty<DocumentSpan>(),
-            d.GetProperty("fields").EnumerateObject().ToDictionary(p => p.Name, p => Campo(p.Value)),
-            d.GetProperty("confidence").GetSingle())).ToList();
-
-        return DocumentAnalysisModelFactory.AnalyzeResult(
-            raiz.GetProperty("modelId").GetString()!, "contenido",
-            Array.Empty<DocumentPage>(), tablas, Array.Empty<DocumentKeyValuePair>(),
-            Array.Empty<DocumentStyle>(), Array.Empty<DocumentLanguage>(), documentos);
-    }
-
-    private static DocumentField Campo(JsonElement f)
-    {
-        var tipo = f.GetProperty("type").GetString();
-        var content = f.TryGetProperty("content", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null;
-        float? confianza = f.TryGetProperty("confidence", out var conf) && conf.ValueKind == JsonValueKind.Number ? conf.GetSingle() : null;
-        var (tipoCampo, valor) = tipo switch
-        {
-            "array" => (DocumentFieldType.List, DocumentAnalysisModelFactory.DocumentFieldValueWithListFieldType(
-                f.GetProperty("valueArray").EnumerateArray().Select(Campo).ToList())),
-            "object" => (DocumentFieldType.Dictionary, DocumentAnalysisModelFactory.DocumentFieldValueWithDictionaryFieldType(
-                f.GetProperty("valueObject").EnumerateObject().ToDictionary(p => p.Name, p => Campo(p.Value)))),
-            _ => (DocumentFieldType.String, DocumentAnalysisModelFactory.DocumentFieldValueWithStringFieldType(content ?? string.Empty)),
-        };
-        return DocumentAnalysisModelFactory.DocumentField(tipoCampo, valor, content!,
-            Array.Empty<BoundingRegion>(), Array.Empty<DocumentSpan>(), confianza ?? 0f);
-    }
+    public static AnalyzeResult CrearAnalyzeResult() => LogisticaBackend.E2E.AnalisisAzureJson.Convertir(Json.Value);
 
     /// <summary>Procesa la planilla con PlanillaOcrService y un DocumentAnalysisClient falso que devuelve el fixture.</summary>
     public static async Task<PlanillaOcrDataDto> ProcesarAsync()

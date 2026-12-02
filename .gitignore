@@ -13,6 +13,9 @@
 /*.xls
 /*.csv
 
+# Estado de una corrida E2E (secreto, certificado exportado, logs, almacén): e2e/levantar.sh
+e2e/.estado/
+
 # Reportes de cobertura del frontend
 LogisticaFrontend/coverage/
 
@@ -20,6 +23,8 @@ LogisticaFrontend/coverage/
 # Configuration files / Secrets
 appsettings*.json
 !appsettings.example.json
+# Entorno E2E: sin secretos (el secreto y la contraseña de la base llegan por variables de entorno)
+!LogisticaBackend/appsettings.E2E.json
 
 *.rsuser
 *.suo
