@@ -124,7 +124,7 @@ export const test = base.extend<Opciones & Fixtures, FixturesWorker>({
       const guardias = new Guardias();
       guardias.vigilarContexto(context, 'principal');
       await use(guardias);
-      expect(guardias.problemas, 'Dialogs, errores de consola o 5xx durante la prueba').toEqual([]);
+      expect(guardias.pendientes(), 'Dialogs, errores de consola o 5xx durante la prueba').toEqual([]);
     },
     { auto: true },
   ],

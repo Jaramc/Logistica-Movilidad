@@ -69,3 +69,10 @@ E2E_NAVEGADORES=chromium npm run e2e   # solo Chromium (el CI)
   o si la API responde 5xx. Los "Failed to load resource" con 4xx no cuentan: el navegador los escribe aunque la app
   maneje la respuesta.
 - Trazas, capturas y video solo al fallar (`test-results/`).
+- Los `confirm` y `prompt` que la app abre a propósito se declaran con
+  `guardias.esperarDialogo('prompt', /Motivo/, 'texto')`. Cualquier otro dialog sigue haciendo fallar la prueba.
+- Montos: use `llenarMonto(campo, valor)` (`soporte/panel.ts`), no `fill()`. El `MoneyInput` cambia el texto al
+  recibir el foco y `fill()` puede dejar el valor pegado al anterior (hallazgo H05).
+- `ApiPanel` llama a la API con la sesión de la página y el token CSRF: para verificar lo que quedó guardado.
+- Hallazgos: cada prueba de un hallazgo está marcada con `test.fail()`. `E2E_VER_HALLAZGOS=1` quita esas marcas para
+  ver por qué falla cada uno.

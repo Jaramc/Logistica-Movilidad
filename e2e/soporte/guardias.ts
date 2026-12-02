@@ -12,6 +12,26 @@ import type { BrowserContext, Page } from '@playwright/test';
  */
 export class Guardias {
   readonly problemas: string[] = [];
+  private readonly esperados: { tipo: string; mensaje: RegExp; respuesta?: string; obligatorio: boolean }[] = [];
+  /** Dialogs esperados que sí aparecieron, en orden. */
+  readonly aceptados: string[] = [];
+
+  /**
+   * Un confirm o prompt que la app abre a propósito (desactivar, anular, reabrir…). El siguiente
+   * dialog de ese tipo cuyo mensaje coincida se acepta (con la respuesta, si es un prompt) y no
+   * cuenta como problema. Un esperado que nunca aparece sí es un problema, salvo con obligatorio = false.
+   */
+  esperarDialogo(tipo: 'confirm' | 'prompt', mensaje: RegExp, respuesta?: string, obligatorio = true): void {
+    this.esperados.push({ tipo, mensaje, respuesta, obligatorio });
+  }
+
+  /** Problemas más los dialogs esperados que no aparecieron. */
+  pendientes(): string[] {
+    return [
+      ...this.problemas,
+      ...this.esperados.filter((e) => e.obligatorio).map((e) => `se esperaba un ${e.tipo} ${e.mensaje} que no apareció`),
+    ];
+  }
 
   vigilarContexto(contexto: BrowserContext, nombre = 'principal'): void {
     for (const pagina of contexto.pages()) this.vigilarPagina(pagina, nombre);
@@ -20,6 +40,13 @@ export class Guardias {
 
   vigilarPagina(pagina: Page, nombre: string): void {
     pagina.on('dialog', async (d) => {
+      const i = this.esperados.findIndex((e) => e.tipo === d.type() && e.mensaje.test(d.message()));
+      if (i >= 0) {
+        const [esperado] = this.esperados.splice(i, 1);
+        this.aceptados.push(d.message());
+        await d.accept(esperado?.respuesta).catch(() => undefined);
+        return;
+      }
       this.problemas.push(`[${nombre}] dialog ${d.type()} abierto: ${JSON.stringify(d.message())} (posible XSS)`);
       await d.dismiss().catch(() => undefined);
     });

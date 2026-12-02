@@ -34,6 +34,8 @@ export default defineConfig({
     ignoreHTTPSErrors: true, // certificado de desarrollo de .NET
     locale: 'es-CO',
     timezoneId: 'America/Bogota',
+    actionTimeout: 15_000,
+    navigationTimeout: 30_000,
     // Trazas, capturas y video solo al fallar.
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
