@@ -46,3 +46,26 @@ El bloqueo de cuenta de Identity no cambia.
 arranca su propio backend con la configuración de producción para esos límites, o reinicia el backend E2E con ellos;
 por ejemplo, `LimitePeticiones__LoginPorIp=5` y `LimitePeticiones__LoginPorUsuario=5` (los valores por defecto de
 `LimitePeticionesOptions`). Pasar con los límites de E2E no prueba nada.
+
+## Playwright (`e2e/`)
+
+```bash
+cd e2e && npm ci && npx playwright install chromium webkit
+npm run e2e            # todo; si el entorno no está levantado, lo levanta y lo apaga al final
+npm run e2e:feliz      # pruebas/feliz
+npm run e2e:ataque     # pruebas/ataque
+E2E_NAVEGADORES=chromium npm run e2e   # solo Chromium (el CI)
+```
+
+- Proyectos: Chromium y WebKit, cada uno a 1440×900 y a 1280×720. Un solo worker: todos comparten la base.
+- Cada archivo empieza con la base reiniciada y la semilla mínima (fixture automático `semilla`).
+- `test.use({ rol: 'revisor' })` hace que `page` tenga la sesión de ese rol. La primera vez se inicia sesión por la
+  interfaz, con el TOTP calculado con `otplib` a la hora del servidor, y se guarda el `storageState` hasta que
+  termina el archivo. `abrirSesion(rol)` abre otra persona en otro contexto. Después de cerrar sesión o de
+  adelantar el reloj, llame a `olvidarSesiones()`.
+- `conductor(n)` actúa como el conductor n de la semilla sobre el falso de SharePoint: `crearPerfil`, `abrirViaje`,
+  `subirSoporte`, `marcarListo`, `enviarARevision`, `crearReporte` y `editar`. `api` es el cliente de `/api/_e2e`.
+- Guardias automáticos: la prueba falla si se abre un dialog, si hay un error de consola o una excepción sin manejar,
+  o si la API responde 5xx. Los "Failed to load resource" con 4xx no cuentan: el navegador los escribe aunque la app
+  maneje la respuesta.
+- Trazas, capturas y video solo al fallar (`test-results/`).

@@ -1,0 +1,20 @@
+{
+  "name": "logistica-e2e",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Pruebas de punta a punta y de ataque del panel administrativo (PROMPT_E2E). Solo contra el entorno local de e2e/levantar.sh.",
+  "scripts": {
+    "e2e": "playwright test",
+    "e2e:feliz": "playwright test pruebas/feliz --pass-with-no-tests",
+    "e2e:ataque": "playwright test pruebas/ataque --pass-with-no-tests",
+    "e2e:arnes": "playwright test pruebas/arnes",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "24.19.2",
+    "otplib": "13.6.0",
+    "typescript": "7.0.2"
+  }
+}
