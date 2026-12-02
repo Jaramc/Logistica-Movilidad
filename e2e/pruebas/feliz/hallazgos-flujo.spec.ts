@@ -109,7 +109,7 @@ test('H05 · el campo de dinero no pega lo escrito al valor anterior al entrar c
   await expect(form.getByLabel('Valor aceptado')).toBeFocused();
   await page.keyboard.type('100000');
   await form.getByLabel('Valor aceptado').blur();
-  await expect(form.getByLabel('Valor aceptado')).toHaveValue(/^\$\s100\.000$/);
+  await expect(form.getByLabel('Valor aceptado')).toHaveValue(/^\$\s100\.000$/, { timeout: 2_000 });
   await form.getByRole('button', { name: 'Cancelar' }).click();
 
   // Clic y escribir.
@@ -117,7 +117,7 @@ test('H05 · el campo de dinero no pega lo escrito al valor anterior al entrar c
   await form.getByLabel('Valor aceptado').click();
   await page.keyboard.type('100000', { delay: 50 });
   await form.getByLabel('Valor aceptado').blur();
-  await expect(form.getByLabel('Valor aceptado')).toHaveValue(/^\$\s100\.000$/);
+  await expect(form.getByLabel('Valor aceptado')).toHaveValue(/^\$\s100\.000$/, { timeout: 2_000 });
 });
 
 test('H06 · un traslado con un valor fuera de lo usual pide confirmación antes de guardarse', async ({ page, api, conductor, guardias }) => {

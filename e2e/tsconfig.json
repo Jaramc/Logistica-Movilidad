@@ -11,5 +11,5 @@
     "types": ["node"],
     "noEmit": true
   },
-  "include": ["playwright.config.ts", "pruebas/**/*.ts", "soporte/**/*.ts"]
+  "include": ["playwright.config.ts", "permisos.esperados.ts", "pruebas/**/*.ts", "soporte/**/*.ts"]
 }

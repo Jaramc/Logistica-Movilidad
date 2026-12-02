@@ -140,7 +140,8 @@ public class EntornoE2ETests(PostgresFixture postgres)
         var semilla = await ReiniciarAsync(cliente);
 
         semilla.GetProperty("usuarios").EnumerateArray().Select(u => u.GetProperty("rol").GetString())
-            .ShouldBe([Roles.Administrador, Roles.Administrador, Roles.Revisor, Roles.Consulta]);
+            .ShouldBe([Roles.Administrador, Roles.Administrador, Roles.Administrador, Roles.Administrador,
+                Roles.Revisor, Roles.Revisor, Roles.Revisor, Roles.Consulta, Roles.Consulta]);
         semilla.GetProperty("conductores").GetArrayLength().ShouldBe(3);
         semilla.GetProperty("conductores").EnumerateArray().ShouldAllBe(c => c.GetProperty("cuentaMicrosoft").GetString()!.EndsWith("@e2e.test"));
         semilla.GetProperty("vehiculos").GetArrayLength().ShouldBe(3);
@@ -155,7 +156,7 @@ public class EntornoE2ETests(PostgresFixture postgres)
         var otra = await ReiniciarAsync(cliente);
         otra.GetProperty("usuarios")[0].GetProperty("email").GetString().ShouldBe(semilla.GetProperty("usuarios")[0].GetProperty("email").GetString());
         otra.GetProperty("usuarios")[0].GetProperty("claveTotp").GetString().ShouldNotBe(semilla.GetProperty("usuarios")[0].GetProperty("claveTotp").GetString());
-        (await Db(fabrica, db => db.Users.CountAsync())).ShouldBe(4);
+        (await Db(fabrica, db => db.Users.CountAsync())).ShouldBe(9);
     }
 
     [Fact]

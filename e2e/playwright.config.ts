@@ -4,22 +4,24 @@ import { URL_FRONTEND } from './soporte/entorno';
 const escritorio = { width: 1440, height: 900 };
 const laptop = { width: 1280, height: 720 };
 
-// Las pruebas @api no usan el navegador: basta con correrlas en un proyecto.
-const soloEnElPrimero = { grepInvert: /@api/ };
+// Las pruebas @api no usan el navegador: corren una vez, en su propio proyecto ("api", con Chromium),
+// y los proyectos de navegador las excluyen.
+const sinApi = { grepInvert: /@api/ };
 
 // Cada proyecto guarda sus trazas en su carpeta: npm run e2e corre un proyecto por comando y una
 // corrida no debe borrar los resultados de la anterior.
 const salida = (nombre: string) => ({ name: nombre, outputDir: `test-results/${nombre}` });
 
 const todos = [
-  { ...salida('chromium-escritorio'), use: { ...devices['Desktop Chrome'], viewport: escritorio } },
-  { ...salida('chromium-laptop'), use: { ...devices['Desktop Chrome'], viewport: laptop }, ...soloEnElPrimero },
+  { ...salida('api'), use: { ...devices['Desktop Chrome'], viewport: escritorio }, grep: /@api/ },
+  { ...salida('chromium-escritorio'), use: { ...devices['Desktop Chrome'], viewport: escritorio }, ...sinApi },
+  { ...salida('chromium-laptop'), use: { ...devices['Desktop Chrome'], viewport: laptop }, ...sinApi },
   // Safari: la administración puede usar Mac.
-  { ...salida('webkit-escritorio'), use: { ...devices['Desktop Safari'], viewport: escritorio }, ...soloEnElPrimero },
-  { ...salida('webkit-laptop'), use: { ...devices['Desktop Safari'], viewport: laptop }, ...soloEnElPrimero },
+  { ...salida('webkit-escritorio'), use: { ...devices['Desktop Safari'], viewport: escritorio }, ...sinApi },
+  { ...salida('webkit-laptop'), use: { ...devices['Desktop Safari'], viewport: laptop }, ...sinApi },
 ];
 
-// E2E_NAVEGADORES=chromium (el CI) limita los proyectos a los de ese navegador.
+// E2E_NAVEGADORES=chromium (el CI) limita los proyectos a los de ese navegador (el de api usa Chromium).
 const navegadores = process.env.E2E_NAVEGADORES?.split(',').map((n) => n.trim()).filter(Boolean);
 
 /**
@@ -33,6 +35,8 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: 0,
   timeout: 120_000,
+  // Ninguna corrida (un proyecto) debe pasar de 5 minutos: se corta a los 4,5.
+  globalTimeout: 270_000,
   expect: { timeout: 10_000 },
   reporter: [['list'], ['html', { open: 'never' }]],
   globalSetup: './soporte/preparacionGlobal.ts',
@@ -48,5 +52,7 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
   },
-  projects: navegadores?.length ? todos.filter((p) => navegadores.some((n) => p.name.startsWith(n))) : todos,
+  projects: navegadores?.length
+    ? todos.filter((p) => p.name === 'api' ? navegadores.includes('chromium') : navegadores.some((n) => p.name.startsWith(n)))
+    : todos,
 });

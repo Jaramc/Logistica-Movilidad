@@ -9,11 +9,11 @@ pantalla rota), **Baja** (texto, accesibilidad, comodidad).
 
 ## Resumen
 
-Hasta el bloque 4: 10 hallazgos, 0 críticos, 3 altos, 4 medios y 3 bajos. El resumen final, con la recomendación de
+Hasta el bloque 5 (parcial): 12 hallazgos, 1 crítico, 3 altos, 5 medios y 3 bajos. El resumen final, con la recomendación de
 qué corregir primero, se completa en el bloque 11.
 
-**Corregir primero (decidido):** H10 (los códigos de recuperación dejan de servir) y H08 (la cookie sirve después del
-logout).
+**Corregir primero (decidido):** H12 (un conductor cambia elementos ajenos; se corrige en `fix/ediciones-ajenas-sharepoint`),
+H10 (los códigos de recuperación dejan de servir) y H08 (la cookie sirve después del logout).
 
 Para ver por qué falla cada uno: `E2E_VER_HALLAZGOS=1 npx playwright test <archivo> --project=chromium-escritorio`.
 
@@ -31,6 +31,8 @@ Para ver por qué falla cada uno: `E2E_VER_HALLAZGOS=1 npx playwright test <arch
 | H08 | Alta · **corregir primero** | Iniciar sesión (contraseña + TOTP) → copiar la cookie `__Host-logistica` → cerrar sesión → usar la copia en otra sesión. | 401: la sesión cerrada ya no sirve. | 200 durante la vida de la cookie (30 min de inactividad, 8 h máximo). El logout solo la borra del navegador (`SignOutAsync`) y no cambia el security stamp. Quien la haya copiado (equipo compartido, proxy, malware) sigue entrando. | `ataque/autenticacion.spec.ts` › H08 |
 | H09 | Media | Revisor con sesión abierta → un Administrador lo desactiva → el revisor hace otra petición. | 401 en la siguiente petición. | 200 hasta 5 minutos más: desactivar cambia el security stamp, pero la cookie solo se revalida cada `Seguridad:IntervaloValidacionSesion` (5 min por defecto, como en producción). A los 5 min 30 s sí queda fuera (prueba aparte que pasa). | `ataque/autenticacion.spec.ts` › H09 |
 | H10 | Alta · **corregir primero** | Usuario con 10 códigos de recuperación → entra con uno → después intenta entrar con otro, distinto. | Cada código sirve una vez; los demás siguen sirviendo. | Después del primero, ninguno sirve (401), aunque el contador dice que quedan 9. `UsuarioStore` guarda los códigos como hash y sobrescribe `ReplaceCodesAsync`; `RedeemCodeAsync` de Identity le pasa los restantes, que ya son hashes, y se guarda el hash del hash. Quien perdió el teléfono y gastó un código queda sin respaldo; solo un Administrador puede reiniciar su 2FA. | `ataque/autenticacion.spec.ts` › H10 |
+| H11 | Media | Revisar o cargar una planilla con un archivo que Azure rechaza (4xx distinto de 429: imagen corrupta o que no es un documento). | 422 con un mensaje claro: el archivo no se pudo leer y hay que subir otro. Un rechazo permanente de Azure no es un error del servidor. | 502 "Servicio externo no disponible… Intente de nuevo más tarde": `GlobalExceptionHandler` convierte toda `RequestFailedException` en 502, también los rechazos permanentes, y reintentar no lo arregla. | `ataque/ocr.spec.ts` › H11 |
+| H12 | Crítica · **corregir primero** | Conductor A con un viaje abierto desde la app → el conductor B adjunta una foto de planilla al elemento del viaje de A y cambia su `EstadoApp` a `EnviadoARevision` → sincronización. | El cambio ajeno no se procesa, se audita y el viaje de A sigue Abierto. Igual con cualquier edición de un elemento ajeno (soportes, reportes, perfiles). | El viaje de A queda EnRevision con una planilla leída de la foto de B. Al procesar un viaje existente, la sincronización no comprueba quién hizo el cambio. Si B edita un soporte de A, el valor del sistema no cambia (se conserva la copia original), pero la auditoría no dice que lo editó otra persona. En el tenant las listas solo dejan editar lo propio (`WriteSecurity = 2`), pero no está verificado y el backend no tiene defensa propia. | `ataque/conductores.spec.ts` › H12 (2 pruebas) |
 
 ## Pendientes fuera de esta rama
 
@@ -51,6 +53,10 @@ Para ver por qué falla cada uno: `E2E_VER_HALLAZGOS=1 npx playwright test <arch
   Escenario: el viaje cierra a favor del conductor y la FIFO le descuenta primero el saldo inicial (−63.500). Luego
   un PagoEmpresa parcial (el viaje sigue Aprobado) y otro por el resto (Saldado). Aparte se registra un
   DescuentoNomina: la cuenta lo registra y el viaje sigue Saldado.
+
+- **Bloque 5, permisos (decidido):** registrar pagos y descuentos de nómina es solo del Administrador. También crear,
+  editar, dar saldo inicial y desactivar conductores y vehículos. La API tiene razón; los botones que la interfaz
+  muestra a otros roles son hallazgos de interfaz.
 
 ## Por vigilar
 

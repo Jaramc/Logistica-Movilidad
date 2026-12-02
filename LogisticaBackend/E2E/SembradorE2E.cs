@@ -29,12 +29,21 @@ public static class SembradorE2E
     public const string SemillaMinima = "minima";
     public const string SemillaVacia = "vacia";
 
+    /// <summary>
+    /// Varios usuarios por rol: las pruebas que vuelven a iniciar sesión usan otro en vez de esperar
+    /// el siguiente código TOTP (el backend no acepta dos veces el mismo).
+    /// </summary>
     private static readonly (string Rol, string Email, string Nombre)[] UsuariosMinimos =
     [
         (Roles.Administrador, "administrador1@e2e.test", "Administradora Uno E2E"),
         (Roles.Administrador, "administrador2@e2e.test", "Administrador Dos E2E"),
+        (Roles.Administrador, "administrador3@e2e.test", "Administradora Tres E2E"),
+        (Roles.Administrador, "administrador4@e2e.test", "Administrador Cuatro E2E"),
         (Roles.Revisor, "revisor1@e2e.test", "Revisora Uno E2E"),
+        (Roles.Revisor, "revisor2@e2e.test", "Revisor Dos E2E"),
+        (Roles.Revisor, "revisor3@e2e.test", "Revisora Tres E2E"),
         (Roles.Consulta, "consulta1@e2e.test", "Consulta Uno E2E"),
+        (Roles.Consulta, "consulta2@e2e.test", "Consulta Dos E2E"),
     ];
 
     private static readonly (string Nombre, string Cedula, string Cuenta)[] ConductoresMinimos =

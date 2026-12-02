@@ -28,6 +28,11 @@ let archivoActual: { clave: string; semilla: Semilla; sesiones: Map<string, stri
 interface Opciones {
   /** Sesión de la página principal (`page`). Se elige con test.use({ rol: 'revisor' }). */
   rol: RolPrueba;
+  /**
+   * true: la base se reinicia antes de cada prueba (no solo de cada archivo). Para archivos cuyas
+   * pruebas dejarían estado que choca con la siguiente (viajes abiertos, cuentas bloqueadas…).
+   */
+  semillaPorPrueba: boolean;
 }
 
 interface Fixtures {
@@ -93,6 +98,7 @@ async function estadoDeSesion(
 
 export const test = base.extend<Opciones & Fixtures, FixturesWorker>({
   rol: ['anonimo', { option: true }],
+  semillaPorPrueba: [false, { option: true }],
 
   api: [
     async ({}, use) => {
@@ -104,8 +110,8 @@ export const test = base.extend<Opciones & Fixtures, FixturesWorker>({
   ],
 
   semilla: [
-    async ({ api }, use, info) => {
-      const clave = `${info.project.name}|${info.file}`;
+    async ({ api, semillaPorPrueba }, use, info) => {
+      const clave = `${info.project.name}|${info.file}${semillaPorPrueba ? `|${info.testId}|${info.retry}` : ''}`;
       if (archivoActual?.clave !== clave) {
         if (archivoActual) for (const ruta of archivoActual.sesiones.values()) rmSync(ruta, { force: true });
         archivoActual = { clave, semilla: await api.reiniciar('minima'), sesiones: new Map() };

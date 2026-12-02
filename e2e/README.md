@@ -59,7 +59,7 @@ E2E_NAVEGADORES=chromium npm run e2e   # solo Chromium (el CI)
 ```
 
 - Proyectos: Chromium y WebKit, cada uno a 1440×900 y a 1280×720. Un solo worker: todos comparten la base.
-  Las pruebas con la etiqueta `@api` no usan el navegador y corren solo en `chromium-escritorio`.
+  Las pruebas con la etiqueta `@api` no usan el navegador: corren una vez, en el proyecto `api` (`npm run e2e:api`).
 - Cada archivo empieza con la base reiniciada y la semilla mínima (fixture automático `semilla`).
 - `test.use({ rol: 'revisor' })` hace que `page` tenga la sesión de ese rol. La primera vez se inicia sesión por la
   interfaz, con el TOTP calculado con `otplib` a la hora del servidor, y se guarda el `storageState` hasta que
@@ -78,3 +78,8 @@ E2E_NAVEGADORES=chromium npm run e2e   # solo Chromium (el CI)
 - `ApiPanel` llama a la API con la sesión de la página y el token CSRF: para verificar lo que quedó guardado.
 - Hallazgos: cada prueba de un hallazgo está marcada con `test.fail()`. `E2E_VER_HALLAZGOS=1` quita esas marcas para
   ver por qué falla cada uno.
+- `test.use({ semillaPorPrueba: true })` reinicia la base antes de cada prueba del archivo (no solo al empezarlo):
+  para pruebas que dejan estado que choca con la siguiente, como viajes abiertos o cuentas bloqueadas.
+- **WebKit necesita la pantalla del Mac desbloqueada.** Con la pantalla bloqueada, los clics de WebKit fallan con
+  "`<html>` intercepts pointer events" aunque la página esté bien. Chromium y el proyecto `api` sí corren.
+- Cada corrida (un proyecto) se corta a los 4,5 minutos (`globalTimeout`).

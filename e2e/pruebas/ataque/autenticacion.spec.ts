@@ -13,8 +13,8 @@ import { codigoTotp, codigoTotpEn } from '../../soporte/totp';
  * para que los contadores empiecen en cero (la base y las llaves de las sesiones se conservan).
  * Todas las peticiones de login salen de la misma IP (127.0.0.1): cada prueba cabe en 5 intentos.
  *
- * Las pruebas con la etiqueta @api no usan el navegador: corren solo en chromium-escritorio
- * (grepInvert en playwright.config.ts). La de las cookies corre en los 4 proyectos.
+ * Las pruebas con la etiqueta @api no usan el navegador: corren una vez, en el proyecto "api"
+ * (playwright.config.ts). La de las cookies corre en los 4 proyectos de navegador.
  */
 
 /** E2E_VER_HALLAZGOS=1 quita los test.fail() para ver por qué falla cada hallazgo. */
@@ -26,12 +26,21 @@ const RUTAS_DE_ACCESO = new Set(['/api/auth/antiforgery', '/api/auth/login', '/a
 test.beforeEach(() => reiniciarBackend({ limitesProduccion: true }));
 test.afterAll(() => reiniciarBackend());
 
-/** Sesión completa por la API: contraseña y TOTP (2 intentos del límite por IP). */
-async function sesionApi(guardias: Guardias, usuario: UsuarioSembrado, api: ApiE2E): Promise<ClienteHttp> {
+/**
+ * Sesión completa por la API: contraseña y segundo factor (2 intentos del límite por IP).
+ * Ningún usuario usa dos códigos TOTP en este archivo (no se espera el siguiente código): cada
+ * prueba usa usuarios distintos y, para un segundo inicio de sesión, el primer código de
+ * recuperación (por H10, solo el primero es confiable).
+ *
+ * Usuarios: administrador 0 (auditoría), 1 (se bloquea), 2 y 3; revisor 0, 1 y 2; consulta 0 y 1.
+ */
+async function sesionApi(guardias: Guardias, usuario: UsuarioSembrado, api: ApiE2E, metodo: 'totp' | 'recuperacion' = 'totp'): Promise<ClienteHttp> {
   const cliente = await ClienteHttp.crear(guardias);
   const r1 = await cliente.login(usuario.email, usuario.password);
   expect(r1.status(), await r1.text()).toBe(200);
-  const r2 = await cliente.login2fa(await codigoTotp(usuario.claveTotp, api));
+  const r2 = metodo === 'totp'
+    ? await cliente.login2fa(await codigoTotp(usuario.claveTotp, api))
+    : await cliente.loginRecuperacion(usuario.codigosRecuperacion[0]!);
   expect(r2.status(), await r2.text()).toBe(200);
   return cliente;
 }
@@ -71,13 +80,13 @@ test('contraseña errada repetida: bloquea la cuenta, limita las peticiones y no
 });
 
 test('el mensaje de error es el mismo para un correo inexistente, una contraseña errada y un usuario inactivo', { tag: '@api' }, async ({ api, usuario, guardias }) => {
-  const admin = await sesionApi(guardias, usuario('administrador'), api);
-  const consulta = usuario('consulta');
+  const admin = await sesionApi(guardias, usuario('administrador', 2), api);
+  const consulta = usuario('consulta', 1);
   expect((await admin.enviar('PUT', `/api/usuarios/${consulta.id}/estado`, { activo: false })).status()).toBe(200);
 
   const cliente = await ClienteHttp.crear(guardias);
   const inexistente = await cliente.login(`nadie-${randomUUID()}@e2e.test`, 'una contraseña cualquiera');
-  const errada = await cliente.login(usuario('revisor').email, 'contraseña equivocada');
+  const errada = await cliente.login(usuario('revisor', 2).email, 'contraseña equivocada');
   const inactivo = await cliente.login(consulta.email, consulta.password);
   for (const r of [inexistente, errada, inactivo]) expect(r.status()).toBe(401);
   expect(await problemaSinTraza(errada)).toBe(await problemaSinTraza(inexistente));
@@ -168,7 +177,7 @@ test('H10 · después de usar un código de recuperación, los demás siguen sir
   // restantes, que ya son hashes: se guarda el hash del hash y ninguno vuelve a servir (aunque
   // CountRecoveryCodesAsync siga diciendo que quedan 9).
   test.fail(marcarHallazgo, 'H10: después del primer código, los demás dejan de servir.');
-  const consulta = usuario('consulta');
+  const consulta = usuario('consulta', 1);
   for (const codigo of consulta.codigosRecuperacion.slice(1, 3)) {
     const cliente = await ClienteHttp.crear(guardias);
     expect((await cliente.login(consulta.email, consulta.password)).status()).toBe(200);
@@ -177,7 +186,7 @@ test('H10 · después de usar un código de recuperación, los demás siguen sir
 });
 
 test('la cookie de sesión es HttpOnly, Secure y SameSite=Strict, y __Host- (sin dominio)', async ({ page, api, usuario }) => {
-  await iniciarSesionPorInterfaz(page, usuario('revisor'), api);
+  await iniciarSesionPorInterfaz(page, usuario('revisor', 1), api);
   const cookies = await page.context().cookies();
   for (const nombre of [COOKIE_SESION, '__Host-logistica-af']) {
     const c = cookies.find((x) => x.name === nombre);
@@ -201,7 +210,7 @@ test('H08 · después de cerrar sesión, la cookie anterior ya no sirve', { tag:
   // H08: el logout solo borra la cookie en el navegador (SignOutAsync) y no cambia el security stamp.
   // Quien haya copiado la cookie sigue entrando hasta que venza (30 min de inactividad, 8 h máximo).
   test.fail(marcarHallazgo, 'H08: la cookie sigue sirviendo después del logout.');
-  const cliente = await sesionApi(guardias, usuario('revisor'), api);
+  const cliente = await sesionApi(guardias, usuario('administrador', 3), api);
   const copia = (await cliente.cookies()).filter((c) => c.name.startsWith('__Host-logistica'));
   expect((await cliente.logout()).status()).toBe(204);
   expect((await cliente.get('/api/auth/me')).status()).toBe(401);
@@ -211,7 +220,7 @@ test('H08 · después de cerrar sesión, la cookie anterior ya no sirve', { tag:
 });
 
 test('sin fijación de sesión: la cookie cambia al iniciar sesión y una impuesta antes no sirve', { tag: '@api' }, async ({ api, usuario, guardias }) => {
-  const revisor = usuario('revisor');
+  const revisor = usuario('revisor', 2);
   const impuesta = 'CfDJ8' + randomUUID().replace(/-/g, '');
   const cliente = await ClienteHttp.crear(guardias, [{ name: COOKIE_SESION, value: impuesta }]);
   expect((await cliente.get('/api/auth/me')).status()).toBe(401);
@@ -230,7 +239,7 @@ test('sin fijación de sesión: la cookie cambia al iniciar sesión y una impues
   expect((await conImpuesta.get('/api/auth/me')).status()).toBe(401);
   const otra = await ClienteHttp.crear(guardias);
   expect((await otra.login(revisor.email, revisor.password)).status()).toBe(200);
-  expect((await otra.login2fa(await codigoTotp(revisor.claveTotp, api))).status()).toBe(200);
+  expect((await otra.loginRecuperacion(revisor.codigosRecuperacion[0]!)).status()).toBe(200);
   expect(await otra.cookie(COOKIE_SESION)).not.toBe(sesion);
 });
 
@@ -240,10 +249,10 @@ test('H09 · un usuario desactivado pierde su sesión abierta en la siguiente pe
   // sesión abierta sigue funcionando.
   test.fail(marcarHallazgo, 'H09: la sesión sigue hasta 5 minutos después de desactivar.');
   const revisor = usuario('revisor');
-  const sesionRevisor = await sesionApi(guardias, revisor, api);
+  const sesionRevisor = await sesionApi(guardias, revisor, api, 'recuperacion');
   expect((await sesionRevisor.get('/api/viajes')).status()).toBe(200);
 
-  const admin = await sesionApi(guardias, usuario('administrador'), api);
+  const admin = await sesionApi(guardias, usuario('administrador', 2), api, 'recuperacion');
   expect((await admin.enviar('PUT', `/api/usuarios/${revisor.id}/estado`, { activo: false })).status()).toBe(200);
 
   try {
@@ -254,9 +263,9 @@ test('H09 · un usuario desactivado pierde su sesión abierta en la siguiente pe
 });
 
 test('un usuario desactivado pierde su sesión a más tardar en el intervalo de validación (5 min)', { tag: '@api' }, async ({ api, usuario, guardias }) => {
-  const revisor = usuario('revisor');
-  const sesionRevisor = await sesionApi(guardias, revisor, api);
-  const admin = await sesionApi(guardias, usuario('administrador'), api);
+  const revisor = usuario('revisor', 1);
+  const sesionRevisor = await sesionApi(guardias, revisor, api, 'recuperacion');
+  const admin = await sesionApi(guardias, usuario('administrador', 3), api, 'recuperacion');
   expect((await admin.enviar('PUT', `/api/usuarios/${revisor.id}/estado`, { activo: false })).status()).toBe(200);
 
   await api.avanzarReloj('00:05:30');

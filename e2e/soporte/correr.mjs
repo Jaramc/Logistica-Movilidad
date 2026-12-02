@@ -8,9 +8,11 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
-const proyectos = ['chromium-escritorio', 'chromium-laptop', 'webkit-escritorio', 'webkit-laptop'];
+const proyectos = ['api', 'chromium-escritorio', 'chromium-laptop', 'webkit-escritorio', 'webkit-laptop'];
 const navegadores = process.env.E2E_NAVEGADORES?.split(',').map((n) => n.trim()).filter(Boolean);
-const elegidos = navegadores?.length ? proyectos.filter((p) => navegadores.some((n) => p.startsWith(n))) : proyectos;
+const elegidos = navegadores?.length
+  ? proyectos.filter((p) => (p === 'api' ? navegadores.includes('chromium') : navegadores.some((n) => p.startsWith(n))))
+  : proyectos;
 const extra = process.argv.slice(2);
 
 const ejecutar = (comando, argumentos) => spawnSync(comando, argumentos, { cwd: raiz, stdio: 'inherit' }).status ?? 1;
@@ -22,7 +24,7 @@ const resultados = [];
 try {
   for (const proyecto of elegidos) {
     const inicio = Date.now();
-    const codigo = ejecutar('npx', ['playwright', 'test', `--project=${proyecto}`, ...extra]);
+    const codigo = ejecutar('npx', ['playwright', 'test', `--project=${proyecto}`, '--pass-with-no-tests', ...extra]);
     resultados.push({ proyecto, codigo, segundos: Math.round((Date.now() - inicio) / 1000) });
   }
 } finally {
