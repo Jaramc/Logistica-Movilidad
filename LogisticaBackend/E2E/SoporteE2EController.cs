@@ -144,6 +144,20 @@ public sealed class SoporteE2EController(
         return Reloj();
     }
 
+    // ---------- OpenAPI ----------
+
+    /// <summary>
+    /// El documento OpenAPI de la API (Swashbuckle), que fuera de Development no se publica. Lo usan
+    /// las pruebas que recorren todos los endpoints (sesión a medias, matriz de permisos, fuzz).
+    /// </summary>
+    [HttpGet("openapi")]
+    public async Task<IActionResult> OpenApi([FromServices] Swashbuckle.AspNetCore.Swagger.ISwaggerProvider swagger)
+    {
+        var documento = swagger.GetSwagger("v1");
+        var json = await Microsoft.OpenApi.OpenApiSerializableExtensions.SerializeAsJsonAsync(documento, Microsoft.OpenApi.OpenApiSpecVersion.OpenApi3_0);
+        return Content(json, "application/json");
+    }
+
     // ---------- Archivos de prueba ----------
 
     [HttpGet("archivos")]

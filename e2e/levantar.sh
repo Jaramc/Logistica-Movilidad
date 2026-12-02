@@ -45,6 +45,9 @@ LOGISTICA_E2E_SECRETO=$SECRETO
 E2E_URL_FRONTEND=$URL_FRONTEND
 E2E_URL_BACKEND=$URL_BACKEND
 EOF
+cat > "$ESTADO/backend.env" <<EOF
+E2E_POSTGRES_PASSWORD=$E2E_POSTGRES_PASSWORD
+EOF
 umask 022
 
 esperar() { # esperar <descripción> <segundos> <comando...>
@@ -75,19 +78,7 @@ else
 fi
 
 echo "4/4 Backend ($URL_BACKEND) y frontend ($URL_FRONTEND)"
-(
-  cd "$RAIZ/LogisticaBackend"
-  ASPNETCORE_ENVIRONMENT=E2E \
-  ASPNETCORE_URLS="$URL_BACKEND" \
-  ConnectionStrings__DefaultConnection="Host=127.0.0.1;Port=5433;Database=logistica_e2e;Username=e2e;Password=$E2E_POSTGRES_PASSWORD" \
-  Almacen__Ruta="$ESTADO/almacen-e2e" \
-  Seguridad__RutaClavesDataProtection="$ESTADO/claves-dp" \
-  SharePoint__Habilitado=false \
-  E2E__RutaFixtures="$RAIZ/LogisticaBackend.Tests/Fixtures" \
-  LOGISTICA_E2E_SECRETO="$SECRETO" \
-    nohup dotnet bin/Release/net10.0/LogisticaBackend.dll >"$ESTADO/backend.log" 2>&1 &
-  echo $! >"$ESTADO/backend.pid"
-)
+"$RAIZ/e2e/backend.sh" arrancar
 (
   cd "$RAIZ/LogisticaFrontend"
   VITE_PROXY_TARGET="$URL_BACKEND" \
@@ -97,10 +88,6 @@ echo "4/4 Backend ($URL_BACKEND) y frontend ($URL_FRONTEND)"
   echo $! >"$ESTADO/frontend.pid"
 )
 
-if ! esperar "backend /health/ready" 120 curl -fsS "$URL_BACKEND/health/ready"; then
-  tail -n 40 "$ESTADO/backend.log" >&2
-  exit 1
-fi
 if ! esperar "frontend y proxy /api" 60 curl -fsSk -o /dev/null "$URL_FRONTEND/api/auth/antiforgery"; then
   tail -n 40 "$ESTADO/frontend.log" >&2
   exit 1

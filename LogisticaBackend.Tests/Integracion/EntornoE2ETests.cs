@@ -144,6 +144,7 @@ public class EntornoE2ETests(PostgresFixture postgres)
         semilla.GetProperty("conductores").GetArrayLength().ShouldBe(3);
         semilla.GetProperty("conductores").EnumerateArray().ShouldAllBe(c => c.GetProperty("cuentaMicrosoft").GetString()!.EndsWith("@e2e.test"));
         semilla.GetProperty("vehiculos").GetArrayLength().ShouldBe(3);
+        semilla.GetProperty("usuarios").EnumerateArray().ShouldAllBe(u => u.GetProperty("codigosRecuperacion").GetArrayLength() == 10);
         (await cliente.GetFromJsonAsync<JsonElement>(RutaReloj)).GetProperty("desfase").GetString().ShouldBe("00:00:00");
 
         // Las 3 de la semilla, publicadas en el sitio, además de las que siembra la migración de catálogos.
@@ -247,6 +248,19 @@ public class EntornoE2ETests(PostgresFixture postgres)
 
         (await e2e.PostAsync("/api/_e2e/reloj", JsonContent.Create(new { desfase = "00:00:00" }))).EnsureSuccessStatusCode();
         (fabrica.Services.GetRequiredService<TimeProvider>().GetUtcNow() - DateTimeOffset.UtcNow).Duration().ShouldBeLessThan(TimeSpan.FromMinutes(1));
+    }
+
+    [Fact]
+    public async Task OpenApi_DevuelveElDocumentoSinLasRutasDeSoporte()
+    {
+        await using var fabrica = FabricaEntorno.E2E(postgres);
+        using var e2e = fabrica.ClienteE2E(FabricaEntorno.SecretoE2E);
+
+        var documento = await e2e.GetFromJsonAsync<JsonElement>("/api/_e2e/openapi");
+        var rutas = documento.GetProperty("paths").EnumerateObject().Select(p => p.Name).ToList();
+        rutas.Count.ShouldBeGreaterThan(40);
+        rutas.ShouldContain("/api/viajes/{id}/aprobar");
+        rutas.ShouldNotContain(r => r.StartsWith("/api/_e2e", StringComparison.Ordinal));
     }
 
     [Fact]

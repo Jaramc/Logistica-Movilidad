@@ -10,6 +10,7 @@ export interface UsuarioSembrado {
   nombre: string;
   password: string;
   claveTotp: string;
+  codigosRecuperacion: string[];
 }
 
 export interface ConductorSembrado {
@@ -107,6 +108,11 @@ export class ApiE2E {
     const r = await this.http.get(`archivos/${nombre}`);
     if (!r.ok()) throw new Error(`No existe el archivo de prueba ${nombre}.`);
     return r.body();
+  }
+
+  /** Documento OpenAPI 3.0 de la API (Swashbuckle). */
+  openapi(): Promise<{ paths: Record<string, Record<string, unknown>> }> {
+    return this.json(this.http.get('openapi'));
   }
 
   placas(): Promise<Record<string, number>> {

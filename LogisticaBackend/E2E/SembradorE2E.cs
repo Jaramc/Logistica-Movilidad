@@ -6,7 +6,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LogisticaBackend.E2E;
 
-public sealed record UsuarioSembradoE2E(Guid Id, string Rol, string Email, string Nombre, string Password, string ClaveTotp);
+public sealed record UsuarioSembradoE2E(Guid Id, string Rol, string Email, string Nombre, string Password, string ClaveTotp,
+    IReadOnlyList<string> CodigosRecuperacion);
 
 public sealed record ConductorSembradoE2E(int Id, string Codigo, string Nombre, string Cedula, Guid EntraObjectId, string CuentaMicrosoft);
 
@@ -20,7 +21,7 @@ public sealed record SemillaE2E(
 
 /// <summary>
 /// Semilla del entorno E2E. Todo es ficticio (dominio .test, cédulas y placas inventadas). Las
-/// contraseñas y las claves TOTP se generan en cada reinicio y solo viajan en la respuesta al
+/// contraseñas, las claves TOTP y los códigos de recuperación se generan en cada reinicio y solo viajan en la respuesta al
 /// proceso de pruebas local; no quedan escritas en ningún archivo.
 /// </summary>
 public static class SembradorE2E
@@ -103,7 +104,9 @@ public static class SembradorE2E
         var clave = await um.GetAuthenticatorKeyAsync(usuario)
             ?? throw new InvalidOperationException($"E2E: no se generó la clave TOTP de {email}.");
         Exigir(await um.SetTwoFactorEnabledAsync(usuario, true), email);
-        return new UsuarioSembradoE2E(usuario.Id, rol, email, nombre, password, clave);
+        var codigos = (await um.GenerateNewTwoFactorRecoveryCodesAsync(usuario, 10))?.ToList()
+            ?? throw new InvalidOperationException($"E2E: no se generaron los códigos de recuperación de {email}.");
+        return new UsuarioSembradoE2E(usuario.Id, rol, email, nombre, password, clave, codigos);
     }
 
     private static void Exigir(IdentityResult resultado, string email)

@@ -4,12 +4,19 @@ import { URL_FRONTEND } from './soporte/entorno';
 const escritorio = { width: 1440, height: 900 };
 const laptop = { width: 1280, height: 720 };
 
+// Las pruebas @api no usan el navegador: basta con correrlas en un proyecto.
+const soloEnElPrimero = { grepInvert: /@api/ };
+
+// Cada proyecto guarda sus trazas en su carpeta: npm run e2e corre un proyecto por comando y una
+// corrida no debe borrar los resultados de la anterior.
+const salida = (nombre: string) => ({ name: nombre, outputDir: `test-results/${nombre}` });
+
 const todos = [
-  { name: 'chromium-escritorio', use: { ...devices['Desktop Chrome'], viewport: escritorio } },
-  { name: 'chromium-laptop', use: { ...devices['Desktop Chrome'], viewport: laptop } },
+  { ...salida('chromium-escritorio'), use: { ...devices['Desktop Chrome'], viewport: escritorio } },
+  { ...salida('chromium-laptop'), use: { ...devices['Desktop Chrome'], viewport: laptop }, ...soloEnElPrimero },
   // Safari: la administración puede usar Mac.
-  { name: 'webkit-escritorio', use: { ...devices['Desktop Safari'], viewport: escritorio } },
-  { name: 'webkit-laptop', use: { ...devices['Desktop Safari'], viewport: laptop } },
+  { ...salida('webkit-escritorio'), use: { ...devices['Desktop Safari'], viewport: escritorio }, ...soloEnElPrimero },
+  { ...salida('webkit-laptop'), use: { ...devices['Desktop Safari'], viewport: laptop }, ...soloEnElPrimero },
 ];
 
 // E2E_NAVEGADORES=chromium (el CI) limita los proyectos a los de ese navegador.

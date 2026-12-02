@@ -5,10 +5,14 @@
   "type": "module",
   "description": "Pruebas de punta a punta y de ataque del panel administrativo (PROMPT_E2E). Solo contra el entorno local de e2e/levantar.sh.",
   "scripts": {
-    "e2e": "playwright test",
-    "e2e:feliz": "playwright test pruebas/feliz --pass-with-no-tests",
-    "e2e:ataque": "playwright test pruebas/ataque --pass-with-no-tests",
-    "e2e:arnes": "playwright test pruebas/arnes",
+    "e2e": "node soporte/correr.mjs",
+    "e2e:chromium-escritorio": "playwright test --project=chromium-escritorio",
+    "e2e:chromium-laptop": "playwright test --project=chromium-laptop",
+    "e2e:webkit-escritorio": "playwright test --project=webkit-escritorio",
+    "e2e:webkit-laptop": "playwright test --project=webkit-laptop",
+    "e2e:feliz": "node soporte/correr.mjs pruebas/feliz",
+    "e2e:ataque": "node soporte/correr.mjs pruebas/ataque",
+    "e2e:arnes": "node soporte/correr.mjs pruebas/arnes",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

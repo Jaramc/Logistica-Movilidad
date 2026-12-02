@@ -51,13 +51,15 @@ por ejemplo, `LimitePeticiones__LoginPorIp=5` y `LimitePeticiones__LoginPorUsuar
 
 ```bash
 cd e2e && npm ci && npx playwright install chromium webkit
-npm run e2e            # todo; si el entorno no está levantado, lo levanta y lo apaga al final
-npm run e2e:feliz      # pruebas/feliz
-npm run e2e:ataque     # pruebas/ataque
+npm run e2e            # todo, una corrida por proyecto; si el entorno no está levantado, lo levanta y lo apaga al final
+npm run e2e:feliz      # pruebas/feliz (por proyecto)
+npm run e2e:ataque     # pruebas/ataque (por proyecto)
+npm run e2e:webkit-laptop              # un solo proyecto (el entorno debe estar levantado o lo levanta)
 E2E_NAVEGADORES=chromium npm run e2e   # solo Chromium (el CI)
 ```
 
 - Proyectos: Chromium y WebKit, cada uno a 1440×900 y a 1280×720. Un solo worker: todos comparten la base.
+  Las pruebas con la etiqueta `@api` no usan el navegador y corren solo en `chromium-escritorio`.
 - Cada archivo empieza con la base reiniciada y la semilla mínima (fixture automático `semilla`).
 - `test.use({ rol: 'revisor' })` hace que `page` tenga la sesión de ese rol. La primera vez se inicia sesión por la
   interfaz, con el TOTP calculado con `otplib` a la hora del servidor, y se guarda el `storageState` hasta que

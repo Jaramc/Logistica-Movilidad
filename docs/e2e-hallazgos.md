@@ -9,10 +9,13 @@ pantalla rota), **Baja** (texto, accesibilidad, comodidad).
 
 ## Resumen
 
-Hasta el bloque 3: 7 hallazgos, 0 críticos, 1 alto, 3 medios y 3 bajos. El resumen final, con la recomendación de
+Hasta el bloque 4: 10 hallazgos, 0 críticos, 3 altos, 4 medios y 3 bajos. El resumen final, con la recomendación de
 qué corregir primero, se completa en el bloque 11.
 
-Para ver por qué falla cada uno: `E2E_VER_HALLAZGOS=1 npx playwright test pruebas/feliz/hallazgos-flujo.spec.ts`.
+**Corregir primero (decidido):** H10 (los códigos de recuperación dejan de servir) y H08 (la cookie sirve después del
+logout).
+
+Para ver por qué falla cada uno: `E2E_VER_HALLAZGOS=1 npx playwright test <archivo> --project=chromium-escritorio`.
 
 ## Hallazgos
 
@@ -25,6 +28,9 @@ Para ver por qué falla cada uno: `E2E_VER_HALLAZGOS=1 npx playwright test prueb
 | H05 | Media | Cualquier campo de dinero con valor (p. ej., "Valor aceptado" al aceptar un soporte, con $ 120.000) → entrar con Tab o con clic y escribir 100000 enseguida. | Queda $ 100.000. | En Chromium, $ 120.000.100.000 (pegado al anterior) o $ 0 si una tecla cae entre dos eventos. Al recibir el foco, `MoneyInput` cambia el texto y selecciona todo en un `setTimeout`: las teclas que llegan antes (equipo lento, teclas en cola) se pegan al valor anterior. En WebKit no se reprodujo. Clic, Fin y escribir agrega al final, como cualquier campo de texto: no es parte del hallazgo. | `feliz/hallazgos-flujo.spec.ts` › H05 |
 | H06 | Media | Viaje abierto → Registrar traslado → valor 18.700.000 (un cero de más) → Guardar. | El panel pide confirmación para un valor fuera de lo usual (o tiene un tope más realista). | Se guarda sin aviso. Los topes del servidor son amplios: 20.000.000 por traslado, pago, flete o soporte, y ±100.000.000 en saldo inicial y ajustes. Igual en pagos. En justificaciones el tope es la diferencia de la categoría, que puede ser absurda si la planilla lo es. Los ajustes no tienen pantalla, solo API. | `feliz/hallazgos-flujo.spec.ts` › H06 |
 | H07 | Baja | Detalle de un viaje abierto en el panel → el conductor sube un soporte y corre la sincronización. | El panel muestra lo nuevo solo, a más tardar en el intervalo de sincronización. | No aparece hasta recargar: `refetchOnWindowFocus` está en `false` y no hay consulta periódica (solo el indicador de sincronización, cada 60 s). | `feliz/hallazgos-flujo.spec.ts` › H07 |
+| H08 | Alta · **corregir primero** | Iniciar sesión (contraseña + TOTP) → copiar la cookie `__Host-logistica` → cerrar sesión → usar la copia en otra sesión. | 401: la sesión cerrada ya no sirve. | 200 durante la vida de la cookie (30 min de inactividad, 8 h máximo). El logout solo la borra del navegador (`SignOutAsync`) y no cambia el security stamp. Quien la haya copiado (equipo compartido, proxy, malware) sigue entrando. | `ataque/autenticacion.spec.ts` › H08 |
+| H09 | Media | Revisor con sesión abierta → un Administrador lo desactiva → el revisor hace otra petición. | 401 en la siguiente petición. | 200 hasta 5 minutos más: desactivar cambia el security stamp, pero la cookie solo se revalida cada `Seguridad:IntervaloValidacionSesion` (5 min por defecto, como en producción). A los 5 min 30 s sí queda fuera (prueba aparte que pasa). | `ataque/autenticacion.spec.ts` › H09 |
+| H10 | Alta · **corregir primero** | Usuario con 10 códigos de recuperación → entra con uno → después intenta entrar con otro, distinto. | Cada código sirve una vez; los demás siguen sirviendo. | Después del primero, ninguno sirve (401), aunque el contador dice que quedan 9. `UsuarioStore` guarda los códigos como hash y sobrescribe `ReplaceCodesAsync`; `RedeemCodeAsync` de Identity le pasa los restantes, que ya son hashes, y se guarda el hash del hash. Quien perdió el teléfono y gastó un código queda sin respaldo; solo un Administrador puede reiniciar su 2FA. | `ataque/autenticacion.spec.ts` › H10 |
 
 ## Pendientes fuera de esta rama
 
