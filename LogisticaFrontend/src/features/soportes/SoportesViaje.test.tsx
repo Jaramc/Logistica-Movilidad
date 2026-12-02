@@ -22,7 +22,7 @@ const SOPORTE: Soporte = {
   justificacionAceptacion: null, aceptadoPor: null, aceptadoEn: null, motivoRechazo: null, rechazadoPor: null, rechazadoEn: null,
   editadoDespuesDeEnviar: true, version: 777,
   archivos: [{ id: 5, nombreArchivo: 'peaje.jpg', contentType: 'image/jpeg', tamanoBytes: 1000, url: '/api/soportes/11/archivos/5', original: true }],
-  marcas: [{ tipo: 'ValorDistinto', detalle: 'El conductor escribió $20.000 y se leyó $18.700.' }],
+  marcas: [{ tipo: 'A16', detalle: 'Soporte #1: el conductor escribió $20.000 y se leyó $18.700.' }],
 };
 
 function datos(cambios: Partial<SoportesViajeDatos> = {}): SoportesViajeDatos {

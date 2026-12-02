@@ -46,7 +46,7 @@ Al cierre del ajuste de auditoría duplicada: backend 599/599 pruebas y frontend
 ### Sincronización y publicación
 - Los fallos transitorios (429, 5xx, red) no avanzan el deltaLink; un 4xx sí avanza y queda auditado.
 - La publicación escribe solo los campos que cambiaron, guardando el hash en la tabla `publicaciones_elementos` (aparte, para no tocar el `xmin` de viajes, soportes y reportes). Así no se gastan las 100 versiones de SharePoint, que son la evidencia de lo que hizo el conductor.
-- `SaldoEstimado` suma solo soportes aceptados o leídos; es informativo (el saldo sigue saliendo de la planilla menos los traslados).
+- `SaldoEstimado`: en esta fase sumaba solo soportes aceptados o leídos menos los traslados. **Desactualizado desde la Fase 3 (bloque 1):** ahora es la misma conciliación del cierre (soportes aceptados o leídos + porcentaje del flete + justificado − traslados). Ver `docs/fase3-estado.md`.
 - Guardar una planilla también encola una publicación, porque cambia el estado del viaje que ve el conductor.
 
 ### Soportes incompletos (`Listo`)

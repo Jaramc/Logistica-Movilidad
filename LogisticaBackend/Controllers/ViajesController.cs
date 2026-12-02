@@ -20,9 +20,16 @@ public class ViajesController : ControllerBase
     private readonly ICuentaConductorService _cuenta;
     private readonly IAuditoriaService _auditoria;
     private readonly TimeProvider _reloj;
+    private readonly IReevaluadorAlertas _alertas;
+    private readonly Services.Expedientes.IExpedienteService _expedientes;
+    private readonly ILogger<ViajesController> _log;
 
-    public ViajesController(AppDbContext db, ICuentaConductorService cuenta, IAuditoriaService auditoria, TimeProvider reloj)
+    public ViajesController(AppDbContext db, ICuentaConductorService cuenta, IAuditoriaService auditoria, TimeProvider reloj,
+        IReevaluadorAlertas alertas, Services.Expedientes.IExpedienteService expedientes, ILogger<ViajesController> log)
     {
+        _alertas = alertas;
+        _expedientes = expedientes;
+        _log = log;
         _db = db;
         _cuenta = cuenta;
         _auditoria = auditoria;
@@ -40,7 +47,12 @@ public class ViajesController : ControllerBase
         {
             query = query.Where(v => v.Estado == estado);
         }
+        if (!string.IsNullOrWhiteSpace(consulta.Semaforo) && Enum.TryParse<Semaforo>(consulta.Semaforo, out var semaforo))
+        {
+            query = query.Where(v => v.Semaforo == semaforo);
+        }
         if (consulta.ConductorId is { } conductorId) query = query.Where(v => v.ConductorId == conductorId);
+        if (consulta.VehiculoId is { } vehiculoId) query = query.Where(v => v.VehiculoId == vehiculoId);
         if (!string.IsNullOrWhiteSpace(consulta.Placa))
         {
             var placa = Domain.Services.Placa.Normalizar(consulta.Placa);
@@ -59,7 +71,8 @@ public class ViajesController : ControllerBase
             .Select(v => new ViajeResumenDto(
                 v.Id, v.ConductorId, v.Conductor!.Codigo, v.Conductor.NombreCompleto, v.VehiculoId, v.Vehiculo!.Placa,
                 v.Origen, v.Destino, v.Cliente, v.Flete, v.FechaInicio, v.FechaFin,
-                v.Estado.ToString(), v.SaldoViaje, v.AprobadoEn))
+                v.Estado.ToString(), v.SaldoViaje, v.AprobadoEn, v.Semaforo.ToString(),
+                _db.AlertasViaje.Count(a => a.ViajeId == v.Id && a.Estado == EstadoAlerta.Abierta)))
             .ToListAsync(cancellationToken);
 
         return Ok(new PagedResultDto<ViajeResumenDto>(items, totalCount, consulta.Pagina, consulta.Tamano, totalPages));
@@ -110,20 +123,25 @@ public class ViajesController : ControllerBase
         };
         _db.Viajes.Add(viaje);
 
-        try
+        // Fase 3, bloque 7: el viaje y su auditoría en una sola transacción (la auditoría necesita el id).
+        await using (var transaccion = await _db.Database.BeginTransactionAsync(cancellationToken))
         {
+            try
+            {
+                await _db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException ex) when (EsViajeAbiertoDuplicado(ex, out var campo))
+            {
+                return Problem(statusCode: StatusCodes.Status409Conflict, title: "Ya hay un viaje abierto",
+                    detail: campo == "conductor"
+                        ? "Este conductor ya tiene un viaje abierto o en revisión."
+                        : "Este vehículo ya tiene un viaje abierto o en revisión.");
+            }
+            _auditoria.Registrar(AccionesAuditoria.ViajeAbierto, true, IdActual(), "Viaje", viaje.Id.ToString(),
+                new { viaje.ConductorId, viaje.VehiculoId });
             await _db.SaveChangesAsync(cancellationToken);
+            await transaccion.CommitAsync(cancellationToken);
         }
-        catch (DbUpdateException ex) when (EsViajeAbiertoDuplicado(ex, out var campo))
-        {
-            return Problem(statusCode: StatusCodes.Status409Conflict, title: "Ya hay un viaje abierto",
-                detail: campo == "conductor"
-                    ? "Este conductor ya tiene un viaje abierto o en revisión."
-                    : "Este vehículo ya tiene un viaje abierto o en revisión.");
-        }
-
-        await _auditoria.RegistrarAsync(AccionesAuditoria.ViajeAbierto, true, IdActual(), "Viaje", viaje.Id.ToString(),
-            new { viaje.ConductorId, viaje.VehiculoId }, cancellationToken);
 
         var detalle = await ADetalleAsync((await CargarViajeAsync(viaje.Id, cancellationToken))!, cancellationToken);
         return CreatedAtAction(nameof(ObtenerPorId), new { id = viaje.Id }, detalle);
@@ -161,10 +179,14 @@ public class ViajesController : ControllerBase
         // este guardado, el xmin no coincide y EF lanza DbUpdateConcurrencyException (409), sin traslado.
         viaje.ActualizadoEn = ahora;
         Outbox.Encolar(_db, viaje.ConductorId, "TrasladoRegistrado", ahora);
-        await _db.SaveChangesAsync(cancellationToken);
-
-        await _auditoria.RegistrarAsync(AccionesAuditoria.TrasladoRegistrado, true, IdActual(), "Traslado", traslado.Id.ToString(),
-            new { viajeId = id, traslado.Valor }, cancellationToken);
+        // Fase 3, bloque 7: la operación, su auditoría y las alertas, en una sola transacción.
+        await _alertas.EnTransaccionAsync(id, async () =>
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+            _auditoria.Registrar(AccionesAuditoria.TrasladoRegistrado, true, IdActual(), "Traslado", traslado.Id.ToString(),
+                new { viajeId = id, traslado.Valor });
+            await _db.SaveChangesAsync(cancellationToken);
+        }, cancellationToken);
 
         return StatusCode(StatusCodes.Status201Created,
             new TrasladoDto(traslado.Id, traslado.Fecha, traslado.Valor, traslado.Medio.ToString(), traslado.Nota, traslado.CreadoEn));
@@ -177,12 +199,28 @@ public class ViajesController : ControllerBase
     [HttpPost("{id:int}/aprobar")]
     [Authorize(Policy = Politicas.PuedeRevisar)]
     [ProducesResponseType(typeof(AprobarViajeRespuestaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
-    public async Task<IActionResult> Aprobar(int id, CancellationToken cancellationToken)
+    public async Task<IActionResult> Aprobar(int id, [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] AprobarViajeDto? dto,
+        CancellationToken cancellationToken)
     {
-        var resultado = await _cuenta.CerrarViajeAsync(id, IdActual(), cancellationToken);
+        var resultado = await _cuenta.CerrarViajeAsync(id, IdActual(),
+            new AprobacionViaje(User.IsInRole(Roles.Administrador), dto?.Justificacion), cancellationToken);
+
+        // Fase 3, bloque 4: el expediente sale con la aprobación ya confirmada. Si falla, la aprobación
+        // no se revierte: el viaje queda con el expediente pendiente y la tarea de reintentos lo genera.
+        try
+        {
+            await _expedientes.GenerarAsync(id, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log.LogError(ex, "No se pudo generar el expediente del viaje {ViajeId}; queda pendiente.", id);
+            await _auditoria.RegistrarAparteAsync(AccionesAuditoria.ExpedienteFallido, false, IdActual(), "Viaje", id.ToString(),
+                new { viajeId = id, tipo = ex.GetType().Name }, CancellationToken.None);
+        }
 
         var advertencias = new List<string>();
         if (resultado.AnticipoDeclarado != resultado.AnticipoTraslados)
@@ -232,7 +270,11 @@ public class ViajesController : ControllerBase
             v.Origen, v.Destino, v.Cliente, v.Manifiesto, v.Flete, v.FechaInicio, v.FechaFin, v.Estado.ToString(),
             v.SaldoViaje, pendiente, anticipoTraslados, v.Planilla?.Id,
             v.Traslados.OrderBy(t => t.Fecha).Select(t => new TrasladoDto(t.Id, t.Fecha, t.Valor, t.Medio.ToString(), t.Nota, t.CreadoEn)).ToList(),
-            v.AnticipoDeclarado, v.SpItemId is not null, v.Planilla?.EstadoRevision == EstadoRevision.Pendiente);
+            v.AnticipoDeclarado, v.SpItemId is not null, v.Planilla?.EstadoRevision == EstadoRevision.Pendiente,
+            v.ModoLiquidacion.ToString(), v.Semaforo.ToString(),
+            await _db.AlertasViaje.CountAsync(a => a.ViajeId == v.Id && a.Estado == EstadoAlerta.Abierta, cancellationToken),
+            v.JustificacionAprobacion, v.ExpedientePendiente,
+            await _db.ExpedientesViaje.CountAsync(e => e.ViajeId == v.Id, cancellationToken));
     }
 
     private Guid? IdActual()

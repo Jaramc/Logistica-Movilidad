@@ -4,6 +4,7 @@ namespace LogisticaBackend.DTOs;
 /// <param name="Original">true si llegó con el soporte (está en el snapshot); false si se agregó después de una edición.</param>
 public record ArchivoSoporteDto(long Id, string NombreArchivo, string ContentType, long TamanoBytes, string Url, bool Original);
 
+/// <summary>Alerta vigente de un soporte (fase 3): Tipo es el código de la alerta (A04, A16…).</summary>
 public record MarcaSoporteDto(string Tipo, string Detalle);
 
 public record SoporteDto(
@@ -38,7 +39,9 @@ public record SoporteDto(
     bool EditadoDespuesDeEnviar,
     uint Version,
     List<ArchivoSoporteDto> Archivos,
-    List<MarcaSoporteDto> Marcas);
+    List<MarcaSoporteDto> Marcas,
+    /// <summary>Categoría corregida al aceptar (fase 3). Null si vale la del conductor.</summary>
+    string? CategoriaCorregida = null);
 
 /// <param name="TotalAceptado">Σ valor aceptado de los soportes aceptados.</param>
 /// <param name="TotalPlanilla">Total de gastos de la planilla del viaje, si ya tiene.</param>
@@ -52,7 +55,8 @@ public record SoportesViajeDto(
 /// <param name="ValorAceptado">Si se omite, se acepta el valor leído.</param>
 /// <param name="Justificacion">Obligatoria si el valor aceptado es distinto del leído.</param>
 /// <param name="Version">xmin que el cliente leyó; si otra persona cambió el soporte, 409.</param>
-public record AceptarSoporteDto(decimal? ValorAceptado, string? Justificacion, uint Version);
+/// <param name="Categoria">Opcional: corrige la categoría que eligió el conductor (una de las canónicas).</param>
+public record AceptarSoporteDto(decimal? ValorAceptado, string? Justificacion, uint Version, string? Categoria = null);
 
 public record RechazarSoporteDto(string Motivo, uint Version);
 

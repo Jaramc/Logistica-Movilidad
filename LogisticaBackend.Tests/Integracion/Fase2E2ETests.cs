@@ -74,7 +74,7 @@ public class Fase2E2ETests
     }
 
     private Task<Soporte> SoporteAsync(int spItemId) =>
-        DbAsync(db => db.Soportes.AsNoTracking().Include(s => s.Marcas).SingleAsync(s => s.SpItemId == spItemId));
+        DbAsync(db => db.Soportes.AsNoTracking().SingleAsync(s => s.SpItemId == spItemId));
 
     private static async Task<uint> VersionAsync(ClienteApi cliente, int viajeId, int soporteId)
     {
@@ -133,21 +133,22 @@ public class Fase2E2ETests
             factura.FuenteLectura.ShouldBe(FuenteLectura.QR);
             factura.ValorLeido.ShouldBe(52_000m);
             factura.Cufe.ShouldBe(cufe);
-            factura.Marcas.ShouldBeEmpty();
+            (await DbAsync(db => db.AlertasViaje.CountAsync(a => a.SoporteId == factura.Id && (a.Codigo == "A04" || a.Codigo == "A16")))).ShouldBe(0);
 
             var peaje = await SoporteAsync(peajeItem);
             peaje.Estado.ShouldBe(EstadoSoporte.Leido);
             peaje.FuenteLectura.ShouldBe(FuenteLectura.Azure);
             peaje.ValorLeido.ShouldBe(18_700m);
-            peaje.Marcas.ShouldBeEmpty();
+            (await DbAsync(db => db.AlertasViaje.CountAsync(a => a.SoporteId == peaje.Id))).ShouldBe(0);
 
             var recibo = await SoporteAsync(reciboItem);
             recibo.Estado.ShouldBe(EstadoSoporte.Leido);
             recibo.FuenteLectura.ShouldBe(FuenteLectura.Ninguna);
             recibo.ValorLeido.ShouldBeNull();
 
-            // Azure solo se llamó para el tiquete: la factura salió del QR y el recibo no se lee.
-            _fabrica.AzureSoportes.Llamadas.Count.ShouldBe(llamadasAzureAntes + 1);
+            // Azure se llamó para el tiquete y, desde la fase 3, también para lo impreso de la factura (A08):
+            // sus valores siguen saliendo del QR. El recibo no se lee.
+            _fabrica.AzureSoportes.Llamadas.Count.ShouldBe(llamadasAzureAntes + 2);
 
             // 4. C01 edita el valor del recibo ya enviado: queda marcado y el snapshot conserva el original.
             var snapshotRecibo = recibo.SnapshotOriginal;
@@ -219,27 +220,31 @@ public class Fase2E2ETests
             });
             rPlanilla.StatusCode.ShouldBe(HttpStatusCode.Created, await rPlanilla.Content.ReadAsStringAsync());
 
-            // El panel compara Σ soportes aceptados con el total de la planilla (la base del saldo no cambia en esta fase).
+            // El panel compara Σ soportes aceptados con el total de la planilla.
             var totales = await (await admin.GetAsync($"/api/viajes/{viajeId}/soportes")).JsonAsync();
             totales.GetProperty("totalAceptado").GetDecimal().ShouldBe(70_700m);
             totales.GetProperty("totalPlanilla").GetDecimal().ShouldBe(570_700m);
 
-            var rAprobar = await admin.PostAsync($"/api/viajes/{viajeId}/aprobar");
+            // Fase 3: el viaje de la app tiene alertas (p. ej. la factura a nombre de consumidor final, A07); se deciden antes.
+            var rAprobar = await AprobacionPruebas.AprobarAsync(admin, viajeId);
             rAprobar.StatusCode.ShouldBe(HttpStatusCode.OK, await rAprobar.Content.ReadAsStringAsync());
             var aprobado = (await rAprobar.JsonAsync()).GetProperty("viaje");
             aprobado.GetProperty("estado").GetString().ShouldBe("Aprobado");
-            aprobado.GetProperty("saldoViaje").GetDecimal().ShouldBe(70_700m); // planilla 570.700 − traslados 500.000
+            // Fase 3: el viaje llegó de la app y se liquida con los soportes, no con la planilla:
+            // soportes 70.700 + porcentaje 300.000 (10 % de 3.000.000) − traslados 500.000. El Cargue de la planilla no tiene soporte.
+            aprobado.GetProperty("saldoViaje").GetDecimal().ShouldBe(-129_300m);
 
-            (await (await admin.GetAsync($"/api/conductores/{c01.Id}")).JsonAsync()).GetProperty("saldo").GetDecimal().ShouldBe(70_700m);
+            (await (await admin.GetAsync($"/api/conductores/{c01.Id}")).JsonAsync()).GetProperty("saldo").GetDecimal().ShouldBe(-129_300m);
             await CicloAsync();
 
             // 9a. Lo publicado en los elementos de C01.
             var campoViaje = _sitio.Campos(ListaSitio.Viajes, viajeItem);
             campoViaje[CamposSp.IdSistema].ShouldBe((decimal)viajeId);
             campoViaje[CamposSp.EstadoSistema].ShouldBe("Aprobado");
-            campoViaje[CamposSp.SaldoEstimado].ShouldBe(70_700m - 500_000m);
+            // Fase 3: la misma conciliación del cierre (soportes + porcentaje + justificado − traslados).
+            campoViaje[CamposSp.SaldoEstimado].ShouldBe(-129_300m);
             campoViaje[CamposSp.TrasladosResumen].ShouldBe("01/11/2026 · $500.000 · Transferencia");
-            campoViaje[CamposSp.MensajeSistema].ShouldBe("Viaje aprobado. Saldo del viaje: La empresa te debe $70.700.");
+            campoViaje[CamposSp.MensajeSistema].ShouldBe("Viaje aprobado. Saldo del viaje: Debes $129.300.");
 
             var campoFactura = _sitio.Campos(ListaSitio.Soportes, facturaItem);
             campoFactura[CamposSp.IdSistema].ShouldBe((decimal)factura.Id);
@@ -258,9 +263,9 @@ public class Fase2E2ETests
 
             var campoPerfil = _sitio.Campos(ListaSitio.Perfiles, perfilC01);
             campoPerfil[CamposSp.IdSistema].ShouldBe((decimal)c01.Id);
-            campoPerfil[CamposSp.SaldoActual].ShouldBe(70_700m);
-            campoPerfil[CamposSp.SaldoTexto].ShouldBe("La empresa te debe $70.700");
-            ((string)campoPerfil[CamposSp.UltimosMovimientos]!).ShouldContain("Cierre de viaje · +$70.700 · saldo: La empresa te debe $70.700");
+            campoPerfil[CamposSp.SaldoActual].ShouldBe(-129_300m);
+            campoPerfil[CamposSp.SaldoTexto].ShouldBe("Debes $129.300");
+            ((string)campoPerfil[CamposSp.UltimosMovimientos]!).ShouldContain("Cierre de viaje · −$129.300 · saldo: Debes $129.300");
 
             // 9b. Ningún elemento de C02 recibió datos de C01.
             var elementosC01 = new HashSet<(ListaSitio, int)>
@@ -278,10 +283,10 @@ public class Fase2E2ETests
             {
                 foreach (var valor in escritura.Campos.Values.OfType<string>())
                 {
-                    valor.ShouldNotContain("70.700");
+                    valor.ShouldNotContain("129.300");
                     valor.ShouldNotContain("500.000");
                 }
-                escritura.Campos.Values.ShouldNotContain(70_700m);
+                escritura.Campos.Values.ShouldNotContain(-129_300m);
             }
 
             var campoIntruso = _sitio.Campos(ListaSitio.Soportes, intrusoItem);

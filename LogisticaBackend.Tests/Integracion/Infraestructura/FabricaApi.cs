@@ -42,6 +42,9 @@ public class FabricaApi : WebApplicationFactory<Program>
             // Almacén de fotos en una carpeta temporal propia de cada fábrica.
             // El worker de SharePoint no corre solo: las pruebas ejecutan el ciclo a mano sobre el falso.
             ["SharePoint:Sincronizacion:Activa"] = "false",
+            ["Empresa:Nit"] = "900123456",
+            ["Alertas:TareaDiariaActiva"] = "false",
+            ["Expediente:ReintentosActivos"] = "false",
             ["Almacen:Ruta"] = Path.Combine(Path.GetTempPath(), "lm-almacen-pruebas", Guid.NewGuid().ToString("N")),
         };
         foreach (var (clave, valor) in ajustes ?? new())

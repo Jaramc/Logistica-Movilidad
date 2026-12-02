@@ -70,7 +70,35 @@ builder.Services.AddSingleton(sp =>
 builder.Services.AddOptions<LiquidacionesOptions>()
     .Bind(builder.Configuration.GetSection(LiquidacionesOptions.SectionName))
     .Validate(o => o.TopeValorMonetario > 0 && o.TopeSaldo > 0 && o.MaximoRenglonesGasto > 0, "Liquidaciones: valores inválidos.")
+    .Validate(o => o.PorcentajeFlete is >= 0m and < 1m, "Liquidaciones: PorcentajeFlete debe estar entre 0 y 1.")
+    .Validate(o => Enum.IsDefined(o.RedondeoPorcentaje), "Liquidaciones: RedondeoPorcentaje debe ser Abajo o Cercano.")
     .ValidateOnStart();
+builder.Services.AddScoped<IConciliacionService, ConciliacionService>();
+builder.Services.AddOptions<AlertasOptions>()
+    .Bind(builder.Configuration.GetSection(AlertasOptions.SectionName))
+    .Validate(o => o.UmbralRojo >= 0m, "Alertas: UmbralRojo no puede ser negativo.")
+    .Validate(o => o.DistanciaPHash is >= 0 and <= 64, "Alertas: DistanciaPHash debe estar entre 0 y 64.")
+    .Validate(o => o.DiasPlazoPago > 0, "Alertas: DiasPlazoPago debe ser positivo.")
+    .ValidateOnStart();
+builder.Services.AddScoped<TareaAlertasDiaria>();
+builder.Services.AddScoped<LogisticaBackend.Services.Expedientes.IExpedienteService, LogisticaBackend.Services.Expedientes.ExpedienteService>();
+if (builder.Configuration.GetValue("Expediente:ReintentosActivos", true))
+{
+    builder.Services.AddHostedService<LogisticaBackend.Services.Expedientes.ExpedientesPendientesWorker>();
+}
+if (builder.Configuration.GetValue("Alertas:TareaDiariaActiva", true))
+{
+    builder.Services.AddHostedService<TareaAlertasDiariaWorker>();
+}
+builder.Services.AddOptions<LecturaOptions>().Bind(builder.Configuration.GetSection(LecturaOptions.SectionName));
+// Empresa:Nit (user-secrets): obligatorio en Production; sin él, A07 no se evalúa.
+builder.Services.AddOptions<EmpresaOptions>()
+    .Bind(builder.Configuration.GetSection(EmpresaOptions.SectionName))
+    .Validate(o => string.IsNullOrWhiteSpace(o.Nit) || o.Nit.Trim() is { Length: >= 5 and <= 15 } n && n.All(char.IsAsciiDigit),
+        "Empresa: Nit debe tener solo dígitos, sin DV.")
+    .Validate(o => !builder.Environment.IsProduction() || !string.IsNullOrWhiteSpace(o.Nit), "Empresa: Nit es obligatorio en Production.")
+    .ValidateOnStart();
+builder.Services.AddScoped<IReevaluadorAlertas, ReevaluadorAlertas>();
 builder.Services.AddScoped<IPlanillaOcrService, PlanillaOcrService>();
 builder.Services.AddScoped<IExcelExportService, ExcelExportService>();
 builder.Services.AddHttpContextAccessor();

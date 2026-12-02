@@ -188,9 +188,9 @@ export function SoportesViaje({ viajeId, puedeRevisar, bloqueado }: Props) {
                         <AlertTriangle className="h-3 w-3" /> Editado después de enviar
                       </li>
                     )}
-                    {s.marcas.map((m) => (
-                      <li key={m.tipo} className="text-amber-700" title={m.detalle}>
-                        {NOMBRE_MARCA[m.tipo]}
+                    {s.marcas.map((m, i) => (
+                      <li key={`${m.tipo}-${i}`} className="text-amber-700" title={m.detalle}>
+                        {NOMBRE_MARCA[m.tipo] ?? m.tipo}
                       </li>
                     ))}
                   </ul>

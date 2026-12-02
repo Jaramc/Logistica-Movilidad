@@ -48,17 +48,6 @@ public static class TextosConductor
         return partes.Count == 0 ? null : string.Join(" · ", partes);
     }
 
-    /// <summary>Valor que cuenta de un soporte: el aceptado si fue aceptado, el leído si está leído; si no, nada.</summary>
-    public static decimal ValorQueCuenta(Soporte s) => s.Estado switch
-    {
-        EstadoSoporte.Aceptado => s.ValorAceptado ?? 0m,
-        EstadoSoporte.Leido => s.ValorLeido ?? 0m,
-        _ => 0m,
-    };
-
-    /// <summary>Σ valor aceptado o leído de los soportes − Σ traslados. Solo informativo (fase 2).</summary>
-    public static decimal SaldoEstimado(IEnumerable<Soporte> soportes, IEnumerable<Traslado> traslados) =>
-        soportes.Sum(ValorQueCuenta) - traslados.Sum(t => t.Valor);
 
     public static string MensajeViaje(Viaje v) => v.Estado switch
     {

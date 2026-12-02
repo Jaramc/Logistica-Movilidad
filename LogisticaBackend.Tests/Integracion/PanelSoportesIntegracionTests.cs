@@ -107,7 +107,8 @@ public class PanelSoportesIntegracionTests
             s.GetProperty("valorConductor").GetDecimal().ShouldBe(20_000m);
             s.GetProperty("valorLeido").GetDecimal().ShouldBe(18_700m);
             s.GetProperty("nombreProveedor").GetString().ShouldBe("PEAJE DE PRUEBA");
-            s.GetProperty("marcas").EnumerateArray().Select(m => m.GetProperty("tipo").GetString()).ShouldBe(["ValorDistinto"]);
+            // Fase 3: la columna muestra las alertas vigentes del soporte (A16: 20.000 escrito, 18.700 leído).
+            s.GetProperty("marcas").EnumerateArray().Select(m => m.GetProperty("tipo").GetString()).ShouldBe(["A16"]);
             var archivo = s.GetProperty("archivos").EnumerateArray().ShouldHaveSingleItem();
             archivo.GetProperty("original").GetBoolean().ShouldBeTrue();
             archivo.GetProperty("url").GetString().ShouldBe($"/api/soportes/{c.SoporteId}/archivos/{archivo.GetProperty("id").GetInt64()}");

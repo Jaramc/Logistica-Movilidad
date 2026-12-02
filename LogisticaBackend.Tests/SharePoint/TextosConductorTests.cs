@@ -45,22 +45,6 @@ public class TextosConductorTests
         TextosConductor.ProveedorLeido(new Soporte()).ShouldBeNull();
     }
 
-    [Fact]
-    public void SaldoEstimado_SumaAceptadosYLeidosYRestaTraslados()
-    {
-        var soportes = new[]
-        {
-            new Soporte { Estado = EstadoSoporte.Aceptado, ValorLeido = 10_000m, ValorAceptado = 9_000m }, // cuenta el aceptado
-            new Soporte { Estado = EstadoSoporte.Leido, ValorLeido = 18_700m },
-            new Soporte { Estado = EstadoSoporte.Leido, ValorLeido = null },                               // informal sin lectura
-            new Soporte { Estado = EstadoSoporte.Rechazado, ValorLeido = 50_000m, MotivoRechazo = "x" },  // no cuenta
-            new Soporte { Estado = EstadoSoporte.Recibido, ValorConductor = 70_000m },                    // aún sin leer
-        };
-        var traslados = new[] { new Traslado { Valor = 20_000m }, new Traslado { Valor = 5_000m } };
-
-        TextosConductor.SaldoEstimado(soportes, traslados).ShouldBe(9_000m + 18_700m - 25_000m);
-    }
-
     [Theory]
     [InlineData(EstadoViaje.Abierto, "Viaje abierto.")]
     [InlineData(EstadoViaje.EnRevision, "Tu viaje está en revisión por la administración.")]

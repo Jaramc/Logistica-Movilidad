@@ -12,6 +12,8 @@ export const servidor = setupServer(
   // "Viajes" es la pantalla por defecto al entrar: sin esto, cualquier prueba que monte la
   // aplicación completa dispararía una petición sin mockear. Cada prueba puede sobreescribirlo.
   http.get('/api/viajes', () => HttpResponse.json({ items: [], totalCount: 0, page: 1, pageSize: 20, totalPages: 0 })),
+  // La bandeja de viajes trae los conductores para su filtro (fase 3).
+  http.get('/api/conductores', () => HttpResponse.json([])),
   // El indicador de sincronización del encabezado (solo Administrador) lo pide al montar la app.
   http.get('/api/sharepoint/estado', () =>
     HttpResponse.json({ modo: 'Falso', mensaje: null, ultimaEjecucion: null, ultimoError: null, publicacionesPendientes: 0, listas: [] })

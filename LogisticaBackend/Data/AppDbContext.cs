@@ -32,12 +32,19 @@ public class AppDbContext : IdentityDbContext<Usuario, IdentityRole<Guid>, Guid>
 
     /// <summary>Solo inserción (ver SoporteArchivo).</summary>
     public DbSet<SoporteArchivo> SoporteArchivos => Set<SoporteArchivo>();
-    public DbSet<SoporteMarca> SoporteMarcas => Set<SoporteMarca>();
     public DbSet<ReporteConductor> ReportesConductor => Set<ReporteConductor>();
     public DbSet<PerfilSharePoint> PerfilesSharePoint => Set<PerfilSharePoint>();
     public DbSet<SyncEstado> SyncEstados => Set<SyncEstado>();
     public DbSet<PublicacionElemento> PublicacionesElementos => Set<PublicacionElemento>();
     public DbSet<PublicacionPendiente> PublicacionesPendientes => Set<PublicacionPendiente>();
+
+    // Conciliación (fase 3)
+    /// <summary>Se anulan, nunca se borran (trigger).</summary>
+    public DbSet<JustificacionSinSoporte> JustificacionesSinSoporte => Set<JustificacionSinSoporte>();
+    public DbSet<AlertaViaje> AlertasViaje => Set<AlertaViaje>();
+
+    /// <summary>Solo inserción (ver ExpedienteViaje).</summary>
+    public DbSet<ExpedienteViaje> ExpedientesViaje => Set<ExpedienteViaje>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -50,12 +57,14 @@ public class AppDbContext : IdentityDbContext<Usuario, IdentityRole<Guid>, Guid>
         modelBuilder.ApplyConfiguration(new ConductorConfiguration());
         modelBuilder.ApplyConfiguration(new VehiculoConfiguration());
         modelBuilder.ApplyConfiguration(new ViajeConfiguration());
+        modelBuilder.ApplyConfiguration(new JustificacionSinSoporteConfiguration());
+        modelBuilder.ApplyConfiguration(new AlertaViajeConfiguration());
+        modelBuilder.ApplyConfiguration(new ExpedienteViajeConfiguration());
         modelBuilder.ApplyConfiguration(new TrasladoConfiguration());
         modelBuilder.ApplyConfiguration(new PagoSaldoConfiguration());
         modelBuilder.ApplyConfiguration(new MovimientoSaldoConfiguration());
         modelBuilder.ApplyConfiguration(new SoporteConfiguration());
         modelBuilder.ApplyConfiguration(new SoporteArchivoConfiguration());
-        modelBuilder.ApplyConfiguration(new SoporteMarcaConfiguration());
         modelBuilder.ApplyConfiguration(new ReporteConductorConfiguration());
         modelBuilder.ApplyConfiguration(new PerfilSharePointConfiguration());
         modelBuilder.ApplyConfiguration(new SyncEstadoConfiguration());

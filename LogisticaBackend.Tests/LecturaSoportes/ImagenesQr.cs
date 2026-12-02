@@ -12,14 +12,23 @@ public static class ImagenesQr
     /// <summary>CUFE ficticio de 96 caracteres hexadecimales (SHA-384 de una semilla).</summary>
     public static string Cufe(string semilla) => Convert.ToHexStringLower(SHA384.HashData(Encoding.UTF8.GetBytes(semilla)));
 
-    /// <summary>Texto del QR con claves, como lo imprime una factura electrónica (formato 1).</summary>
-    public static string TextoConClaves(string nit = "900123456", decimal total = 18_700m, string? cufe = null, string numero = "SETP990000002", string fecha = "2026-11-02") =>
+    /// <summary>
+    /// Texto del QR con claves, como lo imprime una factura electrónica (formato 1). Sin número, se
+    /// inventa uno único: la base de pruebas es compartida y dos facturas con el mismo NIT y número
+    /// son un duplicado (A04).
+    /// </summary>
+    /// <param name="comprador">DocAdq: por defecto consumidor final (A07 la marca si la empresa está configurada).</param>
+    public static string TextoConClaves(string nit = "900123456", decimal total = 18_700m, string? cufe = null, string? numero = null, string fecha = "2026-11-02",
+        string comprador = "222222222222") =>
+        Texto(nit, total, cufe, numero ?? $"SETP{Random.Shared.Next(100_000_000, 999_999_999)}", fecha, comprador);
+
+    private static string Texto(string nit, decimal total, string? cufe, string numero, string fecha, string comprador) =>
         $"""
         NumFac: {numero}
         FecFac: {fecha}
         HorFac: 10:53:10-05:00
         NitFac: {nit}
-        DocAdq: 222222222222
+        DocAdq: {comprador}
         ValFac: {total - 2_985.71m:0.00}
         ValIva: 2985.71
         ValOtroIm: 0.00
@@ -54,6 +63,19 @@ public static class ImagenesQr
     public static byte[] FotoSinQr(int ancho = 800, int alto = 600)
     {
         using var foto = Fondo(ancho, alto);
+        // Bloques grandes al azar: cada foto es otro "documento" para el hash perceptual (A05). Sin
+        // ellos, todas las fotos de prueba se parecen y A05 las junta entre pruebas (la base es compartida).
+        using (var lienzo = new SKCanvas(foto))
+        using (var pincel = new SKPaint())
+        {
+            for (var i = 0; i < 6; i++)
+            {
+                var gris = (byte)Random.Shared.Next(0, 200);
+                pincel.Color = new SKColor(gris, gris, gris);
+                lienzo.DrawRect(Random.Shared.Next(0, ancho - 150), Random.Shared.Next(0, alto - 120),
+                    Random.Shared.Next(100, ancho / 2), Random.Shared.Next(80, alto / 2), pincel);
+            }
+        }
         return Codificar(foto, SKEncodedImageFormat.Jpeg);
     }
 

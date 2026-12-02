@@ -33,6 +33,10 @@ public class ViajeConfiguration : IEntityTypeConfiguration<Viaje>
         builder.Property(x => x.FechaFin).HasColumnName("fecha_fin").HasColumnType("date");
 
         builder.Property(x => x.Estado).HasColumnName("estado").HasConversion<string>().HasMaxLength(20).IsRequired();
+        builder.Property(x => x.ModoLiquidacion).HasColumnName("modo_liquidacion").HasConversion<string>().HasMaxLength(20).IsRequired();
+        builder.Property(x => x.Semaforo).HasColumnName("semaforo").HasConversion<string>().HasMaxLength(10).IsRequired();
+        builder.Property(x => x.JustificacionAprobacion).HasColumnName("justificacion_aprobacion").HasMaxLength(500);
+        builder.Property(x => x.ExpedientePendiente).HasColumnName("expediente_pendiente").HasDefaultValue(false).IsRequired();
 
         builder.Property(x => x.SaldoViaje).HasColumnName("saldo_viaje").HasPrecision(14, 2);
 
@@ -52,6 +56,7 @@ public class ViajeConfiguration : IEntityTypeConfiguration<Viaje>
 
         builder.HasMany(x => x.Traslados).WithOne(t => t.Viaje).HasForeignKey(t => t.ViajeId).OnDelete(DeleteBehavior.Cascade);
 
+        builder.HasIndex(x => x.Semaforo).HasDatabaseName("ix_viajes_semaforo");
         builder.HasIndex(x => x.SpItemId).IsUnique()
             .HasDatabaseName(RestriccionesCatalogos.ViajeSpItemIdUnico)
             .HasFilter("sp_item_id IS NOT NULL");

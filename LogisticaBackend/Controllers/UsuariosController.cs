@@ -24,10 +24,12 @@ public class UsuariosController : ControllerBase
     private readonly IAuditoriaService _auditoria;
     private readonly SeguridadOptions _seguridad;
     private readonly ILogger<UsuariosController> _logger;
+    private readonly LogisticaBackend.Data.AppDbContext _db;
 
     public UsuariosController(UserManager<Usuario> userManager, TimeProvider reloj, IAuditoriaService auditoria,
-        IOptions<SeguridadOptions> seguridad, ILogger<UsuariosController> logger)
+        IOptions<SeguridadOptions> seguridad, ILogger<UsuariosController> logger, LogisticaBackend.Data.AppDbContext db)
     {
+        _db = db;
         _seguridad = seguridad.Value;
         _userManager = userManager;
         _reloj = reloj;
@@ -70,14 +72,18 @@ public class UsuariosController : ControllerBase
         usuario.IniciarPasswordTemporal(_reloj.GetUtcNow().UtcDateTime, _seguridad.VigenciaPasswordTemporal);
 
         var passwordTemporal = await GeneradorPassword.GenerarValidaAsync(p => CumplePoliticaAsync(usuario, p));
+        // Fase 3, bloque 7: los cambios de UserManager y la auditoría, en una sola transacción.
+        await using var transaccion = await _db.Database.BeginTransactionAsync();
         var creado = await _userManager.CreateAsync(usuario, passwordTemporal);
         if (!creado.Succeeded)
         {
             return ErroresIdentity(creado, nameof(CrearUsuarioDto.Email));
         }
         await _userManager.AddToRoleAsync(usuario, dto.Rol);
-        await _auditoria.RegistrarAsync(AccionesAuditoria.UsuarioCreado, true, IdActual(), "Usuario", usuario.Id.ToString(),
+        _auditoria.Registrar(AccionesAuditoria.UsuarioCreado, true, IdActual(), "Usuario", usuario.Id.ToString(),
             new { rol = dto.Rol });
+        await _db.SaveChangesAsync();
+        await transaccion.CommitAsync();
 
         _logger.LogInformation("Administrador {AdminId} creó el usuario {UsuarioId} con rol {Rol}.", IdActual(), usuario.Id, dto.Rol);
         return StatusCode(StatusCodes.Status201Created, new UsuarioCreadoDto(await ADtoAsync(usuario), passwordTemporal));
@@ -100,6 +106,8 @@ public class UsuariosController : ControllerBase
     {
         var usuario = await _userManager.FindByIdAsync(id.ToString());
         if (usuario is null) return NoEncontrado();
+        // Fase 3, bloque 7: los cambios de UserManager y la auditoría, en una sola transacción.
+        await using var transaccion = await _db.Database.BeginTransactionAsync();
 
         var rolesActuales = await _userManager.GetRolesAsync(usuario);
         if (rolesActuales.Contains(Roles.Administrador) && dto.Rol != Roles.Administrador
@@ -111,8 +119,10 @@ public class UsuariosController : ControllerBase
         await _userManager.RemoveFromRolesAsync(usuario, rolesActuales);
         await _userManager.AddToRoleAsync(usuario, dto.Rol);
         await _userManager.UpdateSecurityStampAsync(usuario); // la sesión abierta toma el rol nuevo
-        await _auditoria.RegistrarAsync(AccionesAuditoria.RolCambiado, true, IdActual(), "Usuario", usuario.Id.ToString(),
+        _auditoria.Registrar(AccionesAuditoria.RolCambiado, true, IdActual(), "Usuario", usuario.Id.ToString(),
             new { rolAnterior = rolesActuales.FirstOrDefault(), rolNuevo = dto.Rol });
+        await _db.SaveChangesAsync();
+        await transaccion.CommitAsync();
 
         _logger.LogInformation("Administrador {AdminId} cambió el rol del usuario {UsuarioId} a {Rol}.", IdActual(), usuario.Id, dto.Rol);
         return Ok(await ADtoAsync(usuario));
@@ -125,6 +135,8 @@ public class UsuariosController : ControllerBase
     {
         var usuario = await _userManager.FindByIdAsync(id.ToString());
         if (usuario is null) return NoEncontrado();
+        // Fase 3, bloque 7: los cambios de UserManager y la auditoría, en una sola transacción.
+        await using var transaccion = await _db.Database.BeginTransactionAsync();
 
         if (!dto.Activo)
         {
@@ -151,8 +163,10 @@ public class UsuariosController : ControllerBase
 
         // Rotar el stamp cierra las sesiones abiertas en la siguiente validación.
         await _userManager.UpdateSecurityStampAsync(usuario);
-        await _auditoria.RegistrarAsync(dto.Activo ? AccionesAuditoria.UsuarioActivado : AccionesAuditoria.UsuarioDesactivado,
+        _auditoria.Registrar(dto.Activo ? AccionesAuditoria.UsuarioActivado : AccionesAuditoria.UsuarioDesactivado,
             true, IdActual(), "Usuario", usuario.Id.ToString());
+        await _db.SaveChangesAsync();
+        await transaccion.CommitAsync();
 
         _logger.LogInformation("Administrador {AdminId} cambió el estado del usuario {UsuarioId}. Activo: {Activo}.", IdActual(), usuario.Id, dto.Activo);
         return Ok(await ADtoAsync(usuario));
@@ -168,6 +182,8 @@ public class UsuariosController : ControllerBase
     {
         var usuario = await _userManager.FindByIdAsync(id.ToString());
         if (usuario is null) return NoEncontrado();
+        // Fase 3, bloque 7: los cambios de UserManager y la auditoría, en una sola transacción.
+        await using var transaccion = await _db.Database.BeginTransactionAsync();
 
         var passwordTemporal = await GeneradorPassword.GenerarValidaAsync(p => CumplePoliticaAsync(usuario, p));
         var token = await _userManager.GeneratePasswordResetTokenAsync(usuario);
@@ -181,7 +197,9 @@ public class UsuariosController : ControllerBase
         await _userManager.UpdateAsync(usuario);
         await _userManager.ResetAccessFailedCountAsync(usuario);
 
-        await _auditoria.RegistrarAsync(AccionesAuditoria.PasswordTemporalRegenerada, true, IdActual(), "Usuario", usuario.Id.ToString());
+        _auditoria.Registrar(AccionesAuditoria.PasswordTemporalRegenerada, true, IdActual(), "Usuario", usuario.Id.ToString());
+        await _db.SaveChangesAsync();
+        await transaccion.CommitAsync();
         _logger.LogInformation("Administrador {AdminId} generó una contraseña temporal para {UsuarioId}.", IdActual(), usuario.Id);
         return Ok(new UsuarioCreadoDto(await ADtoAsync(usuario), passwordTemporal));
     }
@@ -193,12 +211,16 @@ public class UsuariosController : ControllerBase
     {
         var usuario = await _userManager.FindByIdAsync(id.ToString());
         if (usuario is null) return NoEncontrado();
+        // Fase 3, bloque 7: los cambios de UserManager y la auditoría, en una sola transacción.
+        await using var transaccion = await _db.Database.BeginTransactionAsync();
 
         await _userManager.SetTwoFactorEnabledAsync(usuario, false);
         await _userManager.ResetAuthenticatorKeyAsync(usuario);
         await _userManager.GenerateNewTwoFactorRecoveryCodesAsync(usuario, 0); // invalida los códigos anteriores
         await _userManager.UpdateSecurityStampAsync(usuario);
-        await _auditoria.RegistrarAsync(AccionesAuditoria.DosFactoresReiniciado, true, IdActual(), "Usuario", usuario.Id.ToString());
+        _auditoria.Registrar(AccionesAuditoria.DosFactoresReiniciado, true, IdActual(), "Usuario", usuario.Id.ToString());
+        await _db.SaveChangesAsync();
+        await transaccion.CommitAsync();
 
         _logger.LogInformation("Administrador {AdminId} reinició el 2FA del usuario {UsuarioId}.", IdActual(), usuario.Id);
         return Ok(await ADtoAsync(usuario));

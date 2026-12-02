@@ -29,6 +29,8 @@ public class PlanillasController : ControllerBase
     private readonly LiquidacionesOptions _reglas;
     private readonly ILogger<PlanillasController> _logger;
 
+    private readonly IReevaluadorAlertas _alertas;
+
     public PlanillasController(
         IPlanillaOcrService ocrService,
         IExcelExportService excelService,
@@ -37,8 +39,10 @@ public class PlanillasController : ControllerBase
         IAuditoriaService auditoria,
         ICuentaConductorService cuenta,
         IOptions<LiquidacionesOptions> reglas,
-        ILogger<PlanillasController> logger)
+        ILogger<PlanillasController> logger,
+        IReevaluadorAlertas alertas)
     {
+        _alertas = alertas ?? throw new ArgumentNullException(nameof(alertas));
         _ocrService = ocrService ?? throw new ArgumentNullException(nameof(ocrService));
         _excelService = excelService ?? throw new ArgumentNullException(nameof(excelService));
         _context = context ?? throw new ArgumentNullException(nameof(context));
@@ -223,8 +227,15 @@ public class PlanillasController : ControllerBase
             viaje.Estado = EstadoViaje.EnRevision;
             await _context.SaveChangesAsync(cancellationToken);
         }
+        // Fase 3, bloque 7: la auditoría de la planilla va en su misma transacción.
+        _auditoria.Registrar(AccionesAuditoria.PlanillaGuardada, true, usuarioId, "PlanillaViaje", entidad.Id.ToString(),
+            new { viajeId = viaje.Id, placa = entidad.Placa, renglones = entidad.Gastos.Count, entidad.TotalGastos, entidad.SaldoTotal,
+                revisionDeBorrador = borrador is not null });
+        await _context.SaveChangesAsync(cancellationToken);
         if (transaccion is not null)
         {
+            // Fase 3: las alertas del viaje (y su auditoría) en la misma transacción que la planilla.
+            await _alertas.ReevaluarAsync(viaje.Id, cancellationToken);
             await transaccion.CommitAsync(cancellationToken);
         }
 
@@ -234,9 +245,6 @@ public class PlanillasController : ControllerBase
             advertencias.Add($"El saldo anterior escrito en la planilla ({DescribirSaldo(declarado)}) difiere del saldo actual " +
                 $"del conductor ({DescribirSaldo(entidad.SaldoAnterior)}). Se guardó el saldo real.");
         }
-        await _auditoria.RegistrarAsync(AccionesAuditoria.PlanillaGuardada, true, usuarioId, "PlanillaViaje", entidad.Id.ToString(),
-            new { viajeId = viaje.Id, placa = entidad.Placa, renglones = entidad.Gastos.Count, entidad.TotalGastos, entidad.SaldoTotal,
-                revisionDeBorrador = borrador is not null });
 
         return CreatedAtAction(
             nameof(ObtenerPlanillaPorId),
@@ -381,7 +389,7 @@ public class PlanillasController : ControllerBase
         CancellationToken cancellationToken)
     {
         var memoryStream = await _excelService.GenerarConsolidadoExcelAsync(rango.Desde, rango.Hasta, cancellationToken);
-        await _auditoria.RegistrarAsync(AccionesAuditoria.ConsolidadoDescargado, true, IdUsuarioActual(), "PlanillaViaje", null,
+        await _auditoria.RegistrarAparteAsync(AccionesAuditoria.ConsolidadoDescargado, true, IdUsuarioActual(), "PlanillaViaje", null,
             new { desde = rango.Desde, hasta = rango.Hasta, bytes = memoryStream.Length });
 
         return File(

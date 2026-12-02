@@ -54,19 +54,24 @@ public sealed partial class SincronizadorSharePoint
     private readonly ILogger<SincronizadorSharePoint> _log;
     private readonly LectorSoportes _lector;
     private readonly PublicadorSharePoint _publicador;
+    private readonly IReevaluadorAlertas _alertas;
 
     /// <summary>Soportes que se leen como máximo por ciclo (cada lectura puede ir a Azure).</summary>
     public const int LecturasPorCiclo = 50;
 
     // Cachés del ciclo (el sincronizador es scoped: uno por ciclo).
     private readonly Dictionary<Guid, Conductor?> _conductores = [];
+
+    /// <summary>dHash de las fotos descargadas en el ciclo, por SHA-256 (fase 3, A05).</summary>
+    private readonly Dictionary<string, long> _phashPorSha = [];
     private Dictionary<int, string>? _placasPorItem;
 
     public SincronizadorSharePoint(AppDbContext db, ISitioViajes sitio, IAlmacenArchivos almacen, IPlanillaOcrService ocr,
         ICuentaConductorService cuenta, IAuditoriaService auditoria, IValidator<AbrirViajeDto> validadorViaje,
         IOptions<LiquidacionesOptions> reglas, TimeProvider reloj, ILogger<SincronizadorSharePoint> log, LectorSoportes lector,
-        PublicadorSharePoint publicador)
+        PublicadorSharePoint publicador, IReevaluadorAlertas alertas)
     {
+        _alertas = alertas;
         _lector = lector;
         _publicador = publicador;
         _db = db;
@@ -192,6 +197,9 @@ public sealed partial class SincronizadorSharePoint
         {
             await ProcesarElementoAsync(lista, elemento, transaccion, ct);
             await _db.SaveChangesAsync(ct);
+            // Fase 3: las alertas del viaje afectado (y su auditoría) en la misma transacción.
+            if (await ViajeDelElementoAsync(lista, elemento.Id, ct) is { } viajeId)
+                await _alertas.ReevaluarAsync(viajeId, ct);
             await transaccion.CommitAsync(ct);
             return null;
         }
@@ -201,7 +209,7 @@ public sealed partial class SincronizadorSharePoint
             var transitorio = ex is SitioViajesException s && EsTransitorio(s);
             var mensaje = $"{lista} #{elemento.Id}: {ex.Message}";
             _log.LogWarning(ex, "Error al sincronizar el elemento {Id} de {Lista}.", elemento.Id, lista);
-            await _auditoria.RegistrarAsync(AccionesAuditoria.ErrorSincronizacionSharePoint, false, null, lista.ToString(), elemento.Id.ToString(),
+            await _auditoria.RegistrarAparteAsync(AccionesAuditoria.ErrorSincronizacionSharePoint, false, null, lista.ToString(), elemento.Id.ToString(),
                 new { mensaje = ex.Message, tipo = ex.GetType().Name, transitorio }, CancellationToken.None);
             return (mensaje, transitorio);
         }
@@ -210,6 +218,14 @@ public sealed partial class SincronizadorSharePoint
             _db.ChangeTracker.Clear();
         }
     }
+
+    /// <summary>Viaje al que pertenece el elemento (el propio viaje o el del soporte), si ya está registrado.</summary>
+    private Task<int?> ViajeDelElementoAsync(ListaSitio lista, int spItemId, CancellationToken ct) => lista switch
+    {
+        ListaSitio.Viajes => _db.Viajes.Where(v => v.SpItemId == spItemId).Select(v => (int?)v.Id).FirstOrDefaultAsync(ct),
+        ListaSitio.Soportes => _db.Soportes.Where(s => s.SpItemId == spItemId).Select(s => (int?)s.ViajeId).FirstOrDefaultAsync(ct),
+        _ => Task.FromResult<int?>(null),
+    };
 
     /// <summary>429, 503, 5xx, 408 y errores de red se reintentan en el próximo ciclo; un 4xx no.</summary>
     public static bool EsTransitorio(SitioViajesException ex) =>
@@ -220,8 +236,10 @@ public sealed partial class SincronizadorSharePoint
         if (e.Eliminado)
         {
             // El conductor no tiene permiso de eliminar: si pasa, es una alerta. Nada se borra en Postgres.
-            return _auditoria.RegistrarAsync(AccionesAuditoria.ElementoSharePointEliminado, false, null, lista.ToString(), e.Id.ToString(),
-                new { lista = lista.ToString(), spItemId = e.Id }, ct);
+            // Fase 3, bloque 7: se guarda con el SaveChanges de la transacción del elemento.
+            _auditoria.Registrar(AccionesAuditoria.ElementoSharePointEliminado, false, null, lista.ToString(), e.Id.ToString(),
+                new { lista = lista.ToString(), spItemId = e.Id });
+            return Task.CompletedTask;
         }
 
         return lista switch
@@ -289,7 +307,15 @@ public sealed partial class SincronizadorSharePoint
         await using var contenido = await _sitio.DescargarAdjuntoAsync(lista, spItemId, nombre, ct);
         try
         {
-            return (nombre, await _almacen.GuardarAsync(codigoConductor, viajeId, contenido, ct));
+            var archivo = await _almacen.GuardarAsync(codigoConductor, viajeId, contenido, ct);
+            if (HashPerceptual.EsImagen(archivo.ContentType) && !_phashPorSha.ContainsKey(archivo.Sha256))
+            {
+                await using var guardado = _almacen.Abrir(archivo.RutaRelativa);
+                using var memoria = new MemoryStream();
+                await guardado.CopyToAsync(memoria, ct);
+                if (HashPerceptual.Calcular(memoria.ToArray()) is { } phash) _phashPorSha[archivo.Sha256] = phash;
+            }
+            return (nombre, archivo);
         }
         catch (ArchivoNoPermitidoException ex)
         {
@@ -308,5 +334,6 @@ public sealed partial class SincronizadorSharePoint
         Sha256 = a.Sha256,
         RutaAlmacen = a.RutaRelativa,
         RecibidoEn = Ahora,
+        PHash = _phashPorSha.TryGetValue(a.Sha256, out var phash) ? phash : null,
     };
 }

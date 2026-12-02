@@ -8,5 +8,12 @@ public sealed class ReglaDeNegocioException : Exception
 {
     public int StatusCode { get; }
 
-    public ReglaDeNegocioException(int statusCode, string mensaje) : base(mensaje) => StatusCode = statusCode;
+    /// <summary>Datos extra para el cliente (van como extensiones del ProblemDetails). Nunca datos personales.</summary>
+    public IReadOnlyDictionary<string, object?>? Extensiones { get; }
+
+    public ReglaDeNegocioException(int statusCode, string mensaje, IReadOnlyDictionary<string, object?>? extensiones = null) : base(mensaje)
+    {
+        StatusCode = statusCode;
+        Extensiones = extensiones;
+    }
 }

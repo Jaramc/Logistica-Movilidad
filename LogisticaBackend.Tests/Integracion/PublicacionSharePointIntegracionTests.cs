@@ -144,6 +144,40 @@ public class PublicacionSharePointIntegracionTests
     // ------------------------------------------------------------------ lo que se publica
 
     [Fact]
+    public async Task Publicacion_NuncaEscribeAlertasNiSemaforo()
+    {
+        var e = await EscenarioAsync();
+        // El soporte leído (18.700) contra lo que escribió el conductor deja una alerta; además, una roja a mano.
+        await DbAsync(async db =>
+        {
+            db.AlertasViaje.Add(new AlertaViaje
+            {
+                ViajeId = e.ViajeId, SoporteId = e.SoporteId, Codigo = "A04", Clave = "A04:prueba", Nivel = NivelAlerta.Roja,
+                Detalle = "Soporte duplicado de prueba.", ValoresHash = new string('a', 64), CreadaEn = DateTime.UtcNow, ActualizadaEn = DateTime.UtcNow,
+            });
+            await db.Viajes.Where(v => v.Id == e.ViajeId).ExecuteUpdateAsync(u => u.SetProperty(v => v.Semaforo, Semaforo.Rojo));
+            return await db.SaveChangesAsync();
+        });
+        await CuentaAsync(c => c.RegistrarAjusteAsync(e.ConductorId, 1_000m, "Ajuste para publicar", null));
+        var escriturasAntes = _sitio.Escrituras.Count;
+
+        await CicloAsync();
+
+        var viaje = _sitio.Campos(ListaSitio.Viajes, e.ViajeItem);
+        viaje.GetValueOrDefault(CamposSp.Semaforo).ShouldBeNull(); // el campo de la lista queda vacío
+        foreach (var escritura in _sitio.Escrituras.Skip(escriturasAntes))
+        {
+            escritura.Campos.Keys.ShouldNotContain(CamposSp.Semaforo);
+            foreach (var valor in escritura.Campos.Values.OfType<string>())
+            {
+                valor.ShouldNotContain("Rojo");
+                valor.ShouldNotContain("alerta", Case.Insensitive);
+                valor.ShouldNotContain("duplicado", Case.Insensitive);
+            }
+        }
+    }
+
+    [Fact]
     public async Task Publicacion_EscribeViajeSoportePerfilYReporteDelConductor()
     {
         var e = await EscenarioAsync();
@@ -163,7 +197,7 @@ public class PublicacionSharePointIntegracionTests
         var viaje = _sitio.Campos(ListaSitio.Viajes, e.ViajeItem);
         viaje[CamposSp.IdSistema].ShouldBe((decimal)e.ViajeId);
         viaje[CamposSp.EstadoSistema].ShouldBe("Abierto");
-        viaje[CamposSp.SaldoEstimado].ShouldBe(18_700m - 500_000m);
+        viaje[CamposSp.SaldoEstimado].ShouldBe(18_700m + 100_000m - 500_000m); // fase 3: soportes + 10 % del flete − traslados
         viaje[CamposSp.TrasladosResumen].ShouldBe("02/11/2026 · $500.000 · Transferencia");
         ((string)viaje[CamposSp.MensajeSistema]!).ShouldStartWith("Viaje abierto.");
 
@@ -318,7 +352,7 @@ public class PublicacionSharePointIntegracionTests
         var nuevas = EscriturasDesde(antes);
         nuevas.Select(x => (x.Lista, x.Id)).ShouldBe([(ListaSitio.Viajes, e.ViajeItem), (ListaSitio.Perfiles, e.PerfilItem)]);
         nuevas[0].Campos.Keys.Order().ShouldBe([CamposSp.SaldoEstimado, CamposSp.TrasladosResumen]);
-        nuevas[0].Campos[CamposSp.SaldoEstimado].ShouldBe(18_700m - 250_000m);
+        nuevas[0].Campos[CamposSp.SaldoEstimado].ShouldBe(18_700m + 100_000m - 250_000m);
         nuevas[1].Campos.Keys.ShouldBe([CamposSp.ActualizadoEn]); // el saldo del perfil no cambió
         nuevas.ShouldNotContain(x => x.Lista == ListaSitio.Soportes || x.Lista == ListaSitio.Reportes);
     }

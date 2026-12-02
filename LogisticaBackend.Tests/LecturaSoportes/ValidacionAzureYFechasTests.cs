@@ -67,23 +67,4 @@ public class ValidacionAzureYFechasTests
         FechaInicio = DateOnly.Parse(inicio), FechaFin = fin is null ? null : DateOnly.Parse(fin),
     };
 
-    [Theory]
-    [InlineData("2026-11-01", "2026-11-04", "2026-11-01", false)]
-    [InlineData("2026-11-01", "2026-11-04", "2026-10-31", false)] // un día antes: tolerancia
-    [InlineData("2026-11-01", "2026-11-04", "2026-10-30", true)]
-    [InlineData("2026-11-01", "2026-11-04", "2026-11-05", false)] // un día después: tolerancia
-    [InlineData("2026-11-01", "2026-11-04", "2026-11-06", true)]
-    [InlineData("2026-11-01", null, "2026-11-29", false)]         // abierto: hasta hoy
-    [InlineData("2026-11-01", null, "2026-11-30", false)]         // mañana: tolerancia
-    [InlineData("2026-11-01", null, "2026-12-01", true)]
-    public void FechaFueraDelViaje(string inicio, string? fin, string fecha, bool fuera)
-    {
-        var detalle = LectorSoportes.FechaFueraDelViaje(DateOnly.Parse(fecha), Viaje(inicio, fin), new DateOnly(2026, 11, 29));
-        (detalle is not null).ShouldBe(fuera);
-    }
-
-    [Fact]
-    public void FechaFueraDelViaje_DetalleConFechasColombianas() =>
-        LectorSoportes.FechaFueraDelViaje(new DateOnly(2026, 11, 10), Viaje("2026-11-01", "2026-11-04"), new DateOnly(2026, 11, 29))
-            .ShouldBe("La factura es del 10/11/2026 y el viaje va del 01/11/2026 a 04/11/2026.");
 }

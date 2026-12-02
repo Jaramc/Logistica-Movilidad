@@ -2,6 +2,9 @@ import { apiClient } from '../../api/client';
 
 export type EstadoViaje = 'Abierto' | 'EnRevision' | 'Aprobado' | 'Saldado';
 export type MedioTraslado = 'Transferencia' | 'Efectivo' | 'Giro';
+/** Semáforo de las alertas (fase 3). Siempre se muestra con texto además del color. */
+export type Semaforo = 'Verde' | 'Amarillo' | 'Rojo';
+export type ModoLiquidacion = 'Planilla' | 'Soportes';
 
 export interface ViajeResumen {
   id: number;
@@ -19,6 +22,8 @@ export interface ViajeResumen {
   estado: EstadoViaje;
   saldoViaje: number | null;
   aprobadoEn: string | null;
+  semaforo?: Semaforo;
+  alertasAbiertas?: number;
 }
 
 export interface Traslado {
@@ -57,6 +62,16 @@ export interface ViajeDetalle {
   desdeApp?: boolean;
   /** La planilla llegó de la app y nadie la ha revisado: hay que abrirla en el procesador antes de aprobar. */
   planillaPendiente?: boolean;
+  /** Fase 3: Planilla (viajes del panel) o Soportes (viajes de la app). */
+  modoLiquidacion?: ModoLiquidacion;
+  semaforo?: Semaforo;
+  alertasAbiertas?: number;
+  /** Por qué un Administrador lo aprobó en rojo. */
+  justificacionAprobacion?: string | null;
+  /** Aprobado pero sin expediente todavía (se reintenta solo). */
+  expedientePendiente?: boolean;
+  /** Expedientes generados (uno por cada aprobación). */
+  expedientes?: number;
 }
 
 export interface Pagina<T> {
@@ -69,6 +84,7 @@ export interface Pagina<T> {
 
 export interface FiltrosViajes {
   estado?: EstadoViaje | '';
+  semaforo?: Semaforo | '';
   conductorId?: number;
   placa?: string;
   desde?: string;
@@ -104,8 +120,12 @@ export interface AprobarViajeRespuesta {
   advertencias?: string[] | null;
 }
 
-export const aprobarViaje = (viajeId: number) =>
-  apiClient<AprobarViajeRespuesta>(`/api/viajes/${viajeId}/aprobar`, { method: 'POST' });
+/** En modo Soportes, si el viaje está en rojo, un Administrador debe enviar la justificación. */
+export const aprobarViaje = (viajeId: number, justificacion?: string) =>
+  apiClient<AprobarViajeRespuesta>(`/api/viajes/${viajeId}/aprobar`, {
+    method: 'POST',
+    body: justificacion ? { justificacion } : undefined,
+  });
 
 export const reabrirViaje = (viajeId: number, motivo: string) =>
   apiClient<ViajeDetalle>(`/api/viajes/${viajeId}/reabrir`, { method: 'POST', body: { motivo } });

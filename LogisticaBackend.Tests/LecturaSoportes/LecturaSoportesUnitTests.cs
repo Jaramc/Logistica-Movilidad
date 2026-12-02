@@ -56,7 +56,7 @@ public class LecturaSoportesUnitTests
     public void Qr_FormatoConClaves_ExtraeNitValorFechaYCufe()
     {
         var cufe = ImagenesQr.Cufe("factura-1");
-        var datos = QrFacturaDian.Interpretar(ImagenesQr.TextoConClaves(total: 1_785_000m, cufe: cufe));
+        var datos = QrFacturaDian.Interpretar(ImagenesQr.TextoConClaves(total: 1_785_000m, cufe: cufe, numero: "SETP990000002"));
 
         datos.ShouldNotBeNull();
         datos.NumeroFactura.ShouldBe("SETP990000002");

@@ -57,7 +57,8 @@ public class PlanillasControllerTests
             _auditoriaMock.Object,
             _cuentaMock.Object,
             Microsoft.Extensions.Options.Options.Create(new LiquidacionesOptions()),
-            _loggerMock.Object
+            _loggerMock.Object,
+            new Mock<IReevaluadorAlertas>().Object
         )
         {
             ControllerContext = new ControllerContext
@@ -132,8 +133,9 @@ public class PlanillasControllerTests
         planilla.CreadoPorUsuarioId.ShouldBe(UsuarioId);
         planilla.RevisadoPorUsuarioId.ShouldBe(UsuarioId);
         planilla.EstadoRevision.ShouldBe(EstadoRevision.Aprobado);
-        _auditoriaMock.Verify(a => a.RegistrarAsync(AccionesAuditoria.PlanillaGuardada, true, UsuarioId, "PlanillaViaje",
-            planilla.Id.ToString(), It.IsAny<object?>(), It.IsAny<CancellationToken>()), Times.Once);
+        // Fase 3, bloque 7: la auditoría de la planilla va en su misma transacción (Registrar, no aparte).
+        _auditoriaMock.Verify(a => a.Registrar(AccionesAuditoria.PlanillaGuardada, true, UsuarioId, "PlanillaViaje",
+            planilla.Id.ToString(), It.IsAny<object?>()), Times.Once);
     }
 
     [Fact]
@@ -300,7 +302,7 @@ public class PlanillasControllerTests
         var fileResult = result.ShouldBeOfType<FileStreamResult>();
         fileResult.ContentType.ShouldBe("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
         fileResult.FileDownloadName.ShouldBe("Consolidado_Planillas_20260101_20260630.xlsx");
-        _auditoriaMock.Verify(a => a.RegistrarAsync(AccionesAuditoria.ConsolidadoDescargado, true, UsuarioId, It.IsAny<string?>(),
+        _auditoriaMock.Verify(a => a.RegistrarAparteAsync(AccionesAuditoria.ConsolidadoDescargado, true, UsuarioId, It.IsAny<string?>(),
             It.IsAny<string?>(), It.IsAny<object?>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 }

@@ -32,4 +32,10 @@ public class SoporteArchivo
     public string RutaAlmacen { get; set; } = string.Empty;
 
     public DateTime RecibidoEn { get; set; } = DateTime.UtcNow;
+
+    /// <summary>
+    /// dHash de 64 bits (fase 3, A05), calculado al recibir la foto JPEG o PNG. Null en otros tipos y
+    /// en los archivos anteriores a la fase 3 (la tabla es de solo inserción: no se recalcula).
+    /// </summary>
+    public long? PHash { get; set; }
 }

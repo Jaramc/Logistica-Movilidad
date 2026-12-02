@@ -31,6 +31,7 @@ public sealed class PublicadorSharePoint(
     AppDbContext db,
     ISitioViajes sitio,
     ICuentaConductorService cuenta,
+    IConciliacionService conciliacion,
     IAuditoriaService auditoria,
     TimeProvider reloj,
     ILogger<PublicadorSharePoint> log)
@@ -103,12 +104,12 @@ public sealed class PublicadorSharePoint(
         var destinos = new List<Destino>();
         foreach (var viaje in viajes)
         {
-            var delViaje = soportes.Where(s => s.ViajeId == viaje.Id).ToList();
             destinos.Add(new Destino(ListaSitio.Viajes, viaje.SpItemId!.Value, new()
             {
                 [CamposSp.IdSistema] = viaje.Id,
                 [CamposSp.EstadoSistema] = viaje.Estado.ToString(),
-                [CamposSp.SaldoEstimado] = TextosConductor.SaldoEstimado(delViaje, viaje.Traslados),
+                // Fase 3: la misma conciliación del cierre, contando también los soportes leídos sin revisar.
+                [CamposSp.SaldoEstimado] = (await conciliacion.CalcularEstimadoAsync(viaje.Id, viaje.Flete, ct)).SaldoViajeCalculado,
                 [CamposSp.TrasladosResumen] = string.Join("\n", viaje.Traslados.OrderBy(t => t.Fecha).ThenBy(t => t.Id).Select(TextosConductor.LineaTraslado)),
                 [CamposSp.MensajeSistema] = TextosConductor.MensajeViaje(viaje),
             }));
@@ -192,7 +193,7 @@ public sealed class PublicadorSharePoint(
             catch (SitioViajesException ex)
             {
                 log.LogWarning("No se pudo publicar en {Lista} #{Id}: {Mensaje}", d.Lista, d.SpItemId, ex.Message);
-                await auditoria.RegistrarAsync(AccionesAuditoria.ErrorPublicacionSharePoint, false, null, d.Lista.ToString(), d.SpItemId.ToString(),
+                await auditoria.RegistrarAparteAsync(AccionesAuditoria.ErrorPublicacionSharePoint, false, null, d.Lista.ToString(), d.SpItemId.ToString(),
                     new { conductorId, mensaje = ex.Message, codigo = ex.CodigoHttp }, CancellationToken.None);
                 return false;
             }

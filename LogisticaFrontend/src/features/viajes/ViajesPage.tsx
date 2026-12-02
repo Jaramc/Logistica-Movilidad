@@ -13,6 +13,10 @@ import { listarConductores } from '../conductores/conductoresApi';
 import { registrarPago } from '../conductores/conductoresApi';
 import { listarVehiculos } from '../vehiculos/vehiculosApi';
 import { SoportesViaje } from '../soportes/SoportesViaje';
+import { AlertasViaje } from './AlertasViaje';
+import { ConciliacionViaje } from './ConciliacionViaje';
+import { ExpedienteViaje } from './ExpedienteViaje';
+import { SemaforoViaje } from './SemaforoViaje';
 import {
   abrirViaje,
   aprobarViaje,
@@ -21,11 +25,16 @@ import {
   reabrirViaje,
   registrarTraslado,
   type EstadoViaje,
+  type FiltrosViajes,
   type MedioTraslado,
+  type Semaforo,
+  type ViajeDetalle,
 } from './viajesApi';
 
-const CLAVE = (filtros: { pagina: number; estado: string }) => ['viajes', filtros.pagina, filtros.estado];
+const CLAVE = (pagina: number, filtros: FiltrosViajes) => ['viajes', pagina, filtros];
 const ESTADOS: EstadoViaje[] = ['Abierto', 'EnRevision', 'Aprobado', 'Saldado'];
+const SEMAFOROS: Semaforo[] = ['Rojo', 'Amarillo', 'Verde'];
+const SELECT = 'mt-1 rounded-md border border-slate-300 px-2 py-1 text-sm';
 const MEDIOS: MedioTraslado[] = ['Transferencia', 'Efectivo', 'Giro'];
 
 function textoError(error: unknown): string {
@@ -42,7 +51,7 @@ export function ViajesPage() {
   const esAdministrador = usuario?.roles.includes('Administrador') ?? false;
 
   const [pagina, setPagina] = useState(1);
-  const [estado, setEstado] = useState('');
+  const [filtros, setFiltros] = useState<FiltrosViajes>({});
   const [viajeId, setViajeId] = useState<number | null>(null);
   // borradorId: planilla que llegó de la app y se abre en el procesador para revisarla.
   const [procesandoPlanillaDe, setProcesandoPlanillaDe] = useState<{ viajeId: number; borradorId?: number } | null>(null);
@@ -50,9 +59,14 @@ export function ViajesPage() {
 
   const queryClient = useQueryClient();
   const { data, isLoading, error } = useQuery({
-    queryKey: CLAVE({ pagina, estado }),
-    queryFn: () => listarViajes(pagina, 20, { estado: estado as EstadoViaje | '' }),
+    queryKey: CLAVE(pagina, filtros),
+    queryFn: () => listarViajes(pagina, 20, filtros),
   });
+  const { data: conductores = [] } = useQuery({ queryKey: ['conductores', 'todos'], queryFn: () => listarConductores() });
+  const filtrar = (cambio: Partial<FiltrosViajes>) => {
+    setFiltros((f) => ({ ...f, ...cambio }));
+    setPagina(1);
+  };
 
   const refrescarLista = () => queryClient.invalidateQueries({ queryKey: ['viajes'] });
 
@@ -94,26 +108,63 @@ export function ViajesPage() {
           <h2 className="text-2xl font-bold text-slate-900">Viajes</h2>
           <p className="text-sm text-slate-500">Un viaje por conductor y por vehículo mientras esté abierto o en revisión.</p>
         </div>
-        <div className="flex items-end gap-3">
-          <label className="flex flex-col text-xs font-medium text-slate-600">
-            Estado
-            <select
-              value={estado}
-              onChange={(e) => {
-                setEstado(e.target.value);
-                setPagina(1);
-              }}
-              className="mt-1 rounded-md border border-slate-300 px-2 py-1 text-sm"
-            >
-              <option value="">Todos</option>
-              {ESTADOS.map((e) => (
-                <option key={e} value={e}>
-                  {e}
-                </option>
-              ))}
-            </select>
-          </label>
-          {puedeEscribir && <Button onClick={() => setMostrarAbrir((v) => !v)}>Abrir viaje</Button>}
+        {puedeEscribir && <Button onClick={() => setMostrarAbrir((v) => !v)}>Abrir viaje</Button>}
+      </div>
+
+      <div className="flex flex-wrap items-end gap-3" role="search" aria-label="Filtros de viajes">
+        <div className="flex flex-col text-xs font-medium text-slate-600">
+          <span aria-hidden="true">Semáforo</span>
+          <select aria-label="Filtrar por semáforo" value={filtros.semaforo ?? ''} onChange={(e) => filtrar({ semaforo: e.target.value as Semaforo | '' })} className={SELECT}>
+            <option value="">Todos</option>
+            {SEMAFOROS.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex flex-col text-xs font-medium text-slate-600">
+          <span aria-hidden="true">Estado</span>
+          <select aria-label="Filtrar por estado" value={filtros.estado ?? ''} onChange={(e) => filtrar({ estado: e.target.value as EstadoViaje | '' })} className={SELECT}>
+            <option value="">Todos</option>
+            {ESTADOS.map((e) => (
+              <option key={e} value={e}>
+                {e}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex flex-col text-xs font-medium text-slate-600">
+          <span aria-hidden="true">Conductor</span>
+          <select aria-label="Filtrar por conductor"
+            value={filtros.conductorId ?? ''}
+            onChange={(e) => filtrar({ conductorId: e.target.value ? Number(e.target.value) : undefined })}
+            className={SELECT}
+          >
+            <option value="">Todos</option>
+            {conductores.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.codigo} · {c.nombreCompleto}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex flex-col text-xs font-medium text-slate-600">
+          <span aria-hidden="true">Placa</span>
+          <input aria-label="Filtrar por placa"
+            value={filtros.placa ?? ''}
+            onChange={(e) => filtrar({ placa: e.target.value.toUpperCase() })}
+            className={`${SELECT} w-24 font-mono`}
+            maxLength={6}
+          />
+        </div>
+        <div className="flex flex-col text-xs font-medium text-slate-600">
+          <span aria-hidden="true">Desde</span>
+          <input aria-label="Filtrar desde la fecha" type="date" value={filtros.desde ?? ''} onChange={(e) => filtrar({ desde: e.target.value || undefined })} className={SELECT} />
+        </div>
+        <div className="flex flex-col text-xs font-medium text-slate-600">
+          <span aria-hidden="true">Hasta</span>
+          <input aria-label="Filtrar hasta la fecha" type="date" value={filtros.hasta ?? ''} onChange={(e) => filtrar({ hasta: e.target.value || undefined })} className={SELECT} />
         </div>
       </div>
 
@@ -125,6 +176,8 @@ export function ViajesPage() {
         <table className="min-w-full text-sm">
           <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
             <tr>
+              <th className="px-4 py-2">Semáforo</th>
+              <th className="px-4 py-2">Alertas abiertas</th>
               <th className="px-4 py-2">Conductor</th>
               <th className="px-4 py-2">Placa</th>
               <th className="px-4 py-2">Cliente</th>
@@ -137,13 +190,17 @@ export function ViajesPage() {
           <tbody className="divide-y divide-slate-100">
             {isLoading && (
               <tr>
-                <td colSpan={7} className="px-4 py-6 text-center text-slate-500">
+                <td colSpan={9} className="px-4 py-6 text-center text-slate-500">
                   Cargando…
                 </td>
               </tr>
             )}
             {data?.items.map((v) => (
               <tr key={v.id}>
+                <td className="px-4 py-2">
+                  <SemaforoViaje semaforo={v.semaforo} />
+                </td>
+                <td className="px-4 py-2 text-center font-mono">{v.alertasAbiertas ?? 0}</td>
                 <td className="px-4 py-2">
                   {v.conductorCodigo} · {v.conductorNombre}
                 </td>
@@ -293,7 +350,8 @@ function DetalleViaje({ viajeId, puedeEscribir, esAdministrador, onVolver, onCar
   const [mostrarPago, setMostrarPago] = useState(false);
   const [errorAccion, setErrorAccion] = useState<string | null>(null);
   const [advertenciasAprobar, setAdvertenciasAprobar] = useState<string[] | null>(null);
-  const [pestana, setPestana] = useState<'resumen' | 'soportes'>('resumen');
+  const [pestana, setPestana] = useState<Pestana>('resumen');
+  const [justificacionRojo, setJustificacionRojo] = useState<string | null>(null);
 
   const refrescar = () => {
     void queryClient.invalidateQueries({ queryKey: clave });
@@ -301,9 +359,10 @@ function DetalleViaje({ viajeId, puedeEscribir, esAdministrador, onVolver, onCar
   };
 
   const aprobar = useMutation({
-    mutationFn: () => aprobarViaje(viajeId),
+    mutationFn: (justificacion?: string) => aprobarViaje(viajeId, justificacion),
     onSuccess: (r) => {
       setAdvertenciasAprobar(r.advertencias?.length ? r.advertencias : null);
+      setJustificacionRojo(null);
       refrescar();
     },
     onError: (e) => setErrorAccion(textoError(e)),
@@ -318,13 +377,20 @@ function DetalleViaje({ viajeId, puedeEscribir, esAdministrador, onVolver, onCar
   if (isLoading) return <p className="p-8 text-center text-slate-500">Cargando…</p>;
   if (error || !viaje) return <Alert variant="error">{textoError(error)}</Alert>;
 
+  const enSoportes = viaje.modoLiquidacion === 'Soportes';
+  const sinAprobar = viaje.estado === 'Abierto' || viaje.estado === 'EnRevision';
+  const pestanas: Pestana[] = enSoportes ? ['resumen', 'soportes', 'conciliacion', 'alertas'] : ['resumen', 'soportes', 'conciliacion'];
+
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       <div className="flex items-center justify-between">
         <Button variant="outline" size="sm" onClick={onVolver}>
           ← Volver
         </Button>
-        <span className="text-xs font-semibold uppercase text-slate-500">{viaje.estado}</span>
+        <div className="flex items-center gap-2">
+          {enSoportes && <SemaforoViaje semaforo={viaje.semaforo} abiertas={viaje.alertasAbiertas} />}
+          <span className="text-xs font-semibold uppercase text-slate-500">{viaje.estado}</span>
+        </div>
       </div>
 
       {errorAccion && (
@@ -343,7 +409,7 @@ function DetalleViaje({ viajeId, puedeEscribir, esAdministrador, onVolver, onCar
       )}
 
       <div className="flex gap-1 border-b border-slate-200" role="tablist" aria-label="Secciones del viaje">
-        {(['resumen', 'soportes'] as const).map((p) => (
+        {pestanas.map((p) => (
           <button
             key={p}
             type="button"
@@ -352,10 +418,21 @@ function DetalleViaje({ viajeId, puedeEscribir, esAdministrador, onVolver, onCar
             onClick={() => setPestana(p)}
             className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px ${pestana === p ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}
           >
-            {p === 'resumen' ? 'Resumen' : 'Soportes'}
+            {NOMBRE_PESTANA[p]}
+            {p === 'alertas' && (viaje.alertasAbiertas ?? 0) > 0 && (
+              <span className="ml-1 rounded-full bg-rose-100 px-1.5 text-[11px] text-rose-800">{viaje.alertasAbiertas}</span>
+            )}
           </button>
         ))}
       </div>
+
+      {pestana === 'conciliacion' && (
+        <ConciliacionViaje viajeId={viajeId} puedeJustificar={puedeEscribir && sinAprobar} onCambio={refrescar} />
+      )}
+
+      {pestana === 'alertas' && (
+        <AlertasViaje viajeId={viajeId} puedeDecidir={puedeEscribir} esAdministrador={esAdministrador} onCambio={refrescar} />
+      )}
 
       {pestana === 'soportes' && (
         <SoportesViaje viajeId={viajeId} puedeRevisar={puedeEscribir} bloqueado={viaje.estado === 'Aprobado' || viaje.estado === 'Saldado'} />
@@ -472,15 +549,45 @@ function DetalleViaje({ viajeId, puedeEscribir, esAdministrador, onVolver, onCar
         )}
       </div>
 
+      {(viaje.estado === 'Aprobado' || viaje.estado === 'Saldado') && enSoportes && (
+        <ExpedienteViaje viajeId={viajeId} expedientes={viaje.expedientes ?? 0} pendiente={viaje.expedientePendiente ?? false} />
+      )}
+      {viaje.justificacionAprobacion && (
+        <Alert variant="warning" title="Aprobado en rojo">
+          {viaje.justificacionAprobacion}
+        </Alert>
+      )}
+
+      {puedeEscribir && sinAprobar && justificacionRojo !== null && (
+        <div className="bg-rose-50 border border-rose-200 rounded-xl p-4 space-y-2" role="region" aria-label="Aprobar en rojo">
+          <p className="text-sm text-rose-900">El viaje está en rojo. Para aprobarlo, deja la justificación (queda en el viaje y en la auditoría).</p>
+          <Input label="Justificación" value={justificacionRojo} onChange={(e) => setJustificacionRojo(e.target.value)} maxLength={500} />
+          <div className="flex justify-end gap-2">
+            <Button size="sm" variant="ghost" onClick={() => setJustificacionRojo(null)}>
+              Cancelar
+            </Button>
+            <Button
+              size="sm"
+              variant="danger"
+              isLoading={aprobar.isPending}
+              disabled={!justificacionRojo.trim()}
+              onClick={() => aprobar.mutate(justificacionRojo.trim())}
+            >
+              Aprobar en rojo
+            </Button>
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-wrap gap-2 items-center">
-        {puedeEscribir && (viaje.estado === 'Abierto' || viaje.estado === 'EnRevision') && (
-          <Button
-            variant="success"
-            isLoading={aprobar.isPending}
-            onClick={() => aprobar.mutate()}
-          >
-            Aprobar viaje
-          </Button>
+        {puedeEscribir && sinAprobar && (
+          <BotonAprobar
+            viaje={viaje}
+            esAdministrador={esAdministrador}
+            cargando={aprobar.isPending}
+            onAprobar={() => aprobar.mutate(undefined)}
+            onPedirJustificacion={() => setJustificacionRojo('')}
+          />
         )}
         {puedeEscribir && (viaje.estado === 'Aprobado' || viaje.estado === 'Saldado') && (
           <Button variant="secondary" onClick={() => setMostrarPago((v) => !v)}>
@@ -514,6 +621,62 @@ function DetalleViaje({ viajeId, puedeEscribir, esAdministrador, onVolver, onCar
       </>
       )}
     </div>
+  );
+}
+
+type Pestana = 'resumen' | 'soportes' | 'conciliacion' | 'alertas';
+const NOMBRE_PESTANA: Record<Pestana, string> = { resumen: 'Resumen', soportes: 'Soportes', conciliacion: 'Conciliación', alertas: 'Alertas' };
+
+/**
+ * Aprobar (fase 3): en modo Soportes, con alertas abiertas el botón explica cuántas faltan; en rojo,
+ * solo un Administrador, que debe dejar la justificación. En modo Planilla, como siempre.
+ */
+function BotonAprobar({
+  viaje,
+  esAdministrador,
+  cargando,
+  onAprobar,
+  onPedirJustificacion,
+}: {
+  viaje: ViajeDetalle;
+  esAdministrador: boolean;
+  cargando: boolean;
+  onAprobar: () => void;
+  onPedirJustificacion: () => void;
+}) {
+  if (viaje.modoLiquidacion === 'Soportes') {
+    const abiertas = viaje.alertasAbiertas ?? 0;
+    if (abiertas > 0) {
+      return (
+        <div className="flex items-center gap-2">
+          <Button variant="success" disabled>
+            Aprobar viaje
+          </Button>
+          <span className="text-sm text-amber-800">
+            {abiertas === 1 ? 'Falta 1 alerta por decidir' : `Faltan ${abiertas} alertas por decidir`} antes de aprobar.
+          </span>
+        </div>
+      );
+    }
+    if (viaje.semaforo === 'Rojo') {
+      return esAdministrador ? (
+        <Button variant="danger" onClick={onPedirJustificacion}>
+          Aprobar en rojo…
+        </Button>
+      ) : (
+        <div className="flex items-center gap-2">
+          <Button variant="success" disabled>
+            Aprobar viaje
+          </Button>
+          <span className="text-sm text-rose-800">El viaje está en rojo: solo un Administrador puede aprobarlo.</span>
+        </div>
+      );
+    }
+  }
+  return (
+    <Button variant="success" isLoading={cargando} onClick={onAprobar}>
+      Aprobar viaje
+    </Button>
   );
 }
 

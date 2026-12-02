@@ -32,6 +32,21 @@ public class Viaje
 
     public EstadoViaje Estado { get; set; } = EstadoViaje.Abierto;
 
+    /// <summary>Planilla para los viajes del panel; Soportes para los que llegan de la app (fase 3).</summary>
+    public ModoLiquidacion ModoLiquidacion { get; set; } = ModoLiquidacion.Planilla;
+
+    /// <summary>Semáforo de las alertas (fase 3). Lo recalcula el reevaluador; nunca se publica en SharePoint.</summary>
+    public Semaforo Semaforo { get; set; } = Semaforo.Verde;
+
+    /// <summary>Por qué un Administrador aprobó el viaje en rojo (fase 3). Null si no estaba en rojo.</summary>
+    public string? JustificacionAprobacion { get; set; }
+
+    /// <summary>
+    /// El viaje se aprobó pero su expediente (fase 3, bloque 4) todavía no se generó: la tarea de
+    /// reintentos lo genera. La aprobación nunca se revierte por esto.
+    /// </summary>
+    public bool ExpedientePendiente { get; set; }
+
     /// <summary>Saldo del viaje (= Σ gastos aceptados − anticipo). Null hasta que se aprueba.</summary>
     public decimal? SaldoViaje { get; set; }
 
@@ -56,4 +71,5 @@ public class Viaje
 
     public ICollection<Traslado> Traslados { get; set; } = new List<Traslado>();
     public PlanillaViaje? Planilla { get; set; }
+    public ICollection<JustificacionSinSoporte> Justificaciones { get; set; } = new List<JustificacionSinSoporte>();
 }
