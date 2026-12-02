@@ -13,7 +13,8 @@ updates:
         update-types: [minor, patch]
     labels: [dependencias, backend]
     ignore:
-      # Desde la 6.5.0 la licencia es AGPL-3.0; la 6.2.4 es la última MIT (ver docs/fase3-estado.md).
+      # Desde la 6.5.0 la licencia es AGPL-3.0-only (su .nuspec en nuget.org); la 6.2.4 es la última MIT
+      # (ver docs/fase3-estado.md, sección Expediente).
       - dependency-name: PDFsharp-MigraDoc
         versions: [">= 6.5.0"]
 
