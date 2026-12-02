@@ -104,10 +104,9 @@ public sealed class CuentaConductorService : ICuentaConductorService
                     "El conductor ya tiene movimientos registrados; no se puede asignar un saldo inicial de nuevo.");
             }
             return NuevoMovimiento(conductorId, TipoMovimientoSaldo.Inicial, valor, saldoAnterior.Valor, fechaCorte, justificacion, null, null, usuarioId);
-        }, cancellationToken);
-
-        await _auditoria.RegistrarAsync(AccionesAuditoria.SaldoInicialRegistrado, true, usuarioId, "Conductor", conductorId.ToString(),
-            new { conductorId, valor = movimiento.Valor, saldoResultante = movimiento.SaldoResultante }, cancellationToken);
+        }, cancellationToken,
+            auditar: m => _auditoria.Registrar(AccionesAuditoria.SaldoInicialRegistrado, true, usuarioId, "Conductor", conductorId.ToString(),
+                new { conductorId, valor = m.Valor, saldoResultante = m.SaldoResultante }));
         return movimiento;
     }
 
@@ -164,13 +163,12 @@ public sealed class CuentaConductorService : ICuentaConductorService
                 viaje.AprobadoPorUsuarioId = usuarioId;
                 viaje.AprobadoEn = ahora;
                 await Task.CompletedTask;
-            });
-
-        // viaje sigue siendo la misma instancia rastreada: SincronizarEstadosViajesAsync ya actualizó
-        // su Estado (a Saldado) si la compensación dejó la partida en 0.
-        await _auditoria.RegistrarAsync(AccionesAuditoria.ViajeCerrado, true, usuarioId, "Viaje", viajeId.ToString(),
-            new { viajeId, saldoViaje, estado = viaje.Estado.ToString(), modo = viaje.ModoLiquidacion.ToString(),
-                semaforo = viaje.Semaforo.ToString(), justificacion = viaje.JustificacionAprobacion }, cancellationToken);
+            },
+            // viaje sigue siendo la misma instancia rastreada: SincronizarEstadosViajesAsync ya actualizó
+            // su Estado (a Saldado) si la compensación dejó la partida en 0.
+            auditar: _ => _auditoria.Registrar(AccionesAuditoria.ViajeCerrado, true, usuarioId, "Viaje", viajeId.ToString(),
+                new { viajeId, saldoViaje, estado = viaje.Estado.ToString(), modo = viaje.ModoLiquidacion.ToString(),
+                    semaforo = viaje.Semaforo.ToString(), justificacion = viaje.JustificacionAprobacion }));
 
         return new CierreViajeResultado(saldoViaje, viaje.Estado, anticipoTraslados, viaje.Planilla.Anticipo);
     }
@@ -229,10 +227,9 @@ public sealed class CuentaConductorService : ICuentaConductorService
                 viaje.JustificacionAprobacion = null;
                 viaje.ExpedientePendiente = false;
                 await Task.CompletedTask;
-            });
-
-        await _auditoria.RegistrarAsync(AccionesAuditoria.ViajeReabierto, true, usuarioId, "Viaje", viajeId.ToString(),
-            new { viajeId, motivo, movimientoCierreId = cierre.Id }, cancellationToken);
+            },
+            auditar: _ => _auditoria.Registrar(AccionesAuditoria.ViajeReabierto, true, usuarioId, "Viaje", viajeId.ToString(),
+                new { viajeId, motivo, movimientoCierreId = cierre.Id }));
         return movimiento;
     }
 
@@ -282,10 +279,9 @@ public sealed class CuentaConductorService : ICuentaConductorService
             await _db.SaveChangesAsync(ct); // asigna pago.Id, que necesita el movimiento
             var tipoMovimiento = tipo == TipoPago.PagoEmpresa ? TipoMovimientoSaldo.PagoEmpresa : TipoMovimientoSaldo.DescuentoNomina;
             return NuevoMovimiento(conductorId, tipoMovimiento, valorConSigno, saldoAnterior.Valor, fecha, null, viajeId, pago.Id, usuarioId);
-        }, cancellationToken);
-
-        await _auditoria.RegistrarAsync(AccionesAuditoria.PagoRegistrado, true, usuarioId, "PagoSaldo", pago.Id.ToString(),
-            new { conductorId, viajeId, tipo = tipo.ToString(), valor = valorRedondeado, saldoResultante = movimiento.SaldoResultante }, cancellationToken);
+        }, cancellationToken,
+            auditar: m => _auditoria.Registrar(AccionesAuditoria.PagoRegistrado, true, usuarioId, "PagoSaldo", pago.Id.ToString(),
+                new { conductorId, viajeId, tipo = tipo.ToString(), valor = valorRedondeado, saldoResultante = m.SaldoResultante }));
         return movimiento;
     }
 
@@ -301,10 +297,9 @@ public sealed class CuentaConductorService : ICuentaConductorService
         var movimiento = await EjecutarAsync(conductorId, (saldoAnterior, ct) =>
             Task.FromResult(NuevoMovimiento(conductorId, TipoMovimientoSaldo.Ajuste, valor, saldoAnterior.Valor,
                 DateOnly.FromDateTime(ahora), justificacion, null, null, usuarioId)),
-            cancellationToken);
-
-        await _auditoria.RegistrarAsync(AccionesAuditoria.AjusteRegistrado, true, usuarioId, "Conductor", conductorId.ToString(),
-            new { conductorId, valor = movimiento.Valor, saldoResultante = movimiento.SaldoResultante }, cancellationToken);
+            cancellationToken,
+            auditar: m => _auditoria.Registrar(AccionesAuditoria.AjusteRegistrado, true, usuarioId, "Conductor", conductorId.ToString(),
+                new { conductorId, valor = m.Valor, saldoResultante = m.SaldoResultante }));
         return movimiento;
     }
 
@@ -410,7 +405,8 @@ public sealed class CuentaConductorService : ICuentaConductorService
         int conductorId,
         Func<SaldoAnterior, CancellationToken, Task<MovimientoSaldo>> construirMovimiento,
         CancellationToken cancellationToken,
-        Func<CancellationToken, Task>? antesDeGuardar = null)
+        Func<CancellationToken, Task>? antesDeGuardar = null,
+        Action<MovimientoSaldo>? auditar = null)
     {
         await using var transaccion = await _db.Database.BeginTransactionAsync(cancellationToken);
 
@@ -448,6 +444,13 @@ public sealed class CuentaConductorService : ICuentaConductorService
         foreach (var viajeId in viajes)
         {
             await _alertas.ReevaluarAsync(viajeId, cancellationToken);
+        }
+
+        // Fase 3, bloque 7: la auditoría del movimiento va en esta misma transacción.
+        if (auditar is not null)
+        {
+            auditar(movimiento);
+            await _db.SaveChangesAsync(cancellationToken);
         }
 
         await transaccion.CommitAsync(cancellationToken);

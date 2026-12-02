@@ -15,7 +15,8 @@ Principio: **el soporte manda, la planilla se compara.** En los viajes que llega
 | 3. Semáforo y aprobación | `e593d94` | `Viaje.Semaforo` guardado y recalculado por el reevaluador; `GET /api/viajes/{id}/alertas` y `POST …/alertas/{alertaId}/decidir`; aprobar en modo `Soportes` sin alertas abiertas y, en rojo, solo Administrador con justificación; bandeja con filtros por semáforo, estado, conductor, vehículo y fechas. |
 | 4. Expediente del viaje | `8fff08a` | Al aprobar en modo `Soportes`: JSON canónico con su SHA-256 y PDF (PDFsharp/MigraDoc 6.2.4, MIT) en el almacén; reintentos si falla; `expediente.pdf`, `expediente.json` y `expediente/verificar`. |
 | 5. Panel | `e9f61b2` | Bandeja con semáforo (texto e ícono, no solo color), alertas abiertas y filtros; pestañas Conciliación y Alertas en el detalle; aprobar con justificación en rojo; expediente (PDF, JSON y verificar). |
-| 6. Punta a punta | este commit | `Fase3E2ETests`: los 7 pasos del documento con el falso de SharePoint, el falso de Azure y PostgreSQL real. |
+| 6. Punta a punta | `9a872a1` | `Fase3E2ETests`: los 7 pasos del documento con el falso de SharePoint, el falso de Azure y PostgreSQL real. |
+| 7. Auditoría en la transacción | este commit | La auditoría va en la misma transacción que la operación en toda la app; aparte solo autenticación, soportes sospechosos, errores y descargas. |
 
 ## Configuración
 
@@ -114,11 +115,18 @@ Principio: **el soporte manda, la planilla se compara.** En los viajes que llega
 - Al final se revisan todas las escrituras a SharePoint de la prueba: ninguna lleva el campo `Semaforo`, un código de alerta (`A00`–`A99`), las palabras "alerta", "semáforo" o "Rojo", ni el texto de ninguna alerta. El conductor sí ve el estado de su viaje (`Saldado`) y su saldo (0).
 - Para la prueba, el texto del QR de prueba (`ImagenesQr.TextoConClaves`) acepta el comprador (`DocAdq`); por defecto sigue siendo consumidor final.
 
+### Auditoría dentro de la transacción (bloque 7)
+- `IAuditoriaService.Registrar` agrega el evento al mismo `DbContext` de la operación: se guarda con su `SaveChanges` y en su transacción. `RegistrarAparteAsync` guarda en otra conexión, solo para lo que debe quedar aunque la operación no se haga.
+- **En la transacción:** cuenta (saldo inicial, cierre y reapertura de viajes, pagos y ajustes), traslados, abrir viaje desde el panel, planilla, justificaciones, aceptar y rechazar soportes, ingesta (perfil, viaje, envío a revisión, planilla sin lectura, soporte recibido o editado, reporte recibido, elemento eliminado), cuenta Microsoft, conductores, vehículos, reportes atendidos y usuarios (las llamadas a `UserManager` van dentro de una transacción explícita). La lectura ya no tiene auditorías propias; las de alertas y expediente ya iban en la transacción.
+- **Aparte:** autenticación (inicio de sesión fallido y exitoso, segundo factor, bloqueo, cierre de sesión, cambio de contraseña, 2FA y códigos de recuperación), `SoporteSospechoso`, errores de sincronización y publicación, `ExpedienteFallido` y `ConsolidadoDescargado`.
+- Pruebas (`AuditoriaTransaccionalTests`): si la operación falla después de auditar no queda auditoría; si la auditoría no se puede guardar, la operación no se confirma; y por cada grupo, normal (queda la auditoría) y con una auditoría que falla (la operación tampoco queda). Comparar el `xmin` de las filas no sirve: EF Core abre un savepoint en cada `SaveChanges` y PostgreSQL les da el id de la subtransacción.
+- **Posible mejora:** auditar los 403 (`AccesoDenegado`, aparte, con ruta y usuario). Hoy no se auditan.
+
 ## Reservados (sin implementar)
 - **A10** (peajes fuera de ruta o con otra tarifa): necesita las tarifas por categoría de vehículo.
 - **A11** (foto de galería o tomada a una pantalla): necesita metadatos de la app que todavía no existen.
 
 ## Pendiente
-- Push de la rama y la descripción del PR (con las decisiones y lo pendiente).
 - A10 y A11 (ver "Reservados").
+- Auditar los 403 (ver "Auditoría dentro de la transacción").
 - Lo que sigue de la Fase 2: la prueba en el tenant real y `SharePoint:Habilitado` en `false` hasta terminarla (ver `docs/fase2-estado.md`).

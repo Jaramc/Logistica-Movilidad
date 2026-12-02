@@ -49,7 +49,7 @@ public static class Sembrador
         return (cliente, usuario);
     }
 
-    public static async Task<T> EnScopeAsync<T>(FabricaApi fabrica, Func<IServiceProvider, Task<T>> accion)
+    public static async Task<T> EnScopeAsync<T>(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> fabrica, Func<IServiceProvider, Task<T>> accion)
     {
         using var scope = fabrica.Services.CreateScope();
         return await accion(scope.ServiceProvider);

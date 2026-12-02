@@ -193,7 +193,7 @@ public sealed class PublicadorSharePoint(
             catch (SitioViajesException ex)
             {
                 log.LogWarning("No se pudo publicar en {Lista} #{Id}: {Mensaje}", d.Lista, d.SpItemId, ex.Message);
-                await auditoria.RegistrarAsync(AccionesAuditoria.ErrorPublicacionSharePoint, false, null, d.Lista.ToString(), d.SpItemId.ToString(),
+                await auditoria.RegistrarAparteAsync(AccionesAuditoria.ErrorPublicacionSharePoint, false, null, d.Lista.ToString(), d.SpItemId.ToString(),
                     new { conductorId, mensaje = ex.Message, codigo = ex.CodigoHttp }, CancellationToken.None);
                 return false;
             }

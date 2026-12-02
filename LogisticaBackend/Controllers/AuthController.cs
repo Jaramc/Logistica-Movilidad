@@ -82,7 +82,7 @@ public class AuthController : ControllerBase
             HashFicticio.Verificar(_userManager.PasswordHasher, dto.Password);
             _logger.LogInformation("Login fallido: usuario inexistente.");
             // No se guarda el correo intentado: puede ser una contraseña escrita en el campo equivocado.
-            await _auditoria.RegistrarAsync(AccionesAuditoria.LoginFallido, false, detalle: new { motivo = "usuario_inexistente" });
+            await _auditoria.RegistrarAparteAsync(AccionesAuditoria.LoginFallido, false, detalle: new { motivo = "usuario_inexistente" });
             return LoginFallido();
         }
 
@@ -93,7 +93,7 @@ public class AuthController : ControllerBase
             // ve el estado y debe generar una nueva.
             HashFicticio.Verificar(_userManager.PasswordHasher, dto.Password);
             var motivoTemporal = usuario.PasswordTemporalUsadaEn is not null ? "password_temporal_usada" : "password_temporal_vencida";
-            await _auditoria.RegistrarAsync(AccionesAuditoria.LoginFallido, false, usuario.Id, "Usuario", usuario.Id.ToString(),
+            await _auditoria.RegistrarAparteAsync(AccionesAuditoria.LoginFallido, false, usuario.Id, "Usuario", usuario.Id.ToString(),
                 new { motivo = motivoTemporal });
             return LoginFallido();
         }
@@ -110,7 +110,7 @@ public class AuthController : ControllerBase
 
         if (resultado.RequiresTwoFactor)
         {
-            await _auditoria.RegistrarAsync(AccionesAuditoria.LoginExitoso, true, usuario.Id, "Usuario", usuario.Id.ToString(),
+            await _auditoria.RegistrarAparteAsync(AccionesAuditoria.LoginExitoso, true, usuario.Id, "Usuario", usuario.Id.ToString(),
                 new { paso = "password", requiere2fa = true });
             return Ok(new LoginRespuestaDto(Requiere2fa: true));
         }
@@ -120,7 +120,7 @@ public class AuthController : ControllerBase
             // Solo ocurre si el usuario aún no tiene 2FA: la sesión queda limitada a configurarlo.
             await RegistrarAccesoAsync(usuario);
             await RenovarTokenCsrfAsync(usuario);
-            await _auditoria.RegistrarAsync(AccionesAuditoria.LoginExitoso, true, usuario.Id, "Usuario", usuario.Id.ToString(),
+            await _auditoria.RegistrarAparteAsync(AccionesAuditoria.LoginExitoso, true, usuario.Id, "Usuario", usuario.Id.ToString(),
                 new { paso = "password", requiere2fa = false, sesionLimitada = true });
             return Ok(new LoginRespuestaDto(Requiere2fa: false));
         }
@@ -133,7 +133,7 @@ public class AuthController : ControllerBase
         _logger.LogInformation("Login fallido para el usuario {UsuarioId}. Bloqueado: {Bloqueado}. Inactivo: {Inactivo}.",
             usuario.Id, resultado.IsLockedOut, resultado.IsNotAllowed);
         var motivo = resultado.IsNotAllowed ? "inactivo" : resultado.IsLockedOut ? "bloqueado" : "credenciales";
-        await _auditoria.RegistrarAsync(AccionesAuditoria.LoginFallido, false, usuario.Id, "Usuario", usuario.Id.ToString(), new { motivo });
+        await _auditoria.RegistrarAparteAsync(AccionesAuditoria.LoginFallido, false, usuario.Id, "Usuario", usuario.Id.ToString(), new { motivo });
         await AuditarBloqueoSiOcurrioAsync(usuario, bloqueadoAntes, "password");
         return LoginFallido();
     }
@@ -193,7 +193,7 @@ public class AuthController : ControllerBase
         var id = IdActual();
         await _signInManager.SignOutAsync();
         await RenovarTokenCsrfAsync(null);
-        await _auditoria.RegistrarAsync(AccionesAuditoria.Logout, true, id, "Usuario", id?.ToString());
+        await _auditoria.RegistrarAparteAsync(AccionesAuditoria.Logout, true, id, "Usuario", id?.ToString());
         return NoContent();
     }
 
@@ -227,7 +227,7 @@ public class AuthController : ControllerBase
             {
                 await _userManager.AccessFailedAsync(usuario); // evita adivinar la contraseña actual sin límite
             }
-            await _auditoria.RegistrarAsync(AccionesAuditoria.CambioPassword, false, usuario.Id, "Usuario", usuario.Id.ToString(),
+            await _auditoria.RegistrarAparteAsync(AccionesAuditoria.CambioPassword, false, usuario.Id, "Usuario", usuario.Id.ToString(),
                 new { errores = resultado.Errors.Select(e => e.Code).ToArray() });
             return ErroresIdentity(resultado, nameof(CambiarPasswordDto.PasswordNueva));
         }
@@ -236,7 +236,7 @@ public class AuthController : ControllerBase
         await _userManager.UpdateAsync(usuario);
         await _signInManager.RefreshSignInAsync(usuario); // conserva amr=mfa y el inicio de la sesión
         _logger.LogInformation("Usuario {UsuarioId} cambió su contraseña.", usuario.Id);
-        await _auditoria.RegistrarAsync(AccionesAuditoria.CambioPassword, true, usuario.Id, "Usuario", usuario.Id.ToString());
+        await _auditoria.RegistrarAparteAsync(AccionesAuditoria.CambioPassword, true, usuario.Id, "Usuario", usuario.Id.ToString());
         return NoContent();
     }
 
@@ -281,7 +281,7 @@ public class AuthController : ControllerBase
         if (!valido)
         {
             await _userManager.AccessFailedAsync(usuario);
-            await _auditoria.RegistrarAsync(AccionesAuditoria.DosFactoresConfigurado, false, usuario.Id, "Usuario", usuario.Id.ToString(),
+            await _auditoria.RegistrarAparteAsync(AccionesAuditoria.DosFactoresConfigurado, false, usuario.Id, "Usuario", usuario.Id.ToString(),
                 new { motivo = "codigo_incorrecto" });
             return Problem(statusCode: StatusCodes.Status400BadRequest, title: "Código incorrecto",
                 detail: "El código no coincide. Revise la hora de su teléfono e intente de nuevo.");
@@ -296,7 +296,7 @@ public class AuthController : ControllerBase
             new[] { new Claim(ClaimsSeguridad.Amr, ClaimsSeguridad.AmrMfa) });
         await RenovarTokenCsrfAsync(usuario);
         _logger.LogInformation("Usuario {UsuarioId} activó 2FA.", usuario.Id);
-        await _auditoria.RegistrarAsync(AccionesAuditoria.DosFactoresConfigurado, true, usuario.Id, "Usuario", usuario.Id.ToString());
+        await _auditoria.RegistrarAparteAsync(AccionesAuditoria.DosFactoresConfigurado, true, usuario.Id, "Usuario", usuario.Id.ToString());
 
         return Ok(new CodigosRecuperacionDto(codigos));
     }
@@ -312,7 +312,7 @@ public class AuthController : ControllerBase
         var codigos = (await _userManager.GenerateNewTwoFactorRecoveryCodesAsync(usuario, CantidadCodigosRecuperacion))?.ToList() ?? new();
         await _signInManager.RefreshSignInAsync(usuario);
         _logger.LogInformation("Usuario {UsuarioId} regeneró sus códigos de recuperación.", usuario.Id);
-        await _auditoria.RegistrarAsync(AccionesAuditoria.CodigosRecuperacionRegenerados, true, usuario.Id, "Usuario", usuario.Id.ToString());
+        await _auditoria.RegistrarAparteAsync(AccionesAuditoria.CodigosRecuperacionRegenerados, true, usuario.Id, "Usuario", usuario.Id.ToString());
         return Ok(new CodigosRecuperacionDto(codigos));
     }
 
@@ -326,14 +326,14 @@ public class AuthController : ControllerBase
             await RegistrarAccesoAsync(usuario);
             await RenovarTokenCsrfAsync(usuario);
             int? restantes = metodo == "recuperacion" ? await _userManager.CountRecoveryCodesAsync(usuario) : null;
-            await _auditoria.RegistrarAsync(AccionesAuditoria.SegundoFactorExitoso, true, usuario.Id, "Usuario", usuario.Id.ToString(),
+            await _auditoria.RegistrarAparteAsync(AccionesAuditoria.SegundoFactorExitoso, true, usuario.Id, "Usuario", usuario.Id.ToString(),
                 new { metodo, codigosRecuperacionRestantes = restantes });
             return Ok(await CrearUsuarioActualAsync(usuario, sesionConMfa: true));
         }
 
         _logger.LogInformation("Segundo factor ({Metodo}) fallido para el usuario {UsuarioId}. Bloqueado: {Bloqueado}.",
             metodo, usuario.Id, resultado.IsLockedOut);
-        await _auditoria.RegistrarAsync(AccionesAuditoria.SegundoFactorFallido, false, usuario.Id, "Usuario", usuario.Id.ToString(),
+        await _auditoria.RegistrarAparteAsync(AccionesAuditoria.SegundoFactorFallido, false, usuario.Id, "Usuario", usuario.Id.ToString(),
             new { metodo, bloqueado = resultado.IsLockedOut, inactivo = resultado.IsNotAllowed });
         await AuditarBloqueoSiOcurrioAsync(usuario, bloqueadoAntes, metodo);
         if (resultado.IsLockedOut || resultado.IsNotAllowed)
@@ -361,7 +361,7 @@ public class AuthController : ControllerBase
         if (!bloqueadoAntes && await _userManager.IsLockedOutAsync(usuario))
         {
             var hasta = await _userManager.GetLockoutEndDateAsync(usuario);
-            await _auditoria.RegistrarAsync(AccionesAuditoria.CuentaBloqueada, true, usuario.Id, "Usuario", usuario.Id.ToString(),
+            await _auditoria.RegistrarAparteAsync(AccionesAuditoria.CuentaBloqueada, true, usuario.Id, "Usuario", usuario.Id.ToString(),
                 new { paso, bloqueadoHastaUtc = hasta?.UtcDateTime });
         }
     }

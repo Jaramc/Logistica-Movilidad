@@ -53,18 +53,22 @@ public class VehiculosController : ControllerBase
         };
         _db.Vehiculos.Add(vehiculo);
 
-        try
+        // Fase 3, bloque 7: el vehículo y su auditoría en una sola transacción (la auditoría necesita el id).
+        await using (var transaccion = await _db.Database.BeginTransactionAsync(cancellationToken))
         {
+            try
+            {
+                await _db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException ex) when (EsPlacaDuplicada(ex))
+            {
+                return Problemas.Validacion(HttpContext, new Dictionary<string, string[]> { ["placa"] = new[] { "Ya existe un vehículo con esa placa." } },
+                    StatusCodes.Status409Conflict, "Placa duplicada", "Ya existe un vehículo con esa placa.");
+            }
+            _auditoria.Registrar(AccionesAuditoria.VehiculoCreado, true, IdActual(), "Vehiculo", vehiculo.Id.ToString(), new { vehiculo.Placa });
             await _db.SaveChangesAsync(cancellationToken);
+            await transaccion.CommitAsync(cancellationToken);
         }
-        catch (DbUpdateException ex) when (EsPlacaDuplicada(ex))
-        {
-            return Problemas.Validacion(HttpContext, new Dictionary<string, string[]> { ["placa"] = new[] { "Ya existe un vehículo con esa placa." } },
-                StatusCodes.Status409Conflict, "Placa duplicada", "Ya existe un vehículo con esa placa.");
-        }
-
-        await _auditoria.RegistrarAsync(AccionesAuditoria.VehiculoCreado, true, IdActual(), "Vehiculo", vehiculo.Id.ToString(),
-            new { vehiculo.Placa }, cancellationToken);
 
         return StatusCode(StatusCodes.Status201Created, new VehiculoDto(vehiculo.Id, vehiculo.Placa, vehiculo.Tipo, vehiculo.CategoriaPeaje, vehiculo.Activo));
     }
@@ -83,8 +87,8 @@ public class VehiculosController : ControllerBase
         }
 
         vehiculo.Activo = false;
+        _auditoria.Registrar(AccionesAuditoria.VehiculoDesactivado, true, IdActual(), "Vehiculo", vehiculo.Id.ToString());
         await _db.SaveChangesAsync(cancellationToken);
-        await _auditoria.RegistrarAsync(AccionesAuditoria.VehiculoDesactivado, true, IdActual(), "Vehiculo", vehiculo.Id.ToString(), null, cancellationToken);
 
         return Ok(new VehiculoDto(vehiculo.Id, vehiculo.Placa, vehiculo.Tipo, vehiculo.CategoriaPeaje, vehiculo.Activo));
     }

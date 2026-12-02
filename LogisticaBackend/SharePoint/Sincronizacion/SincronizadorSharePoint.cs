@@ -209,7 +209,7 @@ public sealed partial class SincronizadorSharePoint
             var transitorio = ex is SitioViajesException s && EsTransitorio(s);
             var mensaje = $"{lista} #{elemento.Id}: {ex.Message}";
             _log.LogWarning(ex, "Error al sincronizar el elemento {Id} de {Lista}.", elemento.Id, lista);
-            await _auditoria.RegistrarAsync(AccionesAuditoria.ErrorSincronizacionSharePoint, false, null, lista.ToString(), elemento.Id.ToString(),
+            await _auditoria.RegistrarAparteAsync(AccionesAuditoria.ErrorSincronizacionSharePoint, false, null, lista.ToString(), elemento.Id.ToString(),
                 new { mensaje = ex.Message, tipo = ex.GetType().Name, transitorio }, CancellationToken.None);
             return (mensaje, transitorio);
         }
@@ -236,8 +236,10 @@ public sealed partial class SincronizadorSharePoint
         if (e.Eliminado)
         {
             // El conductor no tiene permiso de eliminar: si pasa, es una alerta. Nada se borra en Postgres.
-            return _auditoria.RegistrarAsync(AccionesAuditoria.ElementoSharePointEliminado, false, null, lista.ToString(), e.Id.ToString(),
-                new { lista = lista.ToString(), spItemId = e.Id }, ct);
+            // Fase 3, bloque 7: se guarda con el SaveChanges de la transacción del elemento.
+            _auditoria.Registrar(AccionesAuditoria.ElementoSharePointEliminado, false, null, lista.ToString(), e.Id.ToString(),
+                new { lista = lista.ToString(), spItemId = e.Id });
+            return Task.CompletedTask;
         }
 
         return lista switch

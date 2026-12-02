@@ -74,10 +74,10 @@ public class ReportesConductoresController : ControllerBase
         reporte.AtendidoPorUsuarioId = usuarioId;
         reporte.AtendidoEn = _reloj.GetUtcNow().UtcDateTime;
         Outbox.Encolar(_db, reporte.ConductorId, "ReporteAtendido", reporte.AtendidoEn.Value);
+        // Fase 3, bloque 7: el reporte y su auditoría en el mismo SaveChanges.
+        _auditoria.Registrar(AccionesAuditoria.ReporteConductorAtendido, true, usuarioId, "ReporteConductor", reporte.Id.ToString(),
+            new { reporte.ConductorId, tipo = reporte.Tipo.ToString() });
         await _db.SaveChangesAsync(cancellationToken);
-
-        await _auditoria.RegistrarAsync(AccionesAuditoria.ReporteConductorAtendido, true, usuarioId, "ReporteConductor", reporte.Id.ToString(),
-            new { reporte.ConductorId, tipo = reporte.Tipo.ToString() }, cancellationToken);
 
         var nombres = usuarioId is { } u
             ? await _db.Users.AsNoTracking().Where(x => x.Id == u).ToDictionaryAsync(x => x.Id, x => x.NombreCompleto, cancellationToken)

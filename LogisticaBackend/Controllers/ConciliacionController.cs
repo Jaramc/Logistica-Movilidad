@@ -84,10 +84,14 @@ public class ConciliacionController : ControllerBase
         // Reescribe la fila del viaje: dos justificaciones simultáneas (o una aprobación) chocan por
         // el xmin y la segunda recibe 409, así no se pasa del tope entre las dos.
         viaje.ActualizadoEn = ahora;
-        await _alertas.EnTransaccionAsync(id, () => _db.SaveChangesAsync(cancellationToken), cancellationToken);
-
-        await _auditoria.RegistrarAsync(AccionesAuditoria.JustificacionRegistrada, true, IdActual(), "Viaje", id.ToString(),
-            new { viajeId = id, justificacionId = justificacion.Id, categoria, valor }, cancellationToken);
+        // Fase 3, bloque 7: la operación, su auditoría y las alertas, en una sola transacción.
+        await _alertas.EnTransaccionAsync(id, async () =>
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+            _auditoria.Registrar(AccionesAuditoria.JustificacionRegistrada, true, IdActual(), "Viaje", id.ToString(),
+                new { viajeId = id, justificacionId = justificacion.Id, categoria, valor });
+            await _db.SaveChangesAsync(cancellationToken);
+        }, cancellationToken);
 
         return StatusCode(StatusCodes.Status201Created, await ADtoAsync(viaje, cancellationToken));
     }
@@ -116,10 +120,14 @@ public class ConciliacionController : ControllerBase
         justificacion.AnuladaPorUsuarioId = IdActual();
         justificacion.MotivoAnulacion = dto.Motivo.Trim();
         viaje.ActualizadoEn = ahora;
-        await _alertas.EnTransaccionAsync(id, () => _db.SaveChangesAsync(cancellationToken), cancellationToken);
-
-        await _auditoria.RegistrarAsync(AccionesAuditoria.JustificacionAnulada, true, IdActual(), "Viaje", id.ToString(),
-            new { viajeId = id, justificacionId, justificacion.Categoria, justificacion.Valor }, cancellationToken);
+        // Fase 3, bloque 7: la operación, su auditoría y las alertas, en una sola transacción.
+        await _alertas.EnTransaccionAsync(id, async () =>
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+            _auditoria.Registrar(AccionesAuditoria.JustificacionAnulada, true, IdActual(), "Viaje", id.ToString(),
+                new { viajeId = id, justificacionId, justificacion.Categoria, justificacion.Valor });
+            await _db.SaveChangesAsync(cancellationToken);
+        }, cancellationToken);
 
         return Ok(await ADtoAsync(viaje, cancellationToken));
     }

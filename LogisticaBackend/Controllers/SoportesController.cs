@@ -132,10 +132,14 @@ public class SoportesController : ControllerBase
         soporte.RechazadoPorUsuarioId = null;
         soporte.RechazadoEn = null;
         Outbox.Encolar(_db, soporte.Viaje!.ConductorId, "SoporteAceptado", soporte.AceptadoEn.Value);
-        await _alertas.EnTransaccionAsync(soporte.ViajeId, () => _db.SaveChangesAsync(cancellationToken), cancellationToken);
-
-        await _auditoria.RegistrarAsync(AccionesAuditoria.SoporteAceptado, true, usuarioId, "Soporte", soporte.Id.ToString(),
-            new { anterior, valorAceptado = valor, soporte.ValorLeido, justificacion, soporte.CategoriaConductor, soporte.CategoriaCorregida }, cancellationToken);
+        // Fase 3, bloque 7: la operación, su auditoría y las alertas, en una sola transacción.
+        await _alertas.EnTransaccionAsync(soporte.ViajeId, async () =>
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+            _auditoria.Registrar(AccionesAuditoria.SoporteAceptado, true, usuarioId, "Soporte", soporte.Id.ToString(),
+                new { anterior, valorAceptado = valor, soporte.ValorLeido, justificacion, soporte.CategoriaConductor, soporte.CategoriaCorregida });
+            await _db.SaveChangesAsync(cancellationToken);
+        }, cancellationToken);
         return Ok(await DtoAsync(soporte.Id, cancellationToken));
     }
 
@@ -161,10 +165,14 @@ public class SoportesController : ControllerBase
         soporte.AceptadoPorUsuarioId = null;
         soporte.AceptadoEn = null;
         Outbox.Encolar(_db, soporte.Viaje!.ConductorId, "SoporteRechazado", soporte.RechazadoEn.Value);
-        await _alertas.EnTransaccionAsync(soporte.ViajeId, () => _db.SaveChangesAsync(cancellationToken), cancellationToken);
-
-        await _auditoria.RegistrarAsync(AccionesAuditoria.SoporteRechazado, true, usuarioId, "Soporte", soporte.Id.ToString(),
-            new { anterior, motivo = soporte.MotivoRechazo }, cancellationToken);
+        // Fase 3, bloque 7: la operación, su auditoría y las alertas, en una sola transacción.
+        await _alertas.EnTransaccionAsync(soporte.ViajeId, async () =>
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+            _auditoria.Registrar(AccionesAuditoria.SoporteRechazado, true, usuarioId, "Soporte", soporte.Id.ToString(),
+                new { anterior, motivo = soporte.MotivoRechazo });
+            await _db.SaveChangesAsync(cancellationToken);
+        }, cancellationToken);
         return Ok(await DtoAsync(soporte.Id, cancellationToken));
     }
 

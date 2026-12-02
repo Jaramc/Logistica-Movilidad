@@ -123,20 +123,25 @@ public class ViajesController : ControllerBase
         };
         _db.Viajes.Add(viaje);
 
-        try
+        // Fase 3, bloque 7: el viaje y su auditoría en una sola transacción (la auditoría necesita el id).
+        await using (var transaccion = await _db.Database.BeginTransactionAsync(cancellationToken))
         {
+            try
+            {
+                await _db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException ex) when (EsViajeAbiertoDuplicado(ex, out var campo))
+            {
+                return Problem(statusCode: StatusCodes.Status409Conflict, title: "Ya hay un viaje abierto",
+                    detail: campo == "conductor"
+                        ? "Este conductor ya tiene un viaje abierto o en revisión."
+                        : "Este vehículo ya tiene un viaje abierto o en revisión.");
+            }
+            _auditoria.Registrar(AccionesAuditoria.ViajeAbierto, true, IdActual(), "Viaje", viaje.Id.ToString(),
+                new { viaje.ConductorId, viaje.VehiculoId });
             await _db.SaveChangesAsync(cancellationToken);
+            await transaccion.CommitAsync(cancellationToken);
         }
-        catch (DbUpdateException ex) when (EsViajeAbiertoDuplicado(ex, out var campo))
-        {
-            return Problem(statusCode: StatusCodes.Status409Conflict, title: "Ya hay un viaje abierto",
-                detail: campo == "conductor"
-                    ? "Este conductor ya tiene un viaje abierto o en revisión."
-                    : "Este vehículo ya tiene un viaje abierto o en revisión.");
-        }
-
-        await _auditoria.RegistrarAsync(AccionesAuditoria.ViajeAbierto, true, IdActual(), "Viaje", viaje.Id.ToString(),
-            new { viaje.ConductorId, viaje.VehiculoId }, cancellationToken);
 
         var detalle = await ADetalleAsync((await CargarViajeAsync(viaje.Id, cancellationToken))!, cancellationToken);
         return CreatedAtAction(nameof(ObtenerPorId), new { id = viaje.Id }, detalle);
@@ -174,10 +179,14 @@ public class ViajesController : ControllerBase
         // este guardado, el xmin no coincide y EF lanza DbUpdateConcurrencyException (409), sin traslado.
         viaje.ActualizadoEn = ahora;
         Outbox.Encolar(_db, viaje.ConductorId, "TrasladoRegistrado", ahora);
-        await _alertas.EnTransaccionAsync(id, () => _db.SaveChangesAsync(cancellationToken), cancellationToken);
-
-        await _auditoria.RegistrarAsync(AccionesAuditoria.TrasladoRegistrado, true, IdActual(), "Traslado", traslado.Id.ToString(),
-            new { viajeId = id, traslado.Valor }, cancellationToken);
+        // Fase 3, bloque 7: la operación, su auditoría y las alertas, en una sola transacción.
+        await _alertas.EnTransaccionAsync(id, async () =>
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+            _auditoria.Registrar(AccionesAuditoria.TrasladoRegistrado, true, IdActual(), "Traslado", traslado.Id.ToString(),
+                new { viajeId = id, traslado.Valor });
+            await _db.SaveChangesAsync(cancellationToken);
+        }, cancellationToken);
 
         return StatusCode(StatusCodes.Status201Created,
             new TrasladoDto(traslado.Id, traslado.Fecha, traslado.Valor, traslado.Medio.ToString(), traslado.Nota, traslado.CreadoEn));
@@ -209,7 +218,7 @@ public class ViajesController : ControllerBase
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _log.LogError(ex, "No se pudo generar el expediente del viaje {ViajeId}; queda pendiente.", id);
-            await _auditoria.RegistrarAsync(AccionesAuditoria.ExpedienteFallido, false, IdActual(), "Viaje", id.ToString(),
+            await _auditoria.RegistrarAparteAsync(AccionesAuditoria.ExpedienteFallido, false, IdActual(), "Viaje", id.ToString(),
                 new { viajeId = id, tipo = ex.GetType().Name }, CancellationToken.None);
         }
 

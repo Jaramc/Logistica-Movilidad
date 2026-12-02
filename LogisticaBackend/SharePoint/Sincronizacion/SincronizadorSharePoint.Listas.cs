@@ -37,8 +37,8 @@ public sealed partial class SincronizadorSharePoint
             perfil.SpItemId = e.Id;
         }
         Encolar(conductor.Id, "PerfilVinculado");
-        await _auditoria.RegistrarAsync(AccionesAuditoria.PerfilSharePointVinculado, true, null, "Conductor", conductor.Id.ToString(),
-            new { spItemId = e.Id, anterior }, ct);
+        _auditoria.Registrar(AccionesAuditoria.PerfilSharePointVinculado, true, null, "Conductor", conductor.Id.ToString(),
+            new { spItemId = e.Id, anterior });
     }
 
     // ------------------------------------------------------------------ Viajes
@@ -144,8 +144,8 @@ public sealed partial class SincronizadorSharePoint
         }
 
         Encolar(conductor.Id, "ViajeAbiertoDesdeApp");
-        await _auditoria.RegistrarAsync(AccionesAuditoria.ViajeAbiertoDesdeApp, true, null, "Viaje", viaje.Id.ToString(),
-            new { spItemId = e.Id, viaje.ConductorId, viaje.VehiculoId }, ct);
+        _auditoria.Registrar(AccionesAuditoria.ViajeAbiertoDesdeApp, true, null, "Viaje", viaje.Id.ToString(),
+            new { spItemId = e.Id, viaje.ConductorId, viaje.VehiculoId });
 
         // Si el conductor lo abrió y lo envió antes de que corriera la sincronización.
         if (sp.EstadoApp == CamposSp.EstadoAppEnviadoARevision)
@@ -208,8 +208,8 @@ public sealed partial class SincronizadorSharePoint
         await _db.SaveChangesAsync(ct);
 
         Encolar(conductor.Id, "ViajeEnviadoARevision");
-        await _auditoria.RegistrarAsync(AccionesAuditoria.ViajeEnviadoARevisionDesdeApp, true, null, "Viaje", viaje.Id.ToString(),
-            new { spItemId = e.Id, archivos = guardados.Count, conPlanilla }, ct);
+        _auditoria.Registrar(AccionesAuditoria.ViajeEnviadoARevisionDesdeApp, true, null, "Viaje", viaje.Id.ToString(),
+            new { spItemId = e.Id, archivos = guardados.Count, conPlanilla });
     }
 
     /// <summary>
@@ -244,8 +244,8 @@ public sealed partial class SincronizadorSharePoint
                 _db.Entry(planilla).State = EntityState.Detached;
             }
             _log.LogWarning(ex, "No se pudo leer la planilla del viaje {ViajeId} enviada desde la app.", viaje.Id);
-            await _auditoria.RegistrarAsync(AccionesAuditoria.PlanillaAppSinLectura, false, null, "Viaje", viaje.Id.ToString(),
-                new { motivo = ex.GetType().Name }, ct);
+            _auditoria.Registrar(AccionesAuditoria.PlanillaAppSinLectura, false, null, "Viaje", viaje.Id.ToString(),
+                new { motivo = ex.GetType().Name });
             return false;
         }
     }
@@ -298,7 +298,7 @@ public sealed partial class SincronizadorSharePoint
                 a.Accion == AccionesAuditoria.SoporteSospechoso
                 && EF.Functions.JsonContains(a.Detalle!, JsonSerializer.Serialize(new { spItemId = e.Id })), ct);
             if (!yaAuditado)
-                await _auditoria.RegistrarAsync(AccionesAuditoria.SoporteSospechoso, false, null, "Viaje", viaje.Id.ToString(),
+                await _auditoria.RegistrarAparteAsync(AccionesAuditoria.SoporteSospechoso, false, null, "Viaje", viaje.Id.ToString(),
                     new { spItemId = e.Id, conductorId = conductor.Id, duenoViajeId = viaje.ConductorId, motivo = "El soporte apunta al viaje de otro conductor." }, ct);
             await RechazarSoporteAsync(e, "Este viaje no es tuyo.", ct);
             return;
@@ -370,8 +370,8 @@ public sealed partial class SincronizadorSharePoint
         await _db.SaveChangesAsync(ct);
 
         Encolar(conductor.Id, "SoporteRecibido");
-        await _auditoria.RegistrarAsync(AccionesAuditoria.SoporteRecibido, true, null, "Soporte", soporte.Id.ToString(),
-            new { spItemId = e.Id, soporte.ViajeId, tipo = soporte.Tipo.ToString(), soporte.ValorConductor, archivos = soporte.Archivos.Count }, ct);
+        _auditoria.Registrar(AccionesAuditoria.SoporteRecibido, true, null, "Soporte", soporte.Id.ToString(),
+            new { spItemId = e.Id, soporte.ViajeId, tipo = soporte.Tipo.ToString(), soporte.ValorConductor, archivos = soporte.Archivos.Count });
     }
 
     /// <summary>
@@ -427,7 +427,7 @@ public sealed partial class SincronizadorSharePoint
         {
             soporte.EditadoDespuesDeEnviar = true;
             using var snapshot = JsonDocument.Parse(soporte.SnapshotOriginal);
-            await _auditoria.RegistrarAsync(AccionesAuditoria.SoporteEditadoDespuesDeEnviar, false, null, "Soporte", soporte.Id.ToString(),
+            _auditoria.Registrar(AccionesAuditoria.SoporteEditadoDespuesDeEnviar, false, null, "Soporte", soporte.Id.ToString(),
                 new
                 {
                     spItemId = e.Id,
@@ -437,7 +437,7 @@ public sealed partial class SincronizadorSharePoint
                     adjuntosOriginales = originales.Order(StringComparer.Ordinal),
                     adjuntosActuales = actuales.Order(StringComparer.Ordinal),
                     archivosNuevos = nuevos.Select(n => n.Archivo.Sha256),
-                }, ct);
+                });
         }
     }
 
@@ -491,7 +491,7 @@ public sealed partial class SincronizadorSharePoint
         await _db.SaveChangesAsync(ct);
 
         Encolar(conductor.Id, "ReporteRecibido");
-        await _auditoria.RegistrarAsync(AccionesAuditoria.ReporteConductorRecibido, true, null, "ReporteConductor", reporte.Id.ToString(),
-            new { spItemId = e.Id, tipo = tipo.ToString(), reporte.ViajeId, reporte.Valor }, ct);
+        _auditoria.Registrar(AccionesAuditoria.ReporteConductorRecibido, true, null, "ReporteConductor", reporte.Id.ToString(),
+            new { spItemId = e.Id, tipo = tipo.ToString(), reporte.ViajeId, reporte.Valor });
     }
 }

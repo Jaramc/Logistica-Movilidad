@@ -77,17 +77,21 @@ public class ConductoresController : ControllerBase
         };
         _db.Conductores.Add(conductor);
 
-        try
+        // Fase 3, bloque 7: el conductor y su auditoría en una sola transacción (la auditoría necesita el id).
+        await using (var transaccion = await _db.Database.BeginTransactionAsync(cancellationToken))
         {
+            try
+            {
+                await _db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException ex) when (EsCedulaDuplicada(ex))
+            {
+                return ErrorCedulaDuplicada();
+            }
+            _auditoria.Registrar(AccionesAuditoria.ConductorCreado, true, IdActual(), "Conductor", conductor.Id.ToString(), new { conductor.Codigo });
             await _db.SaveChangesAsync(cancellationToken);
+            await transaccion.CommitAsync(cancellationToken);
         }
-        catch (DbUpdateException ex) when (EsCedulaDuplicada(ex))
-        {
-            return ErrorCedulaDuplicada();
-        }
-
-        await _auditoria.RegistrarAsync(AccionesAuditoria.ConductorCreado, true, IdActual(), "Conductor", conductor.Id.ToString(),
-            new { conductor.Codigo }, cancellationToken);
 
         return CreatedAtAction(nameof(ObtenerPorId), new { id = conductor.Id }, await ADtoAsync(conductor, cancellationToken));
     }
@@ -102,8 +106,8 @@ public class ConductoresController : ControllerBase
         if (conductor is null) return NoEncontrado();
 
         conductor.NombreCompleto = dto.NombreCompleto.Trim();
+        _auditoria.Registrar(AccionesAuditoria.ConductorActualizado, true, IdActual(), "Conductor", conductor.Id.ToString());
         await _db.SaveChangesAsync(cancellationToken);
-        await _auditoria.RegistrarAsync(AccionesAuditoria.ConductorActualizado, true, IdActual(), "Conductor", conductor.Id.ToString(), null, cancellationToken);
 
         return Ok(await ADtoAsync(conductor, cancellationToken));
     }
@@ -127,6 +131,11 @@ public class ConductoresController : ControllerBase
         conductor.EntraObjectId = dto.EntraObjectId;
         conductor.CuentaMicrosoft = string.IsNullOrWhiteSpace(dto.CuentaMicrosoft) ? null : dto.CuentaMicrosoft.Trim().ToLowerInvariant();
 
+        // Se audita el id de objeto (no el UPN) para no copiar datos personales en la bitácora. Fase 3,
+        // bloque 7: en el mismo SaveChanges que el vínculo.
+        var accion = dto.EntraObjectId is null ? AccionesAuditoria.CuentaMicrosoftDesvinculada : AccionesAuditoria.CuentaMicrosoftVinculada;
+        _auditoria.Registrar(accion, true, IdActual(), "Conductor", conductor.Id.ToString(),
+            new { EntraObjectIdAnterior = anterior, EntraObjectIdNuevo = conductor.EntraObjectId });
         try
         {
             await _db.SaveChangesAsync(cancellationToken);
@@ -137,11 +146,6 @@ public class ConductoresController : ControllerBase
                 new Dictionary<string, string[]> { ["entraObjectId"] = new[] { "Esa cuenta de Microsoft ya está vinculada a otro conductor." } },
                 StatusCodes.Status409Conflict, "Cuenta ya vinculada", "Esa cuenta de Microsoft ya está vinculada a otro conductor.");
         }
-
-        // Se audita el id de objeto (no el UPN) para no copiar datos personales en la bitácora.
-        var accion = dto.EntraObjectId is null ? AccionesAuditoria.CuentaMicrosoftDesvinculada : AccionesAuditoria.CuentaMicrosoftVinculada;
-        await _auditoria.RegistrarAsync(accion, true, IdActual(), "Conductor", conductor.Id.ToString(),
-            new { EntraObjectIdAnterior = anterior, EntraObjectIdNuevo = conductor.EntraObjectId }, cancellationToken);
 
         return Ok(await ADtoAsync(conductor, cancellationToken));
     }
@@ -157,8 +161,8 @@ public class ConductoresController : ControllerBase
         if (conductor is null) return NoEncontrado();
 
         conductor.Activo = false;
+        _auditoria.Registrar(AccionesAuditoria.ConductorDesactivado, true, IdActual(), "Conductor", conductor.Id.ToString());
         await _db.SaveChangesAsync(cancellationToken);
-        await _auditoria.RegistrarAsync(AccionesAuditoria.ConductorDesactivado, true, IdActual(), "Conductor", conductor.Id.ToString(), null, cancellationToken);
 
         return Ok(await ADtoAsync(conductor, cancellationToken));
     }
