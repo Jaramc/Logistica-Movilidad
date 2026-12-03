@@ -173,7 +173,6 @@ test('H35 · dos traslados o dos justificaciones a la vez no dejan a nadie con u
 });
 
 test('H36a · aceptar un soporte mientras otra persona aprueba no deja un saldo viejo', { tag: '@api' }, async ({ api, usuario, conductor }) => {
-  test.fail(marcarHallazgo, 'H36: la aprobación calcula el saldo antes de bloquear y aceptar un soporte no toca la fila del viaje: cierra sin ese soporte.');
   const a = await sesionApi(new Guardias(), usuario('administrador'), api);
   const b = await sesionApi(new Guardias(), usuario('administrador', 1), api);
   const v = await viajeConPeajeSinAceptar(conductor(1), api, a, true);
@@ -182,11 +181,11 @@ test('H36a · aceptar un soporte mientras otra persona aprueba no deja un saldo 
   const aprobando = v.aprobar(a);
   await esperarDetenidas().then(() => v.aceptar(b)).finally(() => soltar());
   await aprobando;
+  test.fail(marcarHallazgo, 'H36: la aprobación calcula el saldo antes de bloquear y aceptar un soporte no toca la fila del viaje: cierra sin ese soporte.');
   await esperarSaldoCoherente(a, v.viajeId);
 });
 
 test('H36b · un soporte que se estaba aceptando no cambia un viaje ya aprobado', { tag: '@api' }, async ({ api, usuario, conductor }) => {
-  test.fail(marcarHallazgo, 'H36: aceptar revisa el estado del viaje antes de bloquearlo: el soporte queda Aceptado en un viaje ya cerrado sin él.');
   const a = await sesionApi(new Guardias(), usuario('administrador'), api);
   const b = await sesionApi(new Guardias(), usuario('administrador', 1), api);
   const v = await viajeConPeajeSinAceptar(conductor(1), api, a);
@@ -202,11 +201,11 @@ test('H36b · un soporte que se estaba aceptando no cambia un viaje ya aprobado'
     await soltar();
   }
   await Promise.all([aprobando, aceptando]);
+  test.fail(marcarHallazgo, 'H36: aceptar revisa el estado del viaje antes de bloquearlo: el soporte queda Aceptado en un viaje ya cerrado sin él.');
   await esperarSaldoCoherente(a, v.viajeId);
 });
 
 test('H37 · un soporte que entra mientras se aprueba se rechaza como tardío', { tag: '@api' }, async ({ api, usuario, conductor }) => {
-  test.fail(marcarHallazgo, 'H37: la sincronización revisa el estado del viaje antes de bloquearlo: el soporte entra en un viaje aprobado, sin A15 ni aviso, y nadie puede decidirlo.');
   const a = await sesionApi(new Guardias(), usuario('administrador'), api);
   const c = conductor(1);
   const v = await viajeConPeajeSinAceptar(c, api, a);
@@ -221,11 +220,11 @@ test('H37 · un soporte que entra mientras se aprueba se rechaza como tardío', 
   await api.sincronizar();
   // Si la aprobación no pasó, el soporte entró a tiempo.
   const { estado } = await json(a, `/api/viajes/${v.viajeId}`);
+  test.fail(marcarHallazgo, 'H37: la sincronización revisa el estado del viaje antes de bloquearlo: el soporte entra en un viaje aprobado, sin A15 ni aviso, y nadie puede decidirlo.');
   expect(estado === 'Aprobado' ? (await api.elemento('Soportes', tardio)).campos.EstadoSistema : 'Rechazado').toBe('Rechazado');
 });
 
 test('H38 · un soporte que choca con el panel al sincronizarse no se pierde', { tag: '@api' }, async ({ api, usuario, conductor }) => {
-  test.fail(marcarHallazgo, 'H38: un interbloqueo o un conflicto de versión al sincronizar se trata como error permanente: el delta avanza y el soporte no entra nunca.');
   const a = await sesionApi(new Guardias(), usuario('administrador'), api);
   const c = conductor(1);
   const { viajeItem, viajeId } = await viajeDeApp(c, api, a, { placa: 'EEA101' });
@@ -239,5 +238,6 @@ test('H38 · un soporte que choca con el panel al sincronizarse no se pierde', {
   await sincronizando;
   await api.sincronizar();
   await api.sincronizar();
+  test.fail(marcarHallazgo, 'H38: un interbloqueo o un conflicto de versión al sincronizar se trata como error permanente: el delta avanza y el soporte no entra nunca.');
   expect((await api.elemento('Soportes', nuevo)).campos.EstadoSistema).toBe('Leido');
 });

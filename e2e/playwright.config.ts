@@ -35,8 +35,9 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: 0,
   timeout: 120_000,
-  // Ninguna corrida (un proyecto) debe pasar de 5 minutos: se corta a los 4,5.
-  globalTimeout: 270_000,
+  // En este equipo ninguna corrida debe pasar de 5 minutos: se corta a los 4,5. El runner del CI es más
+  // lento y el job ya tiene su límite de 20 minutos.
+  globalTimeout: process.env.CI ? 720_000 : 270_000,
   expect: { timeout: 10_000 },
   reporter: [['list'], ['html', { open: 'never' }]],
   globalSetup: './soporte/preparacionGlobal.ts',

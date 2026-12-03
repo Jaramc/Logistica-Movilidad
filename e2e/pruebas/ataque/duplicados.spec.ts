@@ -37,12 +37,12 @@ test('H15 · dos tiquetes de la misma caseta con distinto valor y fecha no dan A
   // H15: A05 solo compara las fotos reducidas a 9×8: dos tiquetes legítimos con el mismo formato quedan
   // a 6 bits o menos. Corrección propuesta: roja solo si las lecturas no se contradicen; si los dos
   // tienen valor y fecha leídos y difieren en alguno, sin alerta o amarilla.
-  test.fail(marcarHallazgo, 'H15: A05 roja entre dos tiquetes distintos de la misma caseta.');
   const admin = await sesionApi(guardias, usuario('administrador'), api);
   const { soportes, a05 } = await dosCasetas(conductor(1), api, admin);
   await admin.cerrar();
-  expect(a05.filter((a) => a.nivel === 'Roja').map((a) => a.detalle)).toEqual([]);
   expect(soportes).toHaveLength(2);
+  test.fail(marcarHallazgo, 'H15: A05 roja entre dos tiquetes distintos de la misma caseta.');
+  expect(a05.filter((a) => a.nivel === 'Roja').map((a) => a.detalle)).toEqual([]);
 });
 
 test('H15 · las lecturas de los dos tiquetes sí se contradicen @api', async ({ api, conductor, guardias, usuario }) => {

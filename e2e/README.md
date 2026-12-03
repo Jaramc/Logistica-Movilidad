@@ -54,8 +54,10 @@ cd e2e && npm ci && npx playwright install chromium webkit
 npm run e2e            # todo, una corrida por proyecto; si el entorno no está levantado, lo levanta y lo apaga al final
 npm run e2e:feliz      # pruebas/feliz (por proyecto)
 npm run e2e:ataque     # pruebas/ataque (por proyecto)
-npm run e2e:webkit-laptop              # un solo proyecto (el entorno debe estar levantado o lo levanta)
-E2E_NAVEGADORES=chromium npm run e2e   # solo Chromium (el CI)
+npm run e2e:chromium-laptop            # un solo proyecto (el entorno debe estar levantado o lo levanta)
+npm run e2e:webkit-laptop              # WebKit: cada tamaño en dos partes, una tras otra
+npm run e2e:webkit-laptop:2            # solo la segunda parte
+E2E_NAVEGADORES=chromium npm run e2e   # solo Chromium, como el CI
 ```
 
 - Proyectos: Chromium y WebKit, cada uno a 1440×900 y a 1280×720. Un solo worker: todos comparten la base.
@@ -76,10 +78,19 @@ E2E_NAVEGADORES=chromium npm run e2e   # solo Chromium (el CI)
 - Montos: use `llenarMonto(campo, valor)` (`soporte/panel.ts`), no `fill()`. El `MoneyInput` cambia el texto al
   recibir el foco y `fill()` puede dejar el valor pegado al anterior (hallazgo H05).
 - `ApiPanel` llama a la API con la sesión de la página y el token CSRF: para verificar lo que quedó guardado.
-- Hallazgos: cada prueba de un hallazgo está marcada con `test.fail()`. `E2E_VER_HALLAZGOS=1` quita esas marcas para
+- Hallazgos: cada prueba de un hallazgo llama a `test.fail()` justo antes de la comprobación del hallazgo, nunca al
+  principio: así un fallo de la preparación cuenta como fallo de verdad. `E2E_VER_HALLAZGOS=1` quita esas marcas para
   ver por qué falla cada uno.
 - `test.use({ semillaPorPrueba: true })` reinicia la base antes de cada prueba del archivo (no solo al empezarlo):
   para pruebas que dejan estado que choca con la siguiente, como viajes abiertos o cuentas bloqueadas.
 - **WebKit necesita la pantalla del Mac desbloqueada.** Con la pantalla bloqueada, los clics de WebKit fallan con
   "`<html>` intercepts pointer events" aunque la página esté bien. Chromium y el proyecto `api` sí corren.
-- Cada corrida (un proyecto) se corta a los 4,5 minutos (`globalTimeout`).
+  `npm run e2e` y los `e2e:webkit-*` usan `caffeinate -d` en macOS para que no se apague.
+- Cada corrida (un proyecto, o una parte de WebKit) se corta a los 4,5 minutos (`globalTimeout`; 12 en el CI).
+
+## CI
+
+El job `e2e` de `.github/workflows/ci.yml` corre en cada PR, solo con Chromium: un job por proyecto (`api`,
+`chromium-escritorio` y `chromium-laptop`), cada uno con 20 minutos de límite. PostgreSQL es un servicio del job:
+`levantar.sh` lo usa si recibe `E2E_CONTENEDOR_POSTGRES` (el id del contenedor) y `E2E_POSTGRES_PASSWORD`.
+Si algo falla, las trazas, capturas y videos quedan 7 días como artefacto `e2e-<proyecto>`. WebKit solo se corre en local.

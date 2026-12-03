@@ -47,7 +47,6 @@ test('montos escritos en el campo de dinero: separadores mezclados, negativos y 
 });
 
 test('H27 · un monto con letras no se convierte en otro monto', async ({ page, api, usuario, guardias, conductor }) => {
-  test.fail(marcarHallazgo, 'H27: "1e309" queda como $ 1.309: las letras se quitan y se usan los dígitos que quedan.');
   const admin = await sesionApi(guardias, usuario('administrador', 1), api);
   await viajeDeApp(conductor(1), api, admin, { placa: 'EEA101' });
   await admin.cerrar();
@@ -58,11 +57,11 @@ test('H27 · un monto con letras no se convierte en otro monto', async ({ page, 
   await campo.click();
   await campo.pressSequentially('1e309');
   await campo.blur();
+  test.fail(marcarHallazgo, 'H27: "1e309" queda como $ 1.309: las letras se quitan y se usan los dígitos que quedan.');
   expect((await campo.inputValue()).replace(/\D/g, '')).not.toBe('1309');
 });
 
 test('H23 · el revisor ve el manifiesto, la nota y el vendedor que escribió el conductor', async ({ page, api, usuario, guardias, conductor }) => {
-  test.fail(marcarHallazgo, 'H23: la API los devuelve, pero el panel no los muestra.');
   const admin = await sesionApi(guardias, usuario('administrador', 1), api);
   const c = conductor(1);
   await c.crearPerfil();
@@ -77,6 +76,7 @@ test('H23 · el revisor ve el manifiesto, la nota y el vendedor que escribió el
   await pestana(page, 'Soportes');
   await expect(page.getByTestId('totales-soportes')).toBeVisible();
   const todo = resumen + (await page.locator('main').innerText());
+  test.fail(marcarHallazgo, 'H23: la API los devuelve, pero el panel no los muestra.');
   expect(['MAN-H23', 'Nota H23', 'VENDEDOR H23'].filter((t) => !todo.includes(t))).toEqual([]);
 });
 

@@ -107,15 +107,14 @@ test('cambio de día entre Colombia y UTC: la fecha de inicio que llega de la ap
 // ------------------------------------------------------------------ hallazgos
 
 test('H16 · los errores de los controladores usan application/problem+json', { tag: '@api' }, async ({ api, usuario }) => {
-  test.fail(marcarHallazgo, 'H16: [Produces("application/json")] cambia el Content-Type de los ProblemDetails.');
   const admin = await sesion(usuario, api);
   const tipos = [await admin.get('/api/viajes/999999'), await admin.enviar('POST', '/api/vehiculos', {})].map((r) => r.headers()['content-type']);
   await admin.cerrar();
+  test.fail(marcarHallazgo, 'H16: [Produces("application/json")] cambia el Content-Type de los ProblemDetails.');
   for (const t of tipos) expect(t).toContain('application/problem+json');
 });
 
 test('H17 · un monto que se redondea a 0 es 422, no 500', { tag: '@api' }, async ({ api, usuario, conductor, semilla }) => {
-  test.fail(marcarHallazgo, 'H17: 0,001 pasa "mayor que 0", se redondea a 0,00 y la restricción de la base responde 500.');
   const admin = await sesion(usuario, api);
   const { viajeId } = await viajeDeApp(conductor(1), api, admin, { placa: 'EEA101', conPlanilla: true });
   const estados = [
@@ -124,11 +123,11 @@ test('H17 · un monto que se redondea a 0 es 422, no 500', { tag: '@api' }, asyn
     await admin.enviar('POST', `/api/conductores/${semilla.conductores[0]!.id}/pagos`, { viajeId: null, tipo: 'PagoEmpresa', valor: 0.001, fecha: '2026-11-02' }),
   ].map((r) => r.status());
   await admin.cerrar();
+  test.fail(marcarHallazgo, 'H17: 0,001 pasa "mayor que 0", se redondea a 0,00 y la restricción de la base responde 500.');
   expect(estados).toEqual([422, 422, 422]);
 });
 
 test('H18 · un carácter NUL en un texto es 4xx, no 500 ni 503', { tag: '@api' }, async ({ api, usuario, conductor }) => {
-  test.fail(marcarHallazgo, 'H18: PostgreSQL no admite U+0000: 500 al guardar y 503 en los filtros y en el inicio de sesión sin autenticar.');
   const admin = await sesion(usuario, api);
   const anonimo = await ClienteHttp.crear(new Guardias());
   const { viajeId } = await viajeDeApp(conductor(1), api, admin, { placa: 'EEA101' });
@@ -141,11 +140,11 @@ test('H18 · un carácter NUL en un texto es 4xx, no 500 ni 503', { tag: '@api' 
   };
   await admin.cerrar();
   await anonimo.cerrar();
+  test.fail(marcarHallazgo, 'H18: PostgreSQL no admite U+0000: 500 al guardar y 503 en los filtros y en el inicio de sesión sin autenticar.');
   for (const [donde, estado] of Object.entries(estados)) expect([400, 401, 422], `${donde}: ${estado}`).toContain(estado);
 });
 
 test('H19 · páginas y fechas extremas en los listados son 4xx o una lista vacía', { tag: '@api' }, async ({ api, usuario, semilla }) => {
-  test.fail(marcarHallazgo, 'H19: la página se desborda (503) y las fechas extremas revientan al pasar a UTC (500).');
   const admin = await sesion(usuario, api);
   const malos: string[] = [];
   for (const ruta of [
@@ -157,11 +156,11 @@ test('H19 · páginas y fechas extremas en los listados son 4xx o una lista vac�
     if (estado >= 500) malos.push(`${ruta} → ${estado}`);
   }
   await admin.cerrar();
+  test.fail(marcarHallazgo, 'H19: la página se desborda (503) y las fechas extremas revientan al pasar a UTC (500).');
   expect(malos).toEqual([]);
 });
 
 test('H20 · el medio del traslado solo puede ser Transferencia, Efectivo o Giro', { tag: '@api' }, async ({ api, usuario, conductor }) => {
-  test.fail(marcarHallazgo, 'H20: Enum.TryParse acepta números y listas: se guarda un traslado con medio "99".');
   const admin = await sesion(usuario, api);
   const { viajeId } = await viajeDeApp(conductor(1), api, admin, { placa: 'EEA101' });
   const estados: Record<string, number> = {};
@@ -169,11 +168,11 @@ test('H20 · el medio del traslado solo puede ser Transferencia, Efectivo o Giro
     estados[medio] = (await admin.enviar('POST', `/api/viajes/${viajeId}/traslados`, { fecha: '2026-11-02', valor: 1_000, medio })).status();
   }
   await admin.cerrar();
+  test.fail(marcarHallazgo, 'H20: Enum.TryParse acepta números y listas: se guarda un traslado con medio "99".');
   expect(estados).toEqual({ '99': 422, '-1': 422, '0': 422, 'Transferencia,Efectivo': 422 });
 });
 
 test('H21 · un pago o un saldo inicial no puede ser futuro, ni un traslado de 1900', { tag: '@api' }, async ({ api, usuario, conductor, semilla }) => {
-  test.fail(marcarHallazgo, 'H21: pagos y saldos iniciales aceptan 2999; traslados y pagos, el año 1 y 1900.');
   const admin = await sesion(usuario, api);
   const { viajeId } = await viajeDeApp(conductor(1), api, admin, { placa: 'EEA101' });
   const id = semilla.conductores[1]!.id;
@@ -183,22 +182,22 @@ test('H21 · un pago o un saldo inicial no puede ser futuro, ni un traslado de 1
     trasladoDe1900: (await admin.enviar('POST', `/api/viajes/${viajeId}/traslados`, { fecha: '1900-01-01', valor: 1_000, medio: 'Giro' })).status(),
   };
   await admin.cerrar();
+  test.fail(marcarHallazgo, 'H21: pagos y saldos iniciales aceptan 2999; traslados y pagos, el año 1 y 1900.');
   expect(estados).toEqual({ pagoFuturo: 422, saldoFuturo: 422, trasladoDe1900: 422 });
 });
 
 test('H22 · reabrir con un motivo largo es 200 o 422, no 500', { tag: '@api' }, async ({ api, usuario, conductor }) => {
-  test.fail(marcarHallazgo, 'H22: el motivo no tiene máximo y, con el texto de la reversión, no cabe en movimientos_saldo.justificacion (300).');
   const admin = await sesion(usuario, api);
   const { viajeId } = await viajeDeApp(conductor(1), api, admin, { placa: 'EEA101', conPlanilla: true });
   await prepararViajeDeApp(admin, viajeId, 'Aceptar');
   await aprobarViaje(admin, viajeId);
   const r = await admin.enviar('POST', `/api/viajes/${viajeId}/reabrir`, { motivo: 'x'.repeat(260) });
   await admin.cerrar();
+  test.fail(marcarHallazgo, 'H22: el motivo no tiene máximo y, con el texto de la reversión, no cabe en movimientos_saldo.justificacion (300).');
   expect([200, 422]).toContain(r.status());
 });
 
 test('H24 · un soporte que falla al sincronizar no se pierde en silencio', { tag: '@api' }, async ({ api, usuario, conductor }) => {
-  test.fail(marcarHallazgo, 'H24: un error permanente avanza el delta: el soporte no entra, no se reintenta, el conductor no ve nada y el estado vuelve a decir que todo está bien.');
   const admin = await sesion(usuario, api);
   const c = conductor(1);
   await c.crearPerfil();
@@ -213,11 +212,11 @@ test('H24 · un soporte que falla al sincronizar no se pierde en silencio', { ta
   const detenidos = (await (await admin.get('/api/sharepoint/detenidos')).json()).length as number;
   const error = (await (await admin.get('/api/sharepoint/estado')).json()).ultimoError;
   await admin.cerrar();
+  test.fail(marcarHallazgo, 'H24: un error permanente avanza el delta: el soporte no entra, no se reintenta, el conductor no ve nada y el estado vuelve a decir que todo está bien.');
   expect(recibidos > 0 || !!aviso || detenidos > 0 || !!error, 'el soporte entró, o alguien se entera de que no entró').toBe(true);
 });
 
 test('H25 · un flete vacío o ilegible de la app no abre el viaje con flete 0', { tag: '@api' }, async ({ api, usuario, conductor }) => {
-  test.fail(marcarHallazgo, 'H25: un flete vacío o que no se puede leer se toma como 0 y el viaje se abre sin aviso (el 10 % del conductor sale en 0).');
   const admin = await sesion(usuario, api);
   for (const [n, placa, flete] of [[1, 'EEA101', null], [2, 'EEA102', 1e300]] as const) {
     await conductor(n).crearPerfil();
@@ -226,19 +225,19 @@ test('H25 · un flete vacío o ilegible de la app no abre el viaje con flete 0',
   await api.sincronizar();
   const viajes = (await (await admin.get('/api/viajes')).json()).items as { placa: string; flete: number }[];
   await admin.cerrar();
+  test.fail(marcarHallazgo, 'H25: un flete vacío o que no se puede leer se toma como 0 y el viaje se abre sin aviso (el 10 % del conductor sale en 0).');
   expect(viajes.filter((v) => v.flete === 0).map((v) => v.placa)).toEqual([]);
 });
 
 test('H26 · un ajuste de 0 no crea un movimiento', { tag: '@api' }, async ({ api, usuario, semilla }) => {
-  test.fail(marcarHallazgo, 'H26: un ajuste de 0 (o 0,001) queda como movimiento de $0 en la cuenta.');
   const admin = await sesion(usuario, api);
   const estado = (await admin.enviar('POST', `/api/conductores/${semilla.conductores[0]!.id}/ajustes`, { valor: 0, justificacion: 'x' })).status();
   await admin.cerrar();
+  test.fail(marcarHallazgo, 'H26: un ajuste de 0 (o 0,001) queda como movimiento de $0 en la cuenta.');
   expect(estado).toBe(422);
 });
 
 test('H28 · un texto con solo espacios invisibles cuenta como vacío', { tag: '@api' }, async ({ api, usuario, conductor, semilla }) => {
-  test.fail(marcarHallazgo, 'H28: los espacios de ancho cero pasan NotEmpty y Trim: quedan orígenes, destinos y nombres que se ven vacíos.');
   const admin = await sesion(usuario, api);
   const aceptados: string[] = [];
   let cedula = 100_200_300;
@@ -256,5 +255,6 @@ test('H28 · un texto con solo espacios invisibles cuenta como vacío', { tag: '
   await api.sincronizar();
   if ((await (await admin.get('/api/viajes?placa=EEA101')).json()).items.length > 0) aceptados.push('origen U+200B desde la app');
   await admin.cerrar();
+  test.fail(marcarHallazgo, 'H28: los espacios de ancho cero pasan NotEmpty y Trim: quedan orígenes, destinos y nombres que se ven vacíos.');
   expect(aceptados).toEqual([]);
 });

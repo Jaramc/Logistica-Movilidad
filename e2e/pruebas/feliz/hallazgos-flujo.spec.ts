@@ -9,7 +9,8 @@ import { ApiPanel, abrirDetalleViaje, fila, irA, llenarMonto, pestana } from '..
  * (docs/e2e-hallazgos.md). Cuando se corrija, se le quita el test.fail().
  */
 
-test.use({ rol: 'administrador' });
+// Base limpia en cada prueba: varias abren un viaje del conductor 1 con la misma placa.
+test.use({ rol: 'administrador', semillaPorPrueba: true });
 
 /** E2E_VER_HALLAZGOS=1 quita los test.fail() para ver por qué falla cada hallazgo. */
 const marcarHallazgo = !process.env.E2E_VER_HALLAZGOS;
@@ -25,7 +26,6 @@ async function viajeConFactura(conductor: Conductor, api: ApiE2E) {
 test('H01 · al aceptar un soporte se puede corregir la categoría', async ({ page, api, conductor }) => {
   // H01: el backend acepta "categoria" en POST /api/soportes/{id}/aceptar (fase 3, bloque 1), pero
   // el diálogo del panel no tiene ese campo ni muestra la categoría que eligió el conductor.
-  test.fail(marcarHallazgo, 'H01: el diálogo de aceptar no permite corregir la categoría.');
   await viajeConFactura(conductor(1), api);
   await page.goto('/');
   await abrirDetalleViaje(page, 'EEA101');
@@ -33,27 +33,29 @@ test('H01 · al aceptar un soporte se puede corregir la categoría', async ({ pa
   await fila(page.getByRole('table'), 'Factura').getByRole('button', { name: 'Aceptar' }).click();
   const form = page.getByRole('form', { name: 'Aceptar soporte' });
   await expect(form).toBeVisible();
+  test.fail(marcarHallazgo, 'H01: el diálogo de aceptar no permite corregir la categoría.');
   await expect(form.getByLabel(/Categoría/i)).toBeVisible({ timeout: 2_000 });
 });
 
 test('H02 · la pestaña Soportes no dice que el saldo sale de la planilla en un viaje en modo Soportes', async ({ page, api, conductor }) => {
   // H02: el texto quedó de la fase 2. En modo Soportes (fase 3) el saldo lo calcula la conciliación.
-  test.fail(marcarHallazgo, 'H02: texto desactualizado en la pestaña Soportes.');
   await viajeConFactura(conductor(1), api);
   await page.goto('/');
   await abrirDetalleViaje(page, 'EEA101');
   await pestana(page, 'Soportes');
   await expect(page.getByTestId('totales-soportes')).toBeVisible();
+  test.fail(marcarHallazgo, 'H02: texto desactualizado en la pestaña Soportes.');
   await expect(page.getByText(/se sigue calculando con la planilla menos los traslados/)).toHaveCount(0, { timeout: 2_000 });
 });
 
 test('H03 · el filtro de Auditoría ofrece todas las acciones que se auditan', async ({ page }) => {
   // H03: la lista ACCIONES del frontend es la de la fase 1 (17); faltan SoporteAceptado, ViajeCerrado,
   // AlertaDecidida, PagoRegistrado, etc. (las 54 de AccionesAuditoria).
-  test.fail(marcarHallazgo, 'H03: el filtro de Auditoría solo tiene las acciones de la fase 1.');
   await page.goto('/');
   await irA(page, 'Auditoría');
   const filtro = page.getByLabel('Acción');
+  await expect(filtro.locator('option', { hasText: 'UsuarioCreado' })).toHaveCount(1);
+  test.fail(marcarHallazgo, 'H03: el filtro de Auditoría solo tiene las acciones de la fase 1.');
   for (const accion of ['ConductorCreado', 'SoporteAceptado', 'AlertaDecidida', 'ViajeCerrado', 'PagoRegistrado']) {
     await expect(filtro.locator('option', { hasText: accion })).toHaveCount(1, { timeout: 2_000 });
   }
@@ -63,7 +65,6 @@ test('H04 · aprobar con la fecha final de la planilla anterior al inicio del vi
   // H04: al aprobar, si el viaje no tiene FechaFin se usa la FechaFinal de la planilla como fecha de
   // corte; si es anterior a FechaInicio, la restricción ck_viajes_fechas_en_orden revienta en la base
   // y la API responde 500. Nada valida antes esa combinación. Esperado: un 422 que explique la fecha.
-  test.fail(marcarHallazgo, 'H04: aprobar responde 500 (ck_viajes_fechas_en_orden).');
   await page.goto('/');
   const panel = new ApiPanel(page, guardias);
   const conductor = semilla.conductores[1]!;
@@ -83,6 +84,7 @@ test('H04 · aprobar con la fecha final de la planilla anterior al inicio del vi
   expect([200, 201], await planilla.text()).toContain(planilla.status());
 
   const aprobar = await panel.enviar('POST', `/api/viajes/${viajeId}/aprobar`);
+  test.fail(marcarHallazgo, 'H04: aprobar responde 500 (ck_viajes_fechas_en_orden).');
   expect(aprobar.status(), await aprobar.text()).toBe(422);
 });
 
@@ -90,7 +92,6 @@ test('H05 · el campo de dinero no pega lo escrito al valor anterior al entrar c
   // H05: al recibir el foco, MoneyInput cambia el texto ("$ 120.000" → "120000") y selecciona todo en
   // un setTimeout. En Chromium, si la primera tecla llega antes de esa selección (equipo lento,
   // teclas en cola), el valor queda pegado al anterior o se pierde. En WebKit no se reprodujo.
-  test.fail(marcarHallazgo && browserName === 'chromium', 'H05: el valor queda pegado al anterior o en 0.');
   await viajeConFactura(conductor(1), api);
   await page.goto('/');
   await abrirDetalleViaje(page, 'EEA101');
@@ -109,6 +110,7 @@ test('H05 · el campo de dinero no pega lo escrito al valor anterior al entrar c
   await expect(form.getByLabel('Valor aceptado')).toBeFocused();
   await page.keyboard.type('100000');
   await form.getByLabel('Valor aceptado').blur();
+  test.fail(marcarHallazgo && browserName === 'chromium', 'H05: el valor queda pegado al anterior o en 0.');
   await expect(form.getByLabel('Valor aceptado')).toHaveValue(/^\$\s100\.000$/, { timeout: 2_000 });
   await form.getByRole('button', { name: 'Cancelar' }).click();
 
@@ -124,7 +126,6 @@ test('H06 · un traslado con un valor fuera de lo usual pide confirmación antes
   // H06: los topes del servidor son amplios (20.000.000 por traslado, pago o soporte; ±100.000.000 en
   // saldo inicial y ajustes) y el panel no pide confirmación: un cero de más (18.700.000 en vez de
   // 1.870.000) se guarda sin aviso. Lo mismo en pagos y justificaciones; los ajustes no tienen pantalla.
-  test.fail(marcarHallazgo, 'H06: se guarda sin confirmación.');
   await conductor(1).crearPerfil();
   await conductor(1).abrirViaje({ placa: 'EEA101' });
   await api.sincronizar();
@@ -138,6 +139,7 @@ test('H06 · un traslado con un valor fuera de lo usual pide confirmación antes
   await llenarMonto(page.getByLabel('Valor'), 18_700_000);
   await page.getByRole('button', { name: 'Guardar traslado' }).click();
 
+  test.fail(marcarHallazgo, 'H06: se guarda sin confirmación.');
   // Esperado: antes de enviar, un confirm() o una confirmación en pantalla.
   await expect.poll(async () => guardias.aceptados.length > 0 || (await page.getByText(/confirm|¿seguro|fuera de lo usual/i).count()) > 0,
     { timeout: 3_000 }).toBe(true);
@@ -147,7 +149,6 @@ test('H06 · un traslado con un valor fuera de lo usual pide confirmación antes
 test('H07 · la pestaña Soportes muestra sola lo que llega de SharePoint', async ({ page, api, conductor }) => {
   // H07: refetchOnWindowFocus está en false y no hay consulta periódica (solo el indicador de
   // sincronización, cada 60 s): lo que llega de la app no aparece hasta recargar.
-  test.fail(marcarHallazgo, 'H07: hay que recargar para ver lo nuevo.');
   const c = conductor(1);
   await c.crearPerfil();
   const viaje = await c.abrirViaje({ placa: 'EEA101' });
@@ -160,5 +161,6 @@ test('H07 · la pestaña Soportes muestra sola lo que llega de SharePoint', asyn
   await c.subirSoporte({ viaje, tipo: 'TiquetePeaje', valor: 18_700, categoria: 'PEAJES', archivo: 'peaje_01.jpg' });
   await api.sincronizar();
   // Un refresco razonable: dentro del intervalo de sincronización (60 s); aquí se esperan 15 s.
+  test.fail(marcarHallazgo, 'H07: hay que recargar para ver lo nuevo.');
   await expect(fila(page.getByRole('table'), /peaje/i)).toBeVisible({ timeout: 15_000 });
 });

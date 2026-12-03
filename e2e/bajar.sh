@@ -25,11 +25,13 @@ detener() { # detener <archivo-pid> <nombre>
 detener "$ESTADO/frontend.pid" "frontend (vite preview)"
 detener "$ESTADO/backend.pid" "backend"
 
-# Solo el servicio e2e: `down` también apagaría el de desarrollo.
-export E2E_POSTGRES_PASSWORD="${E2E_POSTGRES_PASSWORD:-apagando}"
-export POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-no-se-usa-en-e2e}"
-docker compose -f "$RAIZ/docker-compose.yml" --profile e2e rm --stop --force --volumes postgres-e2e >/dev/null 2>&1
-echo "  detenido: PostgreSQL E2E"
+# Solo el servicio e2e: `down` también apagaría el de desarrollo. En el CI lo apaga GitHub Actions.
+if [[ -z "${E2E_CONTENEDOR_POSTGRES:-}" ]]; then
+  export E2E_POSTGRES_PASSWORD="${E2E_POSTGRES_PASSWORD:-apagando}"
+  export POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-no-se-usa-en-e2e}"
+  docker compose -f "$RAIZ/docker-compose.yml" --profile e2e rm --stop --force --volumes postgres-e2e >/dev/null 2>&1
+  echo "  detenido: PostgreSQL E2E"
+fi
 
 rm -rf "$ESTADO"
 echo "Entorno E2E apagado."

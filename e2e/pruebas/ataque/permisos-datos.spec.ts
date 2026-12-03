@@ -48,7 +48,6 @@ test.describe('lo que la interfaz oculta, la API lo rechaza', () => {
     });
 
     test('H13 · no ve "Registrar pago o descuento": la API solo se lo permite al Administrador', async ({ page, api, usuario, guardias, conductor }) => {
-      test.fail(marcarHallazgo, 'H13: el Revisor ve el botón y recibe 403 al guardar.');
       const admin = await sesionApi(guardias, usuario('administrador'), api);
       const { viajeId } = await viajeDeApp(conductor(1), api, admin, { placa: 'EEA101', conPlanilla: true });
       await prepararViajeDeApp(admin, viajeId, 'Aceptar');
@@ -56,6 +55,7 @@ test.describe('lo que la interfaz oculta, la API lo rechaza', () => {
       await page.goto('/');
       await abrirDetalleViaje(page, 'EEA101');
       await expect(page.getByText('Aprobado', { exact: true })).toBeVisible();
+      test.fail(marcarHallazgo, 'H13: el Revisor ve el botón y recibe 403 al guardar.');
       await expect(page.getByRole('button', { name: 'Registrar pago o descuento' })).toHaveCount(0, { timeout: 2_000 });
     });
   });
@@ -101,7 +101,6 @@ test.describe('lo que la interfaz oculta, la API lo rechaza', () => {
       test.use({ rol });
 
       test('H13 · no ve los formularios ni botones de conductores y vehículos', async ({ page }) => {
-        test.fail(marcarHallazgo, 'H13: la interfaz muestra acciones que el rol no puede hacer.');
         await page.goto('/');
         const main = page.locator('main');
         await irA(page, 'Conductores');
@@ -110,6 +109,7 @@ test.describe('lo que la interfaz oculta, la API lo rechaza', () => {
         await irA(page, 'Vehículos');
         await expect(main.getByRole('row').filter({ hasText: 'EEA101' })).toBeVisible();
         const vehiculos = await main.getByRole('button', { name: /Crear vehículo|Desactivar/ }).count();
+        test.fail(marcarHallazgo, 'H13: la interfaz muestra acciones que el rol no puede hacer.');
         expect({ conductores, vehiculos }).toEqual({ conductores: 0, vehiculos: 0 });
       });
     });
@@ -203,8 +203,8 @@ test('ids negativos, cero, enormes y no numéricos: siempre 4xx, nunca 2xx ni 5x
 });
 
 test('H14 · los movimientos de un conductor que no existe responden 404', { tag: '@api' }, async ({ api, usuario, guardias }) => {
-  test.fail(marcarHallazgo, 'H14: responde 200 con una lista vacía.');
   const admin = await sesionApi(guardias, usuario('administrador'), api);
   expect((await admin.get('/api/conductores/999999')).status()).toBe(404);
+  test.fail(marcarHallazgo, 'H14: responde 200 con una lista vacía.');
   expect((await admin.get('/api/conductores/999999/movimientos')).status()).toBe(404);
 });

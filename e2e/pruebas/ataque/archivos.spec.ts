@@ -180,7 +180,6 @@ test('consolidado de Excel: se descarga como adjunto y los textos no son fórmul
 // ------------------------------------------------------------------ hallazgos
 
 test('H29 · la planilla que no es una imagen o un PDF sano se rechaza antes de mandarla a Azure', { tag: '@api' }, async ({ api, usuario }) => {
-  test.fail(marcarHallazgo, 'H29: solo se miran los primeros bytes: PDF con JavaScript, JPEG cortado y HTML con firma de JPEG llegan a Azure (y por H11 responden 502).');
   const admin = await sesionApi(new Guardias(), usuario('administrador'), api);
   const planilla = await api.archivo('planilla_01.jpg');
   const estados: Record<string, number> = {};
@@ -191,21 +190,21 @@ test('H29 · la planilla que no es una imagen o un PDF sano se rechaza antes de 
     ['tres bytes', jpg(Buffer.from([0xff, 0xd8, 0xff]))],
   ] as const) estados[nombre] = (await extraer(admin, archivo)).status();
   await admin.cerrar();
+  test.fail(marcarHallazgo, 'H29: solo se miran los primeros bytes: PDF con JavaScript, JPEG cortado y HTML con firma de JPEG llegan a Azure (y por H11 responden 502).');
   expect(estados).toEqual({ 'PDF con JavaScript': 415, 'JPEG truncado': 415, 'HTML con firma de JPEG': 415, 'tres bytes': 415 });
 });
 
 test('H30 · una planilla de 20 MB responde 413 y dice el tamaño máximo', { tag: '@api' }, async ({ api, usuario }) => {
-  test.fail(marcarHallazgo, 'H30: responde 400 "Uno o más campos no tienen el formato esperado".');
   const admin = await sesionApi(new Guardias(), usuario('administrador'), api);
   const r = await extraer(admin, jpg(jpegDe(20)));
   const [estado, texto] = [r.status(), await r.text()];
   await admin.cerrar();
+  test.fail(marcarHallazgo, 'H30: responde 400 "Uno o más campos no tienen el formato esperado".');
   expect(estado, texto).toBe(413);
   expect(texto).toMatch(/grande|10 MB|tamaño/);
 });
 
 test('H31 · una imagen de pocos KB y millones de pixeles no dispara la memoria del backend', { tag: '@api' }, async ({ api }) => {
-  test.fail(marcarHallazgo, 'H31: un PNG de 17 KB (12.000 × 12.000) se decodifica completo y lleva el backend a más de 2 GB.');
   // Memoria desde cero; el reinicio borra el falso de SharePoint, así que se vuelve a sembrar (cuentas nuevas).
   reiniciarBackend();
   const c = new Conductor(api, (await api.reiniciar('minima')).conductores[0]!);
@@ -222,11 +221,11 @@ test('H31 · una imagen de pocos KB y millones de pixeles no dispara la memoria 
   const reloj = setInterval(() => { maxima = Math.max(maxima, memoriaMb()); }, 50);
   await api.sincronizar().finally(() => clearInterval(reloj));
   expect((await api.elemento('Soportes', soporte)).campos.EstadoSistema, 'la foto se procesó').toMatch(/^(Leido|Rechazado)$/);
+  test.fail(marcarHallazgo, 'H31: un PNG de 17 KB (12.000 × 12.000) se decodifica completo y lleva el backend a más de 2 GB.');
   expect(maxima - antes, `de ${antes} MB a ${maxima} MB`).toBeLessThan(500);
 });
 
 test('H32 · si una de las fotos del soporte no es válida, el conductor se entera', { tag: '@api' }, async ({ api, conductor }) => {
-  test.fail(marcarHallazgo, 'H32: con una foto buena y otra inválida (o de más de 15 MB), la inválida se descarta sin aviso, marca ni auditoría.');
   const c = conductor(1);
   await c.crearPerfil();
   const viaje = await c.abrirViaje({ placa: 'EEA101' });
@@ -235,11 +234,11 @@ test('H32 · si una de las fotos del soporte no es válida, el conductor se ente
   await api.adjuntar('Soportes', id, { nombre: 'b.jpg', base64: jpegDe(16).toString('base64') });
   await c.marcarListo(id);
   await api.sincronizar();
+  test.fail(marcarHallazgo, 'H32: con una foto buena y otra inválida (o de más de 15 MB), la inválida se descarta sin aviso, marca ni auditoría.');
   expect((await api.elemento('Soportes', id)).campos.MotivoRechazo).toBeTruthy();
 });
 
 test('H33 · una foto que no se puede abrir o un PDF con JavaScript se rechaza o queda marcado', { tag: '@api' }, async ({ api, usuario, conductor }) => {
-  test.fail(marcarHallazgo, 'H33: entran como Leido "sin lectura", sin alerta ni marca; el PDF con JavaScript se guarda y se sirve tal cual.');
   const admin = await sesionApi(new Guardias(), usuario('administrador'), api);
   const c = conductor(1);
   await c.crearPerfil();
@@ -249,11 +248,11 @@ test('H33 · una foto que no se puede abrir o un PDF con JavaScript se rechaza o
   await api.sincronizar();
   const { soportes } = await soportesDe(admin, 'EEA101');
   await admin.cerrar();
+  test.fail(marcarHallazgo, 'H33: entran como Leido "sin lectura", sin alerta ni marca; el PDF con JavaScript se guarda y se sirve tal cual.');
   expect(soportes.filter((s) => s.marcas.length === 0).map((s) => `${s.archivos[0]!.nombreArchivo} ${s.estado} sin marca`)).toEqual([]);
 });
 
 test('H34 · el archivo se sirve con la extensión de su tipo real', { tag: '@api' }, async ({ api, usuario, conductor }) => {
-  test.fail(marcarHallazgo, 'H34: el nombre lo pone quien lo sube: "Guardar como" deja un .html con script (o un .exe) en el equipo del revisor.');
   const admin = await sesionApi(new Guardias(), usuario('administrador'), api);
   const c = conductor(1);
   await c.crearPerfil();
@@ -262,5 +261,6 @@ test('H34 · el archivo se sirve con la extensión de su tipo real', { tag: '@ap
   const { soportes } = await soportesDe(admin, 'EEA101');
   const disposicion = (await admin.get(soportes[0]!.archivos[0]!.url)).headers()['content-disposition'];
   await admin.cerrar();
+  test.fail(marcarHallazgo, 'H34: el nombre lo pone quien lo sube: "Guardar como" deja un .html con script (o un .exe) en el equipo del revisor.');
   expect(disposicion).toMatch(/\.jpg$/);
 });

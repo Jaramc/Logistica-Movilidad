@@ -176,11 +176,11 @@ test('H10 · después de usar un código de recuperación, los demás siguen sir
   // hash. RedeemCodeAsync de Identity, al quitar el código usado, llama a ReplaceCodesAsync con los
   // restantes, que ya son hashes: se guarda el hash del hash y ninguno vuelve a servir (aunque
   // CountRecoveryCodesAsync siga diciendo que quedan 9).
-  test.fail(marcarHallazgo, 'H10: después del primer código, los demás dejan de servir.');
   const consulta = usuario('consulta', 1);
-  for (const codigo of consulta.codigosRecuperacion.slice(1, 3)) {
+  for (const [i, codigo] of consulta.codigosRecuperacion.slice(1, 3).entries()) {
     const cliente = await ClienteHttp.crear(guardias);
     expect((await cliente.login(consulta.email, consulta.password)).status()).toBe(200);
+    test.fail(marcarHallazgo && i > 0, 'H10: después del primer código, los demás dejan de servir.');
     expect((await cliente.loginRecuperacion(codigo)).status(), `código ${codigo}`).toBe(200);
   }
 });
@@ -209,13 +209,13 @@ test('la cookie de sesión es HttpOnly, Secure y SameSite=Strict, y __Host- (sin
 test('H08 · después de cerrar sesión, la cookie anterior ya no sirve', { tag: '@api' }, async ({ api, usuario, guardias }) => {
   // H08: el logout solo borra la cookie en el navegador (SignOutAsync) y no cambia el security stamp.
   // Quien haya copiado la cookie sigue entrando hasta que venza (30 min de inactividad, 8 h máximo).
-  test.fail(marcarHallazgo, 'H08: la cookie sigue sirviendo después del logout.');
   const cliente = await sesionApi(guardias, usuario('administrador', 3), api);
   const copia = (await cliente.cookies()).filter((c) => c.name.startsWith('__Host-logistica'));
   expect((await cliente.logout()).status()).toBe(204);
   expect((await cliente.get('/api/auth/me')).status()).toBe(401);
 
   const atacante = await ClienteHttp.crear(guardias, copia);
+  test.fail(marcarHallazgo, 'H08: la cookie sigue sirviendo después del logout.');
   expect((await atacante.get('/api/viajes')).status()).toBe(401);
 });
 
@@ -247,7 +247,6 @@ test('H09 · un usuario desactivado pierde su sesión abierta en la siguiente pe
   // H09: desactivar cambia el security stamp, pero la cookie solo se revalida cada
   // Seguridad:IntervaloValidacionSesion (5 min por defecto, como en producción): mientras tanto la
   // sesión abierta sigue funcionando.
-  test.fail(marcarHallazgo, 'H09: la sesión sigue hasta 5 minutos después de desactivar.');
   const revisor = usuario('revisor');
   const sesionRevisor = await sesionApi(guardias, revisor, api, 'recuperacion');
   expect((await sesionRevisor.get('/api/viajes')).status()).toBe(200);
@@ -256,6 +255,7 @@ test('H09 · un usuario desactivado pierde su sesión abierta en la siguiente pe
   expect((await admin.enviar('PUT', `/api/usuarios/${revisor.id}/estado`, { activo: false })).status()).toBe(200);
 
   try {
+    test.fail(marcarHallazgo, 'H09: la sesión sigue hasta 5 minutos después de desactivar.');
     expect((await sesionRevisor.get('/api/viajes')).status()).toBe(401);
   } finally {
     await admin.enviar('PUT', `/api/usuarios/${revisor.id}/estado`, { activo: true });

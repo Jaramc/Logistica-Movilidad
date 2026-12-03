@@ -2,11 +2,12 @@ import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 
 /**
- * Bloqueos en la base E2E (contenedor logistica_postgres_e2e) para ordenar dos peticiones simultáneas
+ * Bloqueos en la base E2E (contenedor logistica_postgres_e2e; en el CI, el del servicio) para ordenar dos peticiones simultáneas
  * sin depender del azar: se retiene un bloqueo, una petición queda esperando a la mitad, otra pasa y se suelta.
  */
 
-const PSQL = ['exec', '-i', 'logistica_postgres_e2e', 'psql', '-U', 'e2e', '-d', 'logistica_e2e', '-v', 'ON_ERROR_STOP=1', '-qAt'];
+const CONTENEDOR = process.env.E2E_CONTENEDOR_POSTGRES || 'logistica_postgres_e2e';
+const PSQL = ['exec', '-i', CONTENEDOR, 'psql', '-U', 'e2e', '-d', 'logistica_e2e', '-v', 'ON_ERROR_STOP=1', '-qAt'];
 
 export function consultar(sql: string): string {
   return execFileSync('docker', [...PSQL, '-c', sql], { encoding: 'utf8' }).trim();

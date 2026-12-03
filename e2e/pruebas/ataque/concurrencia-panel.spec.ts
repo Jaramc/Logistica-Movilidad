@@ -136,7 +136,6 @@ test('doble clic en Aprobar y en Guardar pago: un solo cierre y un solo pago', a
 });
 
 test('H39 · dos clics casi en el mismo instante no registran el pago dos veces', async ({ page, guardias, api, conductor }) => {
-  test.fail(!process.env.E2E_VER_HALLAZGOS, 'H39: el botón se deshabilita al redibujar; un segundo clic antes de eso envía otro pago y la API no reconoce el repetido.');
   const panel = new ApiPanel(page, guardias);
   const c = conductor(1);
   const viajeId = await enRevision(page, panel, api, c, true);
@@ -151,5 +150,6 @@ test('H39 · dos clics casi en el mismo instante no registran el pago dos veces'
   await expect(page.getByRole('heading', { name: 'Registrar pago o descuento' })).toBeHidden();
   await page.waitForTimeout(1_000);
   const pagos = ((await panel.json(`/api/conductores/${c.datos.id}/movimientos?pagina=1&tamano=50`)).items as { tipo: string }[]).filter((m) => m.tipo === 'PagoEmpresa');
+  test.fail(!process.env.E2E_VER_HALLAZGOS, 'H39: el botón se deshabilita al redibujar; un segundo clic antes de eso envía otro pago y la API no reconoce el repetido.');
   expect(pagos).toHaveLength(1);
 });

@@ -7,6 +7,9 @@
 # en e2e/.estado/entorno (ignorado por git, permisos 600) para Playwright. Nada sale de localhost.
 #
 # Uso: e2e/levantar.sh [--sin-compilar]     Apagar: e2e/bajar.sh
+#
+# En el CI PostgreSQL es un servicio del job: con E2E_CONTENEDOR_POSTGRES (su id) y E2E_POSTGRES_PASSWORD no se
+# levanta el de docker-compose. Debe estar igual en 127.0.0.1:5433, con el usuario e2e y la base logistica_e2e.
 set -euo pipefail
 
 RAIZ="$(cd "$(dirname "$0")/.." && pwd)"
@@ -22,7 +25,14 @@ if [[ -f "$ESTADO/backend.pid" || -f "$ESTADO/frontend.pid" ]]; then
   echo "Ya hay un entorno E2E levantado (o quedó a medias). Ejecute e2e/bajar.sh primero." >&2
   exit 1
 fi
-for puerto in "$PUERTO_BACKEND" "$PUERTO_FRONTEND" 5433; do
+POSTGRES_EXTERNO="${E2E_CONTENEDOR_POSTGRES:-}"
+if [[ -n "$POSTGRES_EXTERNO" && -z "${E2E_POSTGRES_PASSWORD:-}" ]]; then
+  echo "Con E2E_CONTENEDOR_POSTGRES hay que definir E2E_POSTGRES_PASSWORD." >&2
+  exit 1
+fi
+puertos=("$PUERTO_BACKEND" "$PUERTO_FRONTEND")
+[[ -n "$POSTGRES_EXTERNO" ]] || puertos+=(5433)
+for puerto in "${puertos[@]}"; do
   if lsof -nP -iTCP:"$puerto" -sTCP:LISTEN >/dev/null 2>&1; then
     echo "El puerto $puerto ya está en uso. Libérelo o ejecute e2e/bajar.sh." >&2
     exit 1
@@ -34,7 +44,8 @@ chmod 700 "$ESTADO"
 
 # Secretos de esta corrida (nunca se escriben en el repositorio).
 SECRETO="$(openssl rand -hex 32)"
-export E2E_POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+[[ -n "$POSTGRES_EXTERNO" ]] || E2E_POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+export E2E_POSTGRES_PASSWORD
 # docker compose interpola todo el archivo: el servicio de desarrollo exige POSTGRES_PASSWORD aunque
 # no se levante. Si no hay .env, se le da un valor que nunca se usa.
 export POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-no-se-usa-en-e2e}"
@@ -64,7 +75,11 @@ esperar() { # esperar <descripción> <segundos> <comando...>
 }
 
 echo "1/4 PostgreSQL E2E (127.0.0.1:5433)"
-docker compose -f "$RAIZ/docker-compose.yml" --profile e2e up -d --wait postgres-e2e
+if [[ -n "$POSTGRES_EXTERNO" ]]; then
+  esperar "PostgreSQL del servicio" 60 docker exec "$POSTGRES_EXTERNO" pg_isready -U e2e -d logistica_e2e
+else
+  docker compose -f "$RAIZ/docker-compose.yml" --profile e2e up -d --wait postgres-e2e
+fi
 
 echo "2/4 Certificado de desarrollo para vite preview"
 dotnet dev-certs https --export-path "$ESTADO/tls/localhost.pem" --format Pem --no-password >/dev/null
