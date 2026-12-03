@@ -1,0 +1,19 @@
+{
+ "_fuente": "Ficticio, para el entorno E2E. Forma de la respuesta de Azure Document Intelligence (prebuilt-invoice, api-version 2023-07-31), solo documents. Coincide con el QR de factura_qr_01.jpg (CatalogoArchivosE2E).",
+ "apiVersion": "2023-07-31",
+ "modelId": "prebuilt-invoice",
+ "documents": [
+  {
+   "docType": "invoice",
+   "confidence": 0.95,
+   "fields": {
+    "InvoiceId": { "type": "string", "valueString": "SETP990000101", "content": "SETP990000101", "confidence": 0.97 },
+    "InvoiceDate": { "type": "date", "valueDate": "2026-11-02", "content": "02/11/2026", "confidence": 0.96 },
+    "InvoiceTotal": { "type": "currency", "valueCurrency": { "amount": 120000, "currencySymbol": "$", "currencyCode": "COP" }, "content": "$ 120.000", "confidence": 0.94 },
+    "VendorName": { "type": "string", "valueString": "ESTACION DE SERVICIO E2E", "content": "ESTACION DE SERVICIO E2E", "confidence": 0.9 },
+    "VendorTaxId": { "type": "string", "valueString": "800.222.333", "content": "800.222.333", "confidence": 0.92 },
+    "CustomerTaxId": { "type": "string", "valueString": "900123456", "content": "900123456", "confidence": 0.9 }
+   }
+  }
+ ]
+}

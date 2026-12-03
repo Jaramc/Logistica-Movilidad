@@ -4,6 +4,8 @@ Sistema administrativo de liquidaciones de gastos de conductores. Maneja informa
 
 Para reportar una vulnerabilidad, escriba al responsable técnico del proyecto. No abra un issue público.
 
+**Regla de despliegue:** No se despliega a producción mientras haya hallazgos Críticos o Altos abiertos. La lista está en [docs/e2e-hallazgos.md](docs/e2e-hallazgos.md).
+
 ---
 
 ## 1. Decisiones y por qué

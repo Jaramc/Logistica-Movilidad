@@ -118,14 +118,14 @@ public class Fase2E2ETests
             rTraslado.StatusCode.ShouldBe(HttpStatusCode.Created, await rTraslado.Content.ReadAsStringAsync());
 
             // 3. C01 sube tres soportes: factura con QR, tiquete de peaje (Azure) y recibo informal.
-            var cufe = ImagenesQr.Cufe($"e2e-{Guid.NewGuid()}");
+            var cufe = ImagenesQr.Cufe("e2e-1");
             var llamadasAzureAntes = _fabrica.AzureSoportes.Llamadas.Count;
             var facturaItem = SoporteComo(c01.Oid, viajeItem, "FacturaElectronica", 52_000m, "factura.jpg",
                 ImagenesQr.FotoConQr(ImagenesQr.TextoConClaves(total: 52_000m, cufe: cufe)));
             var fotoPeaje = ImagenesQr.FotoSinQr();
             _fabrica.AzureSoportes.Programar(fotoPeaje, new LecturaAzure(18_700m, "800197268-4", "PEAJE DE PRUEBA", new DateOnly(2026, 11, 2), 0.95m));
             var peajeItem = SoporteComo(c01.Oid, viajeItem, "TiquetePeaje", 18_700m, "peaje.jpg", fotoPeaje);
-            var reciboItem = SoporteComo(c01.Oid, viajeItem, "ReciboInformal", 30_000m, "recibo.jpg", ImagenesQr.FotoSinQr());
+            var reciboItem = SoporteComo(c01.Oid, viajeItem, "ReciboInformal", 30_000m, "recibo.jpg", ImagenesQr.FotoSinQr(foto: "2"));
             await CicloAsync();
 
             var factura = await SoporteAsync(facturaItem);
@@ -170,7 +170,7 @@ public class Fase2E2ETests
             var c02 = await ConductorVinculadoAsync("CONDUCTOR C02", "conductor2@ejemplo.com");
             var perfilC02 = _sitio.CrearComo(c02.Oid, ListaSitio.Perfiles, new Dictionary<string, object?>());
             var escriturasEnViajeC01 = _sitio.Escrituras.Count(x => x.Lista == ListaSitio.Viajes && x.Id == viajeItem);
-            var intrusoItem = SoporteComo(c02.Oid, viajeItem, "TiquetePeaje", 99_000m, "intruso.jpg", ImagenesQr.FotoSinQr());
+            var intrusoItem = SoporteComo(c02.Oid, viajeItem, "TiquetePeaje", 99_000m, "intruso.jpg", ImagenesQr.FotoSinQr(foto: "3"));
             await CicloAsync();
 
             (await DbAsync(db => db.Soportes.AnyAsync(s => s.SpItemId == intrusoItem))).ShouldBeFalse();
@@ -192,7 +192,7 @@ public class Fase2E2ETests
             await CicloAsync();
 
             // 7. C01 envía el viaje a revisión con la foto de la planilla: pasa a EnRevision con la planilla en borrador.
-            _sitio.Adjuntar(ListaSitio.Viajes, viajeItem, "planilla.jpg", ImagenesQr.FotoSinQr());
+            _sitio.Adjuntar(ListaSitio.Viajes, viajeItem, "planilla.jpg", ImagenesQr.FotoSinQr(foto: "4"));
             _sitio.EditarComo(ListaSitio.Viajes, viajeItem, new Dictionary<string, object?>
             {
                 [CamposSp.EstadoApp] = CamposSp.EstadoAppEnviadoARevision, [CamposSp.FechaFin] = "2026-11-04T05:00:00Z",

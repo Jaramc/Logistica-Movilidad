@@ -91,3 +91,74 @@ jobs:
       - run: npm run build
       - name: npm audit (falla con severidad alta o crítica)
         run: npm audit --audit-level=high
+
+  # Pruebas de punta a punta y de ataque (e2e/README.md), solo con Chromium y solo contra el entorno
+  # local del runner. Un job por proyecto: así cada uno queda lejos del límite de 20 minutos.
+  e2e:
+    name: E2E (${{ matrix.proyecto }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        proyecto: [api, chromium-escritorio, chromium-laptop]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: logistica_e2e
+          POSTGRES_USER: e2e
+          # Base desechable, en memoria y solo accesible dentro del runner: no es un secreto.
+          POSTGRES_PASSWORD: e2e-${{ github.run_id }}
+        ports:
+          - 5433:5432
+        options: >-
+          --tmpfs /var/lib/postgresql/data
+          --health-cmd "pg_isready -U e2e -d logistica_e2e"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      E2E_NAVEGADORES: chromium
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            LogisticaFrontend/package-lock.json
+            e2e/package-lock.json
+      - name: Dependencias del frontend
+        run: npm ci
+        working-directory: LogisticaFrontend
+      - name: Dependencias de las pruebas y Chromium
+        run: |
+          npm ci
+          npm run typecheck
+          npx playwright install --with-deps chromium
+        working-directory: e2e
+      - name: Levantar el entorno E2E
+        run: e2e/levantar.sh
+        env:
+          E2E_CONTENEDOR_POSTGRES: ${{ job.services.postgres.id }}
+          E2E_POSTGRES_PASSWORD: e2e-${{ github.run_id }}
+      - name: Pruebas (${{ matrix.proyecto }})
+        run: npx playwright test --project=${{ matrix.proyecto }}
+        working-directory: e2e
+        env:
+          E2E_CONTENEDOR_POSTGRES: ${{ job.services.postgres.id }}
+      # Nunca e2e/.estado: tiene el secreto y las sesiones de la corrida.
+      - name: Trazas, capturas y videos de lo que falló
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-${{ matrix.proyecto }}
+          path: |
+            e2e/test-results
+            e2e/playwright-report
+          retention-days: 7
+          if-no-files-found: ignore

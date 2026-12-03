@@ -1,4 +1,5 @@
 using System.Net;
+using System.Runtime.CompilerServices;
 using LogisticaBackend.Auth;
 using LogisticaBackend.Data;
 using LogisticaBackend.Domain.Entities;
@@ -48,7 +49,7 @@ public class PublicacionSharePointIntegracionTests
     private sealed record Escenario(Guid Oid, int ConductorId, int PerfilItem, int ViajeItem, int ViajeId, int SoporteItem, int SoporteId, int ReporteItem);
 
     /// <summary>Conductor de la app con perfil, viaje, un soporte leído por Azure y un reporte, todo ya ingresado.</summary>
-    private async Task<Escenario> EscenarioAsync()
+    private async Task<Escenario> EscenarioAsync(string fotoDe = "1", [CallerMemberName] string prueba = "")
     {
         var oid = Guid.NewGuid();
         var placa = PlacaAleatoria();
@@ -73,7 +74,7 @@ public class PublicacionSharePointIntegracionTests
         });
         await CicloAsync();
 
-        var foto = ImagenesQr.FotoSinQr();
+        var foto = ImagenesQr.FotoSinQr(prueba, fotoDe);
         _fabrica.AzureSoportes.Programar(foto, new LecturaAzure(18_700m, "800197268-4", "PEAJE DE PRUEBA", new DateOnly(2026, 11, 2), 0.95m));
         var soporteItem = _sitio.CrearComo(oid, ListaSitio.Soportes, new Dictionary<string, object?>
         {
@@ -227,7 +228,7 @@ public class PublicacionSharePointIntegracionTests
     public async Task Publicacion_NuncaEscribeDatosDeUnConductorEnElementosDeOtro()
     {
         var c01 = await EscenarioAsync();
-        var c02 = await EscenarioAsync();
+        var c02 = await EscenarioAsync(fotoDe: "2");
         await CicloAsync(); // publica lo pendiente de los dos
         (await PendientesAsync(c01.ConductorId)).ShouldBe(0);
         (await PendientesAsync(c02.ConductorId)).ShouldBe(0);
@@ -361,7 +362,7 @@ public class PublicacionSharePointIntegracionTests
     public async Task ViajeSaldadoHaceMasDe30Dias_NoSePublicaNiSusSoportes_YUnoRecienteSi()
     {
         var viejo = await EscenarioAsync();
-        var reciente = await EscenarioAsync();
+        var reciente = await EscenarioAsync(fotoDe: "2");
         var ahora = DateTime.UtcNow;
         await DbAsync(db => db.Viajes.Where(v => v.Id == viejo.ViajeId).ExecuteUpdateAsync(u => u
             .SetProperty(v => v.Estado, EstadoViaje.Saldado).SetProperty(v => v.SaldadoEn, ahora.AddDays(-31))));

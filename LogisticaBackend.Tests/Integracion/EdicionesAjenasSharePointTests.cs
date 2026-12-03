@@ -1,4 +1,5 @@
 using System.Net;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using LogisticaBackend.Auth;
 using LogisticaBackend.Data;
@@ -79,14 +80,14 @@ public class EdicionesAjenasSharePointTests
         return (viajeItem, viajeId);
     }
 
-    private async Task<int> SoporteRecibidoAsync(Guid dueno, int viajeItem)
+    private async Task<int> SoporteRecibidoAsync(Guid dueno, int viajeItem, [CallerMemberName] string prueba = "")
     {
         var item = _sitio.CrearComo(dueno, ListaSitio.Soportes, new Dictionary<string, object?>
         {
             [CamposSp.ViajeLookupId] = viajeItem, [CamposSp.Tipo] = "TiquetePeaje", [CamposSp.ValorConductor] = 18_700m,
             [CamposSp.Categoria] = "PEAJES",
         });
-        _sitio.Adjuntar(ListaSitio.Soportes, item, "foto.jpg", ImagenesQr.FotoSinQr());
+        _sitio.Adjuntar(ListaSitio.Soportes, item, "foto.jpg", ImagenesQr.FotoSinQr(prueba));
         _sitio.EditarComo(ListaSitio.Soportes, item, new Dictionary<string, object?> { [CamposSp.Listo] = true });
         return item;
     }
@@ -241,12 +242,12 @@ public class EdicionesAjenasSharePointTests
 
     // ------------------------------------------------------------------ elementos detenidos
 
-    private async Task<(int ViajeItem, int ViajeId, Guid Dueno, Guid Intruso)> ViajeDetenidoAsync()
+    private async Task<(int ViajeItem, int ViajeId, Guid Dueno, Guid Intruso)> ViajeDetenidoAsync([CallerMemberName] string prueba = "")
     {
         var dueno = await ConductorAsync();
         var intruso = await ConductorAsync();
         var (viajeItem, viajeId) = await ViajeAbiertoAsync(dueno);
-        _sitio.Adjuntar(ListaSitio.Viajes, viajeItem, "planilla.jpg", ImagenesQr.FotoSinQr(), intruso);
+        _sitio.Adjuntar(ListaSitio.Viajes, viajeItem, "planilla.jpg", ImagenesQr.FotoSinQr(prueba), intruso);
         _sitio.EditarComo(ListaSitio.Viajes, viajeItem, new Dictionary<string, object?> { [CamposSp.EstadoApp] = CamposSp.EstadoAppEnviadoARevision }, intruso);
         await CicloAsync();
         return (viajeItem, viajeId, dueno, intruso);

@@ -93,6 +93,24 @@ public sealed class SitioViajesFalso : ISitioViajes
         }
     }
 
+    /// <summary>Deja el sitio vacío, como recién creado (entorno E2E, al reiniciar la base).</summary>
+    public void Reiniciar()
+    {
+        lock (_candado)
+        {
+            foreach (var lista in _listas.Values) lista.Clear();
+            foreach (var lista in Enum.GetValues<ListaSitio>()) _siguienteId[lista] = 1;
+            _escrituras.Clear();
+            _llamadas.Clear();
+            _version = 0;
+            _fallosPendientes = 0;
+            _operacionQueFalla = null;
+            _codigoFallo = 429;
+            _llamadasAntesDeFallar = 0;
+            TamanoPagina = 200;
+        }
+    }
+
     /// <summary>Agrega un adjunto aunque ya exista otro con el mismo nombre (anomalía que la ingesta debe rechazar).</summary>
     public void AdjuntarConNombreRepetido(ListaSitio lista, int id, string nombre, byte[] contenido)
     {

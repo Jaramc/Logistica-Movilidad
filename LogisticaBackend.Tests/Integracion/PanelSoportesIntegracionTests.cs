@@ -1,4 +1,5 @@
 using System.Net;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using LogisticaBackend.Auth;
 using LogisticaBackend.Data;
@@ -40,7 +41,7 @@ public class PanelSoportesIntegracionTests
     private sealed record Caso(int ConductorId, int ViajeId, int ViajeItem, int SoporteId, byte[] Foto, int ReporteId);
 
     /// <summary>Viaje de la app con un soporte leído por Azure (18.700), la foto de la planilla y un reporte.</summary>
-    private async Task<Caso> CasoAsync()
+    private async Task<Caso> CasoAsync([CallerMemberName] string prueba = "")
     {
         var oid = Guid.NewGuid();
         var placa = $"{string.Concat(Enumerable.Range(0, 3).Select(_ => (char)('A' + Random.Shared.Next(26))))}{Random.Shared.Next(0, 1000):000}";
@@ -64,7 +65,7 @@ public class PanelSoportesIntegracionTests
         });
         await CicloAsync();
 
-        var foto = ImagenesQr.FotoSinQr();
+        var foto = ImagenesQr.FotoSinQr(prueba);
         _fabrica.AzureSoportes.Programar(foto, new LecturaAzure(18_700m, "800197268-4", "PEAJE DE PRUEBA", new DateOnly(2026, 11, 2), 0.95m));
         var soporteItem = _sitio.CrearComo(oid, ListaSitio.Soportes, new Dictionary<string, object?>
         {

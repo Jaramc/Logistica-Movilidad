@@ -131,7 +131,7 @@ public partial class Fase3E2ETests
         var escriturasAntes = _sitio.Escrituras.Count;
 
         // Otro conductor (C02) ya tiene, en su propio viaje, la factura con el CUFE que C01 va a repetir (A04).
-        var cufeDuplicado = ImagenesQr.Cufe($"e2e3-dup-{Guid.NewGuid()}");
+        var cufeDuplicado = ImagenesQr.Cufe("e2e3-dup-1");
         var (soporteDeC02, viajeDeC02) = await DbAsync(async db =>
         {
             var c02 = new Conductor { Codigo = $"F{Random.Shared.Next(1_000_000, 9_999_999)}", NombreCompleto = "CONDUCTOR C02", Cedula = Random.Shared.Next(100_000_000, 999_999_999).ToString() };
@@ -171,7 +171,7 @@ public partial class Fase3E2ETests
 
             // 1. Los soportes.
             // A08: el QR dice 200.000 y lo impreso (Azure) 260.000. A nombre de la empresa: sin A07.
-            var fotoA08 = ImagenesQr.FotoConQr(ImagenesQr.TextoConClaves(total: 200_000m, cufe: ImagenesQr.Cufe($"e2e3-a08-{Guid.NewGuid()}"), comprador: NitEmpresa));
+            var fotoA08 = ImagenesQr.FotoConQr(ImagenesQr.TextoConClaves(total: 200_000m, cufe: ImagenesQr.Cufe("e2e3-a08-2"), comprador: NitEmpresa));
             _fabrica.AzureSoportes.Programar(fotoA08, new LecturaAzure(260_000m, "900.123.456-8", "ESTACION", new DateOnly(2026, 11, 2), 0.9m));
             var itemA08 = SoporteComo(c01.Oid, viajeItem, "FacturaElectronica", 200_000m, "ACPM", "factura-a08.jpg", fotoA08);
 
@@ -190,12 +190,12 @@ public partial class Fase3E2ETests
             var itemA05 = SoporteComo(c01.Oid, viajeItem, "TiquetePeaje", 18_700m, "PEAJES", "tiquete-2.jpg", fotoRecomprimida);
 
             // A07: factura a nombre de un tercero (ni la empresa ni C01).
-            var fotoA07 = ImagenesQr.FotoConQr(ImagenesQr.TextoConClaves(total: 100_000m, cufe: ImagenesQr.Cufe($"e2e3-a07-{Guid.NewGuid()}"), comprador: "800111222"), margen: 220);
+            var fotoA07 = ImagenesQr.FotoConQr(ImagenesQr.TextoConClaves(total: 100_000m, cufe: ImagenesQr.Cufe("e2e3-a07-3"), comprador: "800111222"), margen: 220);
             _fabrica.AzureSoportes.Programar(fotoA07, new LecturaAzure(100_000m, "900.123.456-8", "ESTACION", new DateOnly(2026, 11, 2), 0.9m));
             var itemA07 = SoporteComo(c01.Oid, viajeItem, "FacturaElectronica", 100_000m, "ACPM", "factura-a07.jpg", fotoA07);
 
             // A12: recibo informal con nombre pero sin documento de quien cobra.
-            var itemA12 = SoporteComo(c01.Oid, viajeItem, "ReciboInformal", 30_000m, "OTROS", "recibo.jpg", ImagenesQr.FotoSinQr(), nombreVendedor: "TIENDA DE LA VIA");
+            var itemA12 = SoporteComo(c01.Oid, viajeItem, "ReciboInformal", 30_000m, "OTROS", "recibo.jpg", ImagenesQr.FotoSinQr(foto: "2"), nombreVendedor: "TIENDA DE LA VIA");
             await CicloAsync();
 
             var sA08 = await SoporteAsync(itemA08);
@@ -211,7 +211,9 @@ public partial class Fase3E2ETests
             alertas.ShouldContain(a => a.Codigo == "A07" && a.SoporteId == sA07.Id && a.Nivel == NivelAlerta.Amarilla);
             alertas.ShouldContain(a => a.Codigo == "A12" && a.SoporteId == sA12.Id);
             alertas.ShouldNotContain(a => a.Codigo == "A07" && (a.SoporteId == sA08.Id || a.SoporteId == sA04.Id)); // a nombre de la empresa
-            alertas.ShouldNotContain(a => a.Codigo == "A05" && a.SoporteId == sTiquete.Id); // el original no se marca
+            // El original no se marca. Si falla, el detalle de la alerta dice con qué soporte coincidió.
+            alertas.Where(a => a.Codigo == "A05" && a.SoporteId == sTiquete.Id).Select(a => a.Detalle)
+                .ShouldBeEmpty($"A05 sobre el tiquete original #{sTiquete.Id} (su copia es el soporte #{sA05.Id})");
 
             // La administración acepta los soportes (el recibo sin lectura, con su valor y justificación).
             foreach (var s in new[] { sA08, sA04, sTiquete, sA05, sA07 })
@@ -224,7 +226,7 @@ public partial class Fase3E2ETests
 
             // 2. C01 envía el viaje a revisión; la administración guarda la planilla: ACPM declara 380.000
             //    contra 300.000 soportados (A01 roja: 80.000 > 50.000) y un saldo nuevo distinto (A03).
-            _sitio.Adjuntar(ListaSitio.Viajes, viajeItem, "planilla.jpg", ImagenesQr.FotoSinQr());
+            _sitio.Adjuntar(ListaSitio.Viajes, viajeItem, "planilla.jpg", ImagenesQr.FotoSinQr(foto: "3"));
             _sitio.EditarComo(ListaSitio.Viajes, viajeItem, new Dictionary<string, object?>
             {
                 [CamposSp.EstadoApp] = CamposSp.EstadoAppEnviadoARevision, [CamposSp.FechaFin] = "2026-11-04T05:00:00Z",
@@ -293,7 +295,7 @@ public partial class Fase3E2ETests
             await CicloAsync();
 
             // 5. Un soporte nuevo después de aprobado: se rechaza en la ingesta y deja la alerta A15.
-            var tardio = SoporteComo(c01.Oid, viajeItem, "TiquetePeaje", 9_000m, "PEAJES", "tardio.jpg", ImagenesQr.FotoSinQr());
+            var tardio = SoporteComo(c01.Oid, viajeItem, "TiquetePeaje", 9_000m, "PEAJES", "tardio.jpg", ImagenesQr.FotoSinQr(foto: "4"));
             await CicloAsync();
             (await DbAsync(db => db.Soportes.AnyAsync(s => s.SpItemId == tardio))).ShouldBeFalse();
             _sitio.Campos(ListaSitio.Soportes, tardio)[CamposSp.MotivoRechazo].ShouldBe("El viaje ya fue aprobado y no recibe más soportes.");
