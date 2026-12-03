@@ -29,7 +29,10 @@ Para reportar una vulnerabilidad, escriba al responsable técnico del proyecto. 
 | Clave TOTP **cifrada con ASP.NET Data Protection** | Un volcado de la base de datos no permite generar códigos. Ver la sección 4. |
 | 10 códigos de recuperación, mostrados una vez y guardados como **hash SHA-256** | Identity los guarda en texto plano por defecto. |
 | Regenerar los códigos (Mi cuenta) pide de nuevo la contraseña o un TOTP vigente; los fallos cuentan para el bloqueo | Con una sesión abierta y ajena no basta. Los anteriores dejan de servir y queda auditado, también el intento fallido. |
-| Security stamp revalidado cada ≤ 5 min (configurable) | Desactivar, cambiar el rol, reiniciar el 2FA o generar una contraseña temporal cierra las sesiones abiertas. |
+| **Sesiones revocables** (`sesiones_usuario`): el id de la sesión (128 bits aleatorios) va en la cookie cifrada y se comprueba en cada petición | Cerrar sesión revoca la actual, y una copia de la cookie deja de servir. Desactivar, cambiar el rol, reiniciar el 2FA, generar una contraseña temporal o cambiar la contraseña revoca las del usuario en la siguiente petición (al cambiar la propia contraseña se conserva la actual). El Administrador las ve y las cierra en Usuarios, con auditoría. |
+| Caché de 5 s de las sesiones vigentes, en la memoria del proceso; revocar la vacía al instante | No consulta la base en cada petición. Con **varias instancias** de la API, las otras tardarían hasta 5 s en enterarse. |
+| De cada sesión se guarda la red (IPv4 /24, IPv6 /48) y el navegador y sistema; se borran 30 días después de vencer o revocarse | Datos mínimos para reconocer una sesión ajena. |
+| Security stamp revalidado cada ≤ 5 min (configurable) | Segunda capa: los mismos cambios también lo rotan. |
 | **Contraseña temporal** de 24 h y un solo uso | El administrador la entrega por un canal seguro. Si vence o ya se usó, el login falla con el mensaje genérico y el administrador ve "vencida o usada" y genera otra. El usuario queda "pendiente de activación" hasta configurar el 2FA. |
 
 ### Autorización

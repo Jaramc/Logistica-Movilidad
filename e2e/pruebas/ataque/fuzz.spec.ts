@@ -57,6 +57,8 @@ const CUERPOS: Record<string, Cuerpo | null> = {
   'PUT /api/usuarios/{id}/estado': { activo: true },
   'POST /api/usuarios/{id}/password-temporal': null,
   'POST /api/usuarios/{id}/reiniciar-2fa': null,
+  'POST /api/usuarios/{id}/sesiones/cerrar': null,
+  'POST /api/usuarios/{id}/sesiones/{sesionId}/cerrar': null,
 };
 
 const DE_ESCRITURA = Object.keys(PERMISOS_ESPERADOS).filter((o) => /^(POST|PUT|PATCH|DELETE) /.test(o));

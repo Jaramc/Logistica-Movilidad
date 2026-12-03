@@ -30,6 +30,7 @@ public class AuthController : ControllerBase
     private readonly TimeProvider _reloj;
     private readonly LimitadorLoginPorUsuario _limitador;
     private readonly IAuditoriaService _auditoria;
+    private readonly SesionesUsuario _sesiones;
     private readonly ILogger<AuthController> _logger;
 
     public AuthController(
@@ -39,6 +40,7 @@ public class AuthController : ControllerBase
         TimeProvider reloj,
         LimitadorLoginPorUsuario limitador,
         IAuditoriaService auditoria,
+        SesionesUsuario sesiones,
         ILogger<AuthController> logger)
     {
         _userManager = userManager;
@@ -47,6 +49,7 @@ public class AuthController : ControllerBase
         _reloj = reloj;
         _limitador = limitador;
         _auditoria = auditoria;
+        _sesiones = sesiones;
         _logger = logger;
     }
 
@@ -191,6 +194,8 @@ public class AuthController : ControllerBase
     public async Task<IActionResult> Logout()
     {
         var id = IdActual();
+        // Primero en el servidor: una copia de la cookie deja de servir ya (H08).
+        if (ConfiguracionIdentidad.LeerSesion(User) is { } sesion) await _sesiones.RevocarAsync(sesion.Id, sesion.UsuarioId);
         await _signInManager.SignOutAsync();
         await RenovarTokenCsrfAsync(null);
         await _auditoria.RegistrarAparteAsync(AccionesAuditoria.Logout, true, id, "Usuario", id?.ToString());
@@ -232,6 +237,8 @@ public class AuthController : ControllerBase
             return ErroresIdentity(resultado, nameof(CambiarPasswordDto.PasswordNueva));
         }
 
+        // ChangePasswordAsync ya rotó el security stamp. Se cierran las demás sesiones; la actual sigue.
+        await _sesiones.RevocarTodasAsync(usuario.Id, salvo: ConfiguracionIdentidad.LeerSesion(User)?.Id);
         usuario.FinalizarPasswordTemporal();
         await _userManager.UpdateAsync(usuario);
         await _signInManager.RefreshSignInAsync(usuario); // conserva amr=mfa y el inicio de la sesión

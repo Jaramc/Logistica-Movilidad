@@ -22,14 +22,17 @@ public class UsuariosController : ControllerBase
     private readonly UserManager<Usuario> _userManager;
     private readonly TimeProvider _reloj;
     private readonly IAuditoriaService _auditoria;
+    private readonly SesionesUsuario _sesiones;
     private readonly SeguridadOptions _seguridad;
     private readonly ILogger<UsuariosController> _logger;
     private readonly LogisticaBackend.Data.AppDbContext _db;
 
     public UsuariosController(UserManager<Usuario> userManager, TimeProvider reloj, IAuditoriaService auditoria,
-        IOptions<SeguridadOptions> seguridad, ILogger<UsuariosController> logger, LogisticaBackend.Data.AppDbContext db)
+        IOptions<SeguridadOptions> seguridad, ILogger<UsuariosController> logger, LogisticaBackend.Data.AppDbContext db,
+        SesionesUsuario sesiones)
     {
         _db = db;
+        _sesiones = sesiones;
         _seguridad = seguridad.Value;
         _userManager = userManager;
         _reloj = reloj;
@@ -118,11 +121,13 @@ public class UsuariosController : ControllerBase
 
         await _userManager.RemoveFromRolesAsync(usuario, rolesActuales);
         await _userManager.AddToRoleAsync(usuario, dto.Rol);
-        await _userManager.UpdateSecurityStampAsync(usuario); // la sesión abierta toma el rol nuevo
+        await _userManager.UpdateSecurityStampAsync(usuario);
         _auditoria.Registrar(AccionesAuditoria.RolCambiado, true, IdActual(), "Usuario", usuario.Id.ToString(),
             new { rolAnterior = rolesActuales.FirstOrDefault(), rolNuevo = dto.Rol });
+        await _sesiones.RevocarTodasAsync(usuario.Id);
         await _db.SaveChangesAsync();
         await transaccion.CommitAsync();
+        _sesiones.OlvidarCache();
 
         _logger.LogInformation("Administrador {AdminId} cambió el rol del usuario {UsuarioId} a {Rol}.", IdActual(), usuario.Id, dto.Rol);
         return Ok(await ADtoAsync(usuario));
@@ -161,12 +166,13 @@ public class UsuariosController : ControllerBase
             await _userManager.ResetAccessFailedCountAsync(usuario);
         }
 
-        // Rotar el stamp cierra las sesiones abiertas en la siguiente validación.
         await _userManager.UpdateSecurityStampAsync(usuario);
         _auditoria.Registrar(dto.Activo ? AccionesAuditoria.UsuarioActivado : AccionesAuditoria.UsuarioDesactivado,
             true, IdActual(), "Usuario", usuario.Id.ToString());
+        await _sesiones.RevocarTodasAsync(usuario.Id);
         await _db.SaveChangesAsync();
         await transaccion.CommitAsync();
+        _sesiones.OlvidarCache();
 
         _logger.LogInformation("Administrador {AdminId} cambió el estado del usuario {UsuarioId}. Activo: {Activo}.", IdActual(), usuario.Id, dto.Activo);
         return Ok(await ADtoAsync(usuario));
@@ -198,8 +204,10 @@ public class UsuariosController : ControllerBase
         await _userManager.ResetAccessFailedCountAsync(usuario);
 
         _auditoria.Registrar(AccionesAuditoria.PasswordTemporalRegenerada, true, IdActual(), "Usuario", usuario.Id.ToString());
+        await _sesiones.RevocarTodasAsync(usuario.Id);
         await _db.SaveChangesAsync();
         await transaccion.CommitAsync();
+        _sesiones.OlvidarCache();
         _logger.LogInformation("Administrador {AdminId} generó una contraseña temporal para {UsuarioId}.", IdActual(), usuario.Id);
         return Ok(new UsuarioCreadoDto(await ADtoAsync(usuario), passwordTemporal));
     }
@@ -219,11 +227,59 @@ public class UsuariosController : ControllerBase
         await _userManager.GenerateNewTwoFactorRecoveryCodesAsync(usuario, 0); // invalida los códigos anteriores
         await _userManager.UpdateSecurityStampAsync(usuario);
         _auditoria.Registrar(AccionesAuditoria.DosFactoresReiniciado, true, IdActual(), "Usuario", usuario.Id.ToString());
+        await _sesiones.RevocarTodasAsync(usuario.Id);
         await _db.SaveChangesAsync();
         await transaccion.CommitAsync();
+        _sesiones.OlvidarCache();
 
         _logger.LogInformation("Administrador {AdminId} reinició el 2FA del usuario {UsuarioId}.", IdActual(), usuario.Id);
         return Ok(await ADtoAsync(usuario));
+    }
+
+    /// <summary>Sesiones abiertas del usuario, la de uso más reciente primero.</summary>
+    [HttpGet("{id:guid}/sesiones")]
+    [ProducesResponseType(typeof(IReadOnlyList<SesionUsuarioDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Sesiones(Guid id, CancellationToken cancellationToken)
+    {
+        if (await _userManager.FindByIdAsync(id.ToString()) is null) return NoEncontrado();
+        var actual = ConfiguracionIdentidad.LeerSesion(User)?.Id;
+        var sesiones = await _sesiones.ActivasAsync(id, cancellationToken);
+        return Ok(sesiones.Select(s => new SesionUsuarioDto(s.Id, s.CreadaEn, s.UltimoUsoEn, s.Ip, s.Agente, s.Id == actual)).ToList());
+    }
+
+    /// <summary>Cierra una sesión del usuario. Deja de servir en la siguiente petición.</summary>
+    [HttpPost("{id:guid}/sesiones/{sesionId:guid}/cerrar")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> CerrarSesion(Guid id, Guid sesionId)
+    {
+        await using var transaccion = await _db.Database.BeginTransactionAsync();
+        if (!await _sesiones.RevocarAsync(sesionId, id))
+        {
+            return Problem(statusCode: StatusCodes.Status404NotFound, title: "No encontrado", detail: "La sesión no existe o ya estaba cerrada.");
+        }
+        _auditoria.Registrar(AccionesAuditoria.SesionesCerradas, true, IdActual(), "Usuario", id.ToString(), new { cerradas = 1 });
+        await _db.SaveChangesAsync();
+        await transaccion.CommitAsync();
+        _sesiones.OlvidarCache();
+        return NoContent();
+    }
+
+    /// <summary>Cierra todas las sesiones del usuario. Si es el propio administrador, conserva la actual.</summary>
+    [HttpPost("{id:guid}/sesiones/cerrar")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> CerrarSesiones(Guid id)
+    {
+        if (await _userManager.FindByIdAsync(id.ToString()) is null) return NoEncontrado();
+        await using var transaccion = await _db.Database.BeginTransactionAsync();
+        var cerradas = await _sesiones.RevocarTodasAsync(id, salvo: ConfiguracionIdentidad.LeerSesion(User)?.Id);
+        _auditoria.Registrar(AccionesAuditoria.SesionesCerradas, true, IdActual(), "Usuario", id.ToString(), new { cerradas });
+        await _db.SaveChangesAsync();
+        await transaccion.CommitAsync();
+        _sesiones.OlvidarCache();
+        return NoContent();
     }
 
     // ---------------------------------------------------------------- auxiliares

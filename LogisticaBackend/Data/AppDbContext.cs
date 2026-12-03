@@ -18,6 +18,9 @@ public class AppDbContext : IdentityDbContext<Usuario, IdentityRole<Guid>, Guid>
     /// <summary>Solo inserción (ver RegistroAuditoria).</summary>
     public DbSet<RegistroAuditoria> Auditoria => Set<RegistroAuditoria>();
 
+    /// <summary>Sesiones revocables (ver SesionUsuario).</summary>
+    public DbSet<SesionUsuario> SesionesUsuario => Set<SesionUsuario>();
+
     public DbSet<Conductor> Conductores => Set<Conductor>();
     public DbSet<Vehiculo> Vehiculos => Set<Vehiculo>();
     public DbSet<Viaje> Viajes => Set<Viaje>();
@@ -55,6 +58,7 @@ public class AppDbContext : IdentityDbContext<Usuario, IdentityRole<Guid>, Guid>
         modelBuilder.ApplyConfiguration(new PlanillaViajeConfiguration());
         modelBuilder.ApplyConfiguration(new GastoDetalleConfiguration());
         modelBuilder.ApplyConfiguration(new UsuarioConfiguration());
+        modelBuilder.ApplyConfiguration(new SesionUsuarioConfiguration());
         modelBuilder.ApplyConfiguration(new RegistroAuditoriaConfiguration());
         modelBuilder.ApplyConfiguration(new ConductorConfiguration());
         modelBuilder.ApplyConfiguration(new VehiculoConfiguration());

@@ -57,3 +57,28 @@ test('regenerar los códigos desde Mi cuenta: pide confirmar, los muestra una ve
   expect(await entrarCon(primeros[1]!)).toBe(401);
   expect(await entrarCon(segundos[9]!)).toBe(200);
 });
+
+test.describe('sesiones en la pantalla de Usuarios', () => {
+  test.use({ rol: 'administrador' });
+
+  test('el administrador ve la sesión de otro usuario y la cierra; queda auditado', async ({ page, usuario, guardias }) => {
+    const consulta = usuario('consulta', 1);
+    const victima = await ClienteHttp.crear(guardias);
+    expect((await victima.login(consulta.email, consulta.password)).status()).toBe(200);
+    expect((await victima.loginRecuperacion(consulta.codigosRecuperacion[0]!)).status()).toBe(200);
+    expect((await victima.get('/api/viajes')).status()).toBe(200);
+
+    await page.goto('/');
+    await irA(page, 'Usuarios');
+    await page.getByRole('row', { name: new RegExp(consulta.email) }).getByRole('button', { name: 'Sesiones', exact: true }).click();
+    const panel = page.getByRole('region', { name: `Sesiones de ${consulta.email}` });
+    await expect(panel.getByRole('listitem')).toHaveCount(1);
+    guardias.esperarDialogo('confirm', /Cerrar las sesiones abiertas/);
+    await panel.getByRole('button', { name: 'Cerrar todas' }).click();
+    await expect(panel.getByText('No tiene sesiones abiertas.')).toBeVisible();
+
+    expect((await victima.get('/api/viajes')).status()).toBe(401);
+    const auditoria = await page.request.get('/api/auditoria?accion=SesionesCerradas');
+    expect(await auditoria.text()).toContain(consulta.id);
+  });
+});

@@ -17,6 +17,8 @@ public static class AccionesAuditoria
     public const string DosFactoresConfigurado = "DosFactoresConfigurado";
     public const string DosFactoresReiniciado = "DosFactoresReiniciado";
     public const string CodigosRecuperacionRegenerados = "CodigosRecuperacionRegenerados";
+    /// <summary>Un Administrador cerró una o todas las sesiones de un usuario.</summary>
+    public const string SesionesCerradas = "SesionesCerradas";
     public const string UsuarioCreado = "UsuarioCreado";
     public const string PasswordTemporalRegenerada = "PasswordTemporalRegenerada";
     public const string RolCambiado = "RolCambiado";

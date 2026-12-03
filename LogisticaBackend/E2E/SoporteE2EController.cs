@@ -1,3 +1,4 @@
+using LogisticaBackend.Auth;
 using System.Text.Json;
 using LogisticaBackend.Configuration;
 using LogisticaBackend.Data;
@@ -74,6 +75,7 @@ public sealed class SoporteE2EController(
             sitio.Reiniciar();
             VaciarAlmacen();
             await RecrearBaseAsync(ct);
+            HttpContext.RequestServices.GetRequiredService<CacheSesiones>().Limpiar();
 
             await using var scope = HttpContext.RequestServices.CreateAsyncScope();
             await InicializadorBaseDatos.InicializarAsync(scope.ServiceProvider, ct);
