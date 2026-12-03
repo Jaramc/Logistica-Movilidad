@@ -104,5 +104,6 @@ export async function problemaDeRespuesta(r: APIResponse, invalido: boolean): Pr
   const cuerpo = JSON.parse(texto) as { title?: string; status?: number; traceId?: string };
   if (!cuerpo.title || cuerpo.status !== estado || !cuerpo.traceId) return `${estado} con un ProblemDetails incompleto`;
   // Los mensajes propios pueden citar lo que escribió el usuario: se busca en lo demás.
-  return DETALLES_INTERNOS.test(texto) ? `${estado} con detalles internos: ${texto.slice(0, 200)}` : null;
+  // El traceId es hexadecimal al azar y a veces contiene 22021: no cuenta.
+  return DETALLES_INTERNOS.test(texto.replace(cuerpo.traceId, '')) ? `${estado} con detalles internos: ${texto.slice(0, 200)}` : null;
 }

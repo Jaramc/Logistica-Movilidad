@@ -78,6 +78,8 @@ E2E_NAVEGADORES=chromium npm run e2e   # solo Chromium, como el CI
 - Montos: use `llenarMonto(campo, valor)` (`soporte/panel.ts`), no `fill()`. El `MoneyInput` cambia el texto al
   recibir el foco y `fill()` puede dejar el valor pegado al anterior (hallazgo H05).
 - `ApiPanel` llama a la API con la sesión de la página y el token CSRF: para verificar lo que quedó guardado.
+- Sin contraseñas escritas en las pruebas, ni siquiera falsas: use `claveAlAzar()` (`soporte/claves.ts`) o las de la
+  semilla. gitleaks revisa todo el historial.
 - Hallazgos: cada prueba de un hallazgo llama a `test.fail()` justo antes de la comprobación del hallazgo, nunca al
   principio: así un fallo de la preparación cuenta como fallo de verdad. `E2E_VER_HALLAZGOS=1` quita esas marcas para
   ver por qué falla cada uno.
