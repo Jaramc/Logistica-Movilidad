@@ -261,7 +261,6 @@ test('A13: aparece a los 31 días; un pago parcial no la quita y el pago total s
 // ------------------------------------------------------------------ hallazgos
 
 test('H40 · A13 se resuelve si el pago total no se ligó al viaje', async ({ page, abrirSesion, olvidarSesiones, guardias, api, conductor }) => {
-  hallazgo('H40: al quedar Saldado, el viaje solo se reevalúa si el pago es suyo; la tarea diaria tampoco lo mira.');
   const previo = new ApiPanel(page, guardias);
   const c = conductor(1);
   const { viajeId } = await viajeDeApp(c, api, previo, { placa: PLACA, conPlanilla: true });
@@ -278,11 +277,11 @@ test('H40 · A13 se resuelve si el pago total no se ligó al viaje', async ({ pa
   if (!(await panel.enviar('POST', `/api/conductores/${c.datos.id}/pagos`, { viajeId: null, tipo: 'PagoEmpresa', valor: pendiente, fecha: '2026-12-02' })).ok()) throw new Error('No se registró el pago.');
   await api.tareaDiaria();
   if ((await panel.json(`/api/viajes/${viajeId}`)).estado !== 'Saldado') throw new Error('El viaje no quedó saldado.');
+  hallazgo('H40: al quedar Saldado, el viaje solo se reevalúa si el pago es suyo; la tarea diaria tampoco lo mira.');
   expect(await a13(panel, viajeId)).toEqual(['Resuelta']);
 });
 
 test('H41 · un viaje recién aprobado no tiene A13 con el reloj de la app adelantado', async ({ abrirSesion, olvidarSesiones, guardias, api, conductor }) => {
-  hallazgo('H41: CreadoEn del movimiento usa la hora real, no el reloj de la app, y A13 cuenta los días desde ahí.');
   await api.avanzarReloj('60.00:00:00');
   olvidarSesiones();
   const p = await abrirSesion('administrador');
@@ -292,11 +291,11 @@ test('H41 · un viaje recién aprobado no tiene A13 con el reloj de la app adela
   await prepararViajeDeApp(panel, viajeId, 'Aceptar');
   await aprobarViaje(panel, viajeId);
   await api.tareaDiaria();
+  hallazgo('H41: CreadoEn del movimiento usa la hora real, no el reloj de la app, y A13 cuenta los días desde ahí.');
   expect(await a13(panel, viajeId)).toEqual([]);
 });
 
 test('H42 · la pantalla explica por qué un soporte en lectura no tiene botones', async ({ page, guardias, api, conductor }) => {
-  hallazgo('H42: sin botones y sin texto que diga que todavía se está leyendo.');
   const panel = new ApiPanel(page, guardias);
   const { viajeId } = await viajeDeApp(conductor(1), api, panel, { placa: PLACA, conPlanilla: true });
   await page.goto('/');
@@ -304,5 +303,6 @@ test('H42 · la pantalla explica por qué un soporte en lectura no tiene botones
   await abrirDetalleViaje(page, PLACA);
   await pestana(page, 'Soportes');
   await expect(page.getByTestId(/^soporte-/)).toContainText('Recibido');
+  hallazgo('H42: sin botones y sin texto que diga que todavía se está leyendo.');
   await expect(page.locator('body')).toContainText(/leyendo/i, { timeout: 2_000 });
 });

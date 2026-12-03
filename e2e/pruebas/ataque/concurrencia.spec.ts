@@ -150,7 +150,6 @@ test('la sincronización corre mientras la administradora aprueba: ningún 409 f
 // ------------------------------------------------------------------ hallazgos
 
 test('H35 · dos traslados o dos justificaciones a la vez no dejan a nadie con un 500', { tag: '@api' }, async ({ api, usuario, conductor }) => {
-  test.fail(marcarHallazgo, 'H35: las dos transacciones se esperan entre sí en la fila del viaje; PostgreSQL corta una (40P01) y sale 500 o 503 tras un segundo.');
   const a = await sesionApi(new Guardias(), usuario('administrador'), api);
   const b = await sesionApi(new Guardias(), usuario('administrador', 1), api);
   const { viajeId } = await viajeDeApp(conductor(1), api, a, { placa: 'EEA101', conPlanilla: true });
@@ -169,6 +168,7 @@ test('H35 · dos traslados o dos justificaciones a la vez no dejan a nadie con u
   await b.cerrar();
   if (despues.some((c) => c.porJustificar < 0)) throw new Error('Se justificó por encima del tope.');
   if (trasladosGuardados !== obtenidos.slice(0, 16).filter((e) => e === 201).length) throw new Error('Traslados guardados distintos de los confirmados.');
+  test.fail(marcarHallazgo, 'H35: las dos transacciones se esperan entre sí en la fila del viaje; PostgreSQL corta una (40P01) y sale 500 o 503 tras un segundo.');
   expect(obtenidos.filter((e) => e >= 500)).toEqual([]);
 });
 

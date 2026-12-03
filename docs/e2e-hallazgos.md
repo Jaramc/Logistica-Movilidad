@@ -9,7 +9,7 @@ pantalla rota), **Baja** (texto, accesibilidad, comodidad).
 
 ## Resumen
 
-Hasta el bloque 9: 42 hallazgos (H43 es un duplicado de H02), 1 crítico (corregido), 10 altos, 16 medios y 15 bajos. El resumen final, con la recomendación de qué corregir primero, se completa en el bloque 11.
+Hasta el bloque 10: 47 hallazgos (H43 es un duplicado de H02), 1 crítico (corregido), 10 altos, 18 medios y 18 bajos. El resumen final, con la recomendación de qué corregir primero, se completa en el bloque 11.
 
 **Corregido:** H12 (un conductor cambia elementos ajenos), en el PR #24.
 
@@ -65,18 +65,19 @@ Para ver por qué falla cada uno: `E2E_VER_HALLAZGOS=1 npx playwright test <arch
 | H41 | Baja | Con el reloj de la app adelantado 60 días, aprobar un viaje y correr la tarea diaria. | Sin A13: se acaba de aprobar. | A13 abierta al momento. `CreadoEn` de `movimientos_saldo` (y de traslados, soportes y otros) usa la hora real y no el reloj de la app, y A13 cuenta los días desde ahí. En producción los dos relojes son el mismo: solo se ve en pruebas. | `ataque/reglas.spec.ts` › H41 |
 | H42 | Baja | Detalle del viaje → Soportes, con un soporte en estado Recibido. | La pantalla explica que todavía se está leyendo. | No salen los botones Aceptar y Rechazar, y nada dice por qué. Por el código, tampoco lo explican las pestañas Soportes y Conciliación de un viaje aprobado. Una pantalla vieja sí muestra el motivo que da la API. | `ataque/reglas.spec.ts` › H42 |
 | H43 | — | Duplicado de H02. | — | — | Ver H02 |
+| H44 | Media | Detalle de un viaje → recargar; o entrar a `/no-existe` o `/viajes/1`. | La URL lleva a esa pantalla (también después de iniciar sesión), atrás navega dentro del panel y una ruta que no existe lo dice. | El panel no tiene rutas en la URL: recargar vuelve a la bandeja y pierde lo escrito, no hay enlaces a un viaje y cualquier ruta muestra la bandeja con 200. Si la sesión vence en medio de un formulario, se avisa y no se guarda nada, pero al volver a entrar hay que empezar de nuevo. Lo bueno: no hay parámetro de retorno que se pueda usar para salir a otro dominio. | `ataque/navegacion.spec.ts` › H44 |
+| H45 | Media | `GET /api/auth/antiforgery` directo al backend por http, sin el proxy. | 4xx o redirección a https. | 500: las cookies antiforgery exigen HTTPS y se lanza una excepción. No trae detalles internos. Detrás de Caddy no pasa; sí si el puerto del backend queda accesible o un chequeo interno llama por http. | `ataque/encabezados.spec.ts` › H45 |
+| H46 | Baja | Abrir el panel con la CSP que SECURITY.md recomienda para Caddy. | Ninguna violación. | Dos: `index.css` importa las fuentes de `fonts.googleapis.com` (bloqueadas: el panel sale con la fuente del sistema) y Zod prueba `new Function` (la excepción se captura y todo funciona, pero SECURITY.md dice que no hay ninguno). Sin la CSP, cada visita le da a Google la IP del usuario. El recorrido del panel funciona completo. **Corrección propuesta:** fuentes servidas desde la app y Zod en modo jitless (`z.config({ jitless: true })`). | `ataque/encabezados.spec.ts` › H46 |
+| H47 | Baja | axe en Soportes, Alertas y Conductores. | Sin violaciones serias o críticas. | Contraste insuficiente (seria, WCAG AA): botón "Aceptar" (3,65), tarjetas de alertas resueltas por `opacity-70` (2,75 a 4,37) y los textos de ayuda `text-slate-400` (2,63). El mínimo es 4,5. No hay otras violaciones graves, y el inicio de sesión, la bandeja, Resumen, Conciliación y Auditoría salen limpios. | `ataque/accesibilidad.spec.ts` › H47 |
+| H48 | Baja | Detalle de un viaje abierto → "Viajes" en el menú. | Vuelve a la bandeja. | No pasa nada: la vista activa ya es Viajes. Hay que usar "← Volver". | `ataque/navegacion.spec.ts` › H48 |
 
 ## Pendientes fuera de esta rama
 
+- **Caddyfile de producción.** Crearlo con los encabezados de seguridad (los de SECURITY.md, sección 4) y repetir contra
+  él las pruebas de encabezados: hoy solo se prueban los de la API, y la CSP del frontend se simula en el navegador.
 - **NIT de los fixtures (PR aparte, al terminar esta rama, sin reescribir el historial).** Hay que reemplazar por uno
   ficticio el NIT de la empresa que aparece en `LogisticaBackend.Tests/Fixtures/planilla_real_01.azure.json`,
   `LogisticaBackend.Tests/LectorPlanillaTests.cs` y `docs/ocr/planilla_real_01.campos.json`.
-
-## Por anotar en su bloque
-
-- **Bloque 10 (Media, decidido):** el panel no tiene rutas en la URL. Recargar pierde la vista, no hay enlaces a un
-  viaje y el botón atrás no navega dentro del panel. En ese bloque se prueba lo que sí aplica: recargar en medio de
-  un formulario, atrás después de cerrar sesión y la sesión vencida durante una acción.
 
 ## Decisiones sobre el documento
 

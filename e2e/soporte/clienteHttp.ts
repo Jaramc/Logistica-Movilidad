@@ -24,7 +24,7 @@ export class ClienteHttp {
             })),
             origins: [],
           }
-        : undefined,
+        : { cookies: [], origins: [] }, // sin esto heredaría la sesión de test.use({ rol })
     });
     return new ClienteHttp(http, guardias);
   }
