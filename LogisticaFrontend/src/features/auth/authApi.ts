@@ -69,6 +69,6 @@ export async function confirmar2fa(codigo: string): Promise<CodigosRecuperacion>
   return apiClient<CodigosRecuperacion>('/api/auth/2fa/verificar', { method: 'POST', body: { codigo } });
 }
 
-export async function regenerarCodigos(): Promise<CodigosRecuperacion> {
-  return apiClient<CodigosRecuperacion>('/api/auth/2fa/regenerar-codigos', { method: 'POST' });
+export async function regenerarCodigos(confirmacion: { password: string } | { codigo: string }): Promise<CodigosRecuperacion> {
+  return apiClient<CodigosRecuperacion>('/api/auth/2fa/regenerar-codigos', { method: 'POST', body: confirmacion });
 }

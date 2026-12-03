@@ -25,7 +25,7 @@ const CUERPOS: Record<string, Cuerpo | null> = {
   'POST /api/auth/cambiar-password': { passwordActual: claveAlAzar(), passwordNueva: claveAlAzar() },
   'POST /api/auth/2fa/configurar': null,
   'POST /api/auth/2fa/verificar': { codigo: '000000' },
-  'POST /api/auth/2fa/regenerar-codigos': null,
+  'POST /api/auth/2fa/regenerar-codigos': { password: claveAlAzar() },
   'POST /api/viajes': { conductorId: 1, vehiculoId: 1, origen: 'CALI', destino: 'PASTO', cliente: 'CLIENTE', manifiesto: 'M-1', flete: 1_000_000, fechaInicio: '2026-11-01' },
   'POST /api/viajes/{id}/traslados': { fecha: '2026-11-02', valor: 1_000, medio: 'Efectivo', nota: 'n' },
   'POST /api/viajes/{id}/aprobar': { justificacion: 'j' },
@@ -158,7 +158,7 @@ test('fuzz de la autenticación: siempre 4xx con ProblemDetails, nunca 5xx', { t
   for (const o of sinSesion) await fuzzear(anonimo, o, CUERPOS[o]!, o.split(' ')[1]!, problemas);
   await anonimo.cerrar();
   let i = 1;
-  for (const o of ['POST /api/auth/cambiar-password', 'POST /api/auth/2fa/verificar']) {
+  for (const o of ['POST /api/auth/cambiar-password', 'POST /api/auth/2fa/verificar', 'POST /api/auth/2fa/regenerar-codigos']) {
     const admin = await sesionApi(new Guardias(), usuario('administrador', i++), api);
     await fuzzear(admin, o, CUERPOS[o]!, o.split(' ')[1]!, problemas);
     await admin.cerrar();

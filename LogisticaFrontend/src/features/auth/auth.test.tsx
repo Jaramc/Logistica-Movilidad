@@ -164,6 +164,42 @@ describe('Flujo de login', () => {
   });
 });
 
+describe('Mi cuenta', () => {
+  it('pide la contraseña o un código, muestra los códigos nuevos una sola vez y los copia', async () => {
+    const recibidos: unknown[] = [];
+    servidor.use(
+      meDinamico({ usuario: usuarioDePrueba({ roles: ['Consulta'] }) }),
+      http.post('/api/auth/2fa/regenerar-codigos', async ({ request }) => {
+        recibidos.push(await request.json());
+        return recibidos.length === 1 ? problema(400, 'La contraseña o el código no es correcto.') : HttpResponse.json({ codigos: ['AAAAA-11111', 'BBBBB-22222'] });
+      })
+    );
+    const user = userEvent.setup(); // instala un portapapeles simulado
+    renderApp();
+
+    await user.click(await screen.findByRole('button', { name: 'Mi cuenta' }));
+    expect(screen.getByRole('button', { name: 'Generar códigos nuevos' })).toBeDisabled();
+    await user.type(screen.getByLabelText(/^Contraseña/), 'una frase');
+    await user.click(screen.getByRole('button', { name: 'Generar códigos nuevos' }));
+    expect(await screen.findByText(/no es correcto/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Contraseña/)).toHaveValue('');
+
+    await user.click(screen.getByRole('radio', { name: /código de la app/ }));
+    await user.type(screen.getByLabelText(/Código de 6 dígitos/), '123 456');
+    await user.click(screen.getByRole('button', { name: 'Generar códigos nuevos' }));
+    expect(within(await screen.findByRole('list', { name: 'Códigos de recuperación' })).getAllByRole('listitem')).toHaveLength(2);
+    expect(recibidos).toEqual([{ password: 'una frase' }, { codigo: '123 456' }]);
+
+    await user.click(screen.getByRole('button', { name: 'Copiar' }));
+    expect(await screen.findByText(/Códigos copiados/)).toBeInTheDocument();
+    expect(await navigator.clipboard.readText()).toBe('AAAAA-11111\nBBBBB-22222');
+
+    await user.click(screen.getByRole('button', { name: 'Ya los guardé' }));
+    expect(screen.queryByText('AAAAA-11111')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Generar códigos nuevos' })).toBeDisabled();
+  });
+});
+
 describe('Sesión expirada', () => {
   it('ante un 401 limpia el estado y vuelve al login con "Tu sesión expiró"', async () => {
     const estado: { usuario: UsuarioActual | null } = { usuario: usuarioDePrueba() };
@@ -226,17 +262,17 @@ describe('Menú según el rol', () => {
   }
 
   it('Consulta ve viajes, conductores, vehículos e historial, pero no la descarga', async () => {
-    expect(await botonesDelMenu(['Consulta'])).toEqual(['Viajes', 'Conductores', 'Vehículos', 'Historial', 'Reportes']);
+    expect(await botonesDelMenu(['Consulta'])).toEqual(['Viajes', 'Conductores', 'Vehículos', 'Historial', 'Reportes', 'Mi cuenta']);
     expect(screen.queryByRole('button', { name: /Descargar Consolidado/ })).toBeNull();
   });
 
   it('Revisor ve lo mismo que Consulta (sin usuarios ni auditoría)', async () => {
-    expect(await botonesDelMenu(['Revisor'])).toEqual(['Viajes', 'Conductores', 'Vehículos', 'Historial', 'Reportes']);
+    expect(await botonesDelMenu(['Revisor'])).toEqual(['Viajes', 'Conductores', 'Vehículos', 'Historial', 'Reportes', 'Mi cuenta']);
   });
 
   it('Administrador ve además usuarios, auditoría y la descarga del Excel', async () => {
     const user = userEvent.setup();
-    expect(await botonesDelMenu(['Administrador'])).toEqual(['Viajes', 'Conductores', 'Vehículos', 'Historial', 'Reportes', 'Usuarios', 'Elementos detenidos', 'Auditoría']);
+    expect(await botonesDelMenu(['Administrador'])).toEqual(['Viajes', 'Conductores', 'Vehículos', 'Historial', 'Reportes', 'Usuarios', 'Elementos detenidos', 'Auditoría', 'Mi cuenta']);
     await user.click(screen.getByRole('button', { name: /Historial/ }));
     expect(await screen.findByRole('button', { name: /Descargar Consolidado/ })).toBeInTheDocument();
   });

@@ -28,6 +28,7 @@ Para reportar una vulnerabilidad, escriba al responsable técnico del proyecto. 
 | TOTP propio (`TotpSinReutilizacionProvider`): ±30 s y **sin reutilización** | Se guarda el último time-step aceptado por usuario. Un código interceptado no sirve una segunda vez. El `ConcurrencyStamp` impide aceptar el mismo código en dos peticiones simultáneas. |
 | Clave TOTP **cifrada con ASP.NET Data Protection** | Un volcado de la base de datos no permite generar códigos. Ver la sección 4. |
 | 10 códigos de recuperación, mostrados una vez y guardados como **hash SHA-256** | Identity los guarda en texto plano por defecto. |
+| Regenerar los códigos (Mi cuenta) pide de nuevo la contraseña o un TOTP vigente; los fallos cuentan para el bloqueo | Con una sesión abierta y ajena no basta. Los anteriores dejan de servir y queda auditado, también el intento fallido. |
 | Security stamp revalidado cada ≤ 5 min (configurable) | Desactivar, cambiar el rol, reiniciar el 2FA o generar una contraseña temporal cierra las sesiones abiertas. |
 | **Contraseña temporal** de 24 h y un solo uso | El administrador la entrega por un canal seguro. Si vence o ya se usó, el login falla con el mensaje genérico y el administrador ve "vencida o usada" y genera otra. El usuario queda "pendiente de activación" hasta configurar el 2FA. |
 

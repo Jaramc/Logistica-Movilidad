@@ -128,7 +128,7 @@ public class AutenticacionTests
         string codigo;
         using (cliente)
         {
-            var r = await cliente.PostAsync("/api/auth/2fa/regenerar-codigos");
+            var r = await cliente.PostAsync("/api/auth/2fa/regenerar-codigos", new { password = usuario.Password });
             r.StatusCode.ShouldBe(HttpStatusCode.OK);
             var codigos = (await r.JsonAsync()).GetProperty("codigos").EnumerateArray().Select(c => c.GetString()!).ToList();
             codigos.Count.ShouldBe(10);
@@ -222,6 +222,56 @@ public class AutenticacionTests
         (await EntrarConRecuperacionAsync(usuario, nuevos[0])).ShouldBe(HttpStatusCode.OK);
         (await EntrarConRecuperacionAsync(usuario, nuevos[9])).ShouldBe(HttpStatusCode.OK);
         (await CodigosRestantesAsync(usuario.Id)).ShouldBe(8);
+    }
+
+    [Fact]
+    public async Task RegenerarCodigos_PideContrasenaOTotp_InvalidaLosAnterioresYQuedaAuditado()
+    {
+        var (cliente, usuario) = await Sembrador.SesionAsync(_fabrica, Roles.Consulta);
+        var anteriores = await GenerarCodigosAsync(usuario.Id);
+        using (cliente)
+        {
+            const string ruta = "/api/auth/2fa/regenerar-codigos";
+            // Sin confirmación, o con las dos a la vez: 422. Los códigos no cambian.
+            (await cliente.PostAsync(ruta)).StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+            (await cliente.PostAsync(ruta, new { password = usuario.Password, codigo = "000000" })).StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+            // Contraseña mala, y el TOTP con el que se inició sesión (ya usado): 400.
+            (await cliente.PostAsync(ruta, new { password = "no es esta" })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+            (await cliente.PostAsync(ruta, new { codigo = Totp.CodigoEnPaso(usuario.ClaveTotp!, TotpSinReutilizacionProvider.PasoDe(DateTimeOffset.UtcNow) - 1) }))
+                .StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+            (await EntrarConRecuperacionAsync(usuario, anteriores[0])).ShouldBe(HttpStatusCode.OK);
+
+            // Con un TOTP vigente (el paso siguiente está dentro de la tolerancia) y con la contraseña.
+            var conTotp = await cliente.PostAsync(ruta, new { codigo = Totp.CodigoEnPaso(usuario.ClaveTotp!, TotpSinReutilizacionProvider.PasoDe(DateTimeOffset.UtcNow) + 1) });
+            conTotp.StatusCode.ShouldBe(HttpStatusCode.OK, await conTotp.Content.ReadAsStringAsync());
+            (await EntrarConRecuperacionAsync(usuario, anteriores[1])).ShouldBe(HttpStatusCode.Unauthorized);
+            var conPassword = await cliente.PostAsync(ruta, new { password = usuario.Password });
+            conPassword.StatusCode.ShouldBe(HttpStatusCode.OK);
+            var nuevos = (await conPassword.JsonAsync()).GetProperty("codigos").EnumerateArray().Select(c => c.GetString()!).ToList();
+            nuevos.Count.ShouldBe(10);
+            (await EntrarConRecuperacionAsync(usuario, nuevos[0])).ShouldBe(HttpStatusCode.OK);
+            (await cliente.GetAsync("/api/auth/me")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        var auditados = await Sembrador.EnScopeAsync(_fabrica, sp => sp.GetRequiredService<AppDbContext>().Auditoria.AsNoTracking()
+            .Where(a => a.UsuarioId == usuario.Id && a.Accion == "CodigosRecuperacionRegenerados").OrderBy(a => a.Id).Select(a => a.Exito).ToListAsync());
+        auditados.ShouldBe(new[] { false, false, true, true });
+    }
+
+    [Fact]
+    public async Task RegenerarCodigos_CincoFallosBloqueanLaCuenta_YNiLaContrasenaCorrectaSirve()
+    {
+        var (cliente, usuario) = await Sembrador.SesionAsync(_fabrica, Roles.Consulta);
+        using (cliente)
+        {
+            for (var i = 0; i < 5; i++)
+            {
+                (await cliente.PostAsync("/api/auth/2fa/regenerar-codigos", new { password = "mala " + i })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+            }
+            (await cliente.PostAsync("/api/auth/2fa/regenerar-codigos", new { password = usuario.Password })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        }
+        (await Sembrador.EnScopeAsync(_fabrica, sp => sp.GetRequiredService<AppDbContext>().Auditoria
+            .CountAsync(a => a.UsuarioId == usuario.Id && a.Accion == "CuentaBloqueada"))).ShouldBe(1);
     }
 
     [Fact]

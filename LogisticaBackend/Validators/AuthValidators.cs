@@ -33,6 +33,18 @@ public class CodigoDtoValidator : AbstractValidator<CodigoDto>
     }
 }
 
+public class RegenerarCodigosDtoValidator : AbstractValidator<RegenerarCodigosDto>
+{
+    public RegenerarCodigosDtoValidator()
+    {
+        RuleFor(x => x.Password).MaximumLength(LimitesTexto.Password).WithMessage("La contraseña es demasiado larga.");
+        RuleFor(x => x.Codigo).MaximumLength(LimitesTexto.Codigo).WithMessage("El código es demasiado largo.");
+        RuleFor(x => x.Password)
+            .Must((dto, _) => string.IsNullOrWhiteSpace(dto.Password) != string.IsNullOrWhiteSpace(dto.Codigo))
+            .WithMessage("Escriba su contraseña o un código de la app autenticadora, uno de los dos.");
+    }
+}
+
 public class CambiarPasswordDtoValidator : AbstractValidator<CambiarPasswordDto>
 {
     public CambiarPasswordDtoValidator()

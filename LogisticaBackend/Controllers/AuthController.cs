@@ -301,18 +301,40 @@ public class AuthController : ControllerBase
         return Ok(new CodigosRecuperacionDto(codigos));
     }
 
-    /// <summary>Invalida los códigos de recuperación anteriores y entrega 10 nuevos.</summary>
+    /// <summary>
+    /// Invalida los códigos de recuperación anteriores y entrega 10 nuevos. Pide de nuevo la contraseña o un
+    /// código TOTP: con una sesión abierta y ajena no basta. Los fallos cuentan para el bloqueo de la cuenta.
+    /// </summary>
     [HttpPost("2fa/regenerar-codigos")]
     [ProducesResponseType(typeof(CodigosRecuperacionDto), StatusCodes.Status200OK)]
-    public async Task<IActionResult> RegenerarCodigos()
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status422UnprocessableEntity)]
+    public async Task<IActionResult> RegenerarCodigos([FromBody] RegenerarCodigosDto dto)
     {
         var usuario = await _userManager.GetUserAsync(User);
         if (usuario is null) return Unauthorized();
 
+        var metodo = string.IsNullOrWhiteSpace(dto.Password) ? "totp" : "password";
+        var bloqueadoAntes = await _userManager.IsLockedOutAsync(usuario);
+        var confirmado = !bloqueadoAntes && (metodo == "password"
+            ? await _userManager.CheckPasswordAsync(usuario, dto.Password!)
+            : await _userManager.VerifyTwoFactorTokenAsync(usuario, _userManager.Options.Tokens.AuthenticatorTokenProvider, NormalizarCodigoTotp(dto.Codigo!)));
+        if (!confirmado)
+        {
+            if (!bloqueadoAntes) await _userManager.AccessFailedAsync(usuario);
+            await _auditoria.RegistrarAparteAsync(AccionesAuditoria.CodigosRecuperacionRegenerados, false, usuario.Id, "Usuario", usuario.Id.ToString(),
+                new { metodo, motivo = bloqueadoAntes ? "bloqueado" : "credenciales" });
+            await AuditarBloqueoSiOcurrioAsync(usuario, bloqueadoAntes, "regenerar_codigos");
+            // 400 y no 401: la sesión sigue siendo válida.
+            return Problem(statusCode: StatusCodes.Status400BadRequest, title: "No se pudo confirmar su identidad",
+                detail: "La contraseña o el código no es correcto, o hubo demasiados intentos. Un código de la app sirve una sola vez: espere al siguiente.");
+        }
+        await _userManager.ResetAccessFailedCountAsync(usuario);
+
         var codigos = (await _userManager.GenerateNewTwoFactorRecoveryCodesAsync(usuario, CantidadCodigosRecuperacion))?.ToList() ?? new();
         await _signInManager.RefreshSignInAsync(usuario);
         _logger.LogInformation("Usuario {UsuarioId} regeneró sus códigos de recuperación.", usuario.Id);
-        await _auditoria.RegistrarAparteAsync(AccionesAuditoria.CodigosRecuperacionRegenerados, true, usuario.Id, "Usuario", usuario.Id.ToString());
+        await _auditoria.RegistrarAparteAsync(AccionesAuditoria.CodigosRecuperacionRegenerados, true, usuario.Id, "Usuario", usuario.Id.ToString(), new { metodo });
         return Ok(new CodigosRecuperacionDto(codigos));
     }
 
