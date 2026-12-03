@@ -75,12 +75,17 @@ export class ApiPanel {
 /**
  * Escribe un monto en un MoneyInput como una persona: clic, esperar a que muestre el número sin
  * formato (lo cambia al recibir el foco), seleccionar todo y escribir. fill() directo compite con
- * ese cambio y puede dejar el texto pegado al anterior (hallazgo H05).
+ * ese cambio y puede dejar el texto pegado al anterior (hallazgo H05). Ni así es seguro a la velocidad
+ * de la prueba: se comprueba lo que quedó y, si se perdió, se escribe otra vez. H05 tiene su propia prueba.
  */
 export async function llenarMonto(campo: Locator, valor: number): Promise<void> {
-  await campo.click();
-  await expect(campo).toHaveValue(/^[\d.,-]*$/);
-  await campo.press('ControlOrMeta+a');
-  await campo.pressSequentially(String(valor));
-  await campo.blur();
+  await expect(async () => {
+    await campo.click();
+    await expect(campo).toHaveValue(/^[\d.,-]*$/);
+    await campo.press('ControlOrMeta+a');
+    await campo.pressSequentially(String(valor));
+    await campo.blur();
+    await campo.page().waitForTimeout(20);
+    expect((await campo.inputValue()).replace(/\D/g, '')).toBe(valor === 0 ? '' : String(valor));
+  }).toPass({ timeout: 10_000 });
 }

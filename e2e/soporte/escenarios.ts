@@ -15,6 +15,9 @@ export async function sesionApi(guardias: Guardias, usuario: UsuarioSembrado, ap
   return cliente;
 }
 
+/** La sesión que prepara el escenario: ClienteHttp o ApiPanel (la de una página). */
+export type SesionDeApi = Pick<ClienteHttp, 'get' | 'enviar'>;
+
 export interface ViajeDeApp {
   viajeItem: number;
   viajeId: number;
@@ -27,7 +30,7 @@ export interface ViajeDeApp {
  * factura: deja alertas A01 rojas.
  */
 export async function viajeDeApp(
-  conductor: Conductor, api: ApiE2E, lector: ClienteHttp, opciones: { placa: string; conPlanilla?: boolean },
+  conductor: Conductor, api: ApiE2E, lector: SesionDeApi, opciones: { placa: string; conPlanilla?: boolean },
 ): Promise<ViajeDeApp> {
   await conductor.crearPerfil();
   const viajeItem = await conductor.abrirViaje({ placa: opciones.placa, flete: 3_000_000 });
@@ -47,7 +50,7 @@ export async function viajeDeApp(
  * el OCR (con las fechas dentro del viaje, por H04), registra un traslado, acepta los soportes leídos
  * y decide todas las alertas. Las rojas se aceptan (solo un Administrador) o se rechazan.
  */
-export async function prepararViajeDeApp(cliente: ClienteHttp, viajeId: number, rojas: 'Aceptar' | 'Rechazar'): Promise<void> {
+export async function prepararViajeDeApp(cliente: SesionDeApi, viajeId: number, rojas: 'Aceptar' | 'Rechazar'): Promise<void> {
   const viaje = await (await cliente.get(`/api/viajes/${viajeId}`)).json();
   const borrador = await (await cliente.get(`/api/Planillas/${viaje.planillaId}`)).json();
   const guardar = await cliente.enviar('POST', '/api/Planillas', {
@@ -76,7 +79,7 @@ export async function prepararViajeDeApp(cliente: ClienteHttp, viajeId: number, 
 }
 
 /** Aprueba un viaje ya preparado (en rojo, con justificación, si hace falta). */
-export async function aprobarViaje(admin: ClienteHttp, viajeId: number): Promise<void> {
+export async function aprobarViaje(admin: SesionDeApi, viajeId: number): Promise<void> {
   const semaforo = (await (await admin.get(`/api/viajes/${viajeId}`)).json()).semaforo as string;
   const r = await admin.enviar('POST', `/api/viajes/${viajeId}/aprobar`, semaforo === 'Rojo' ? { justificacion: 'Aprobado en rojo en la prueba' } : {});
   expect(r.status(), await r.text()).toBe(200);
