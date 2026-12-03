@@ -79,6 +79,9 @@ public sealed class CatalogoArchivosE2E
             "soporte_factura_qr_01.azure.json");
         yield return Jpeg("peaje_01.jpg", FotoSinQr(semilla: 21), "soporte_peaje_01.azure.json");
         yield return Jpeg("recibo_01.jpg", FotoSinQr(semilla: 31), null);
+        // H15: dos tiquetes legítimos de la misma caseta: mismo formato, distinto número, valor y fecha.
+        yield return Jpeg("caseta_01.jpg", TiqueteCaseta("0041873", "18700", "02112026"), "soporte_caseta_01.azure.json");
+        yield return Jpeg("caseta_02.jpg", TiqueteCaseta("0052964", "23900", "04112026"), "soporte_caseta_02.azure.json");
         // Sin fixture: Azure no lo reconoce y responde como si lo hubiera rechazado.
         yield return Jpeg("desconocido_01.jpg", FotoSinQr(semilla: 41), null);
     }
@@ -161,6 +164,53 @@ public sealed class CatalogoArchivosE2E
             }
         }
         return Codificar(foto);
+    }
+
+    /// <summary>
+    /// Tiquete de peaje impreso: encabezado, renglones fijos y tres datos (número, valor y fecha) que
+    /// cambian. Los dígitos son de siete segmentos para no depender de las fuentes del equipo.
+    /// </summary>
+    private static byte[] TiqueteCaseta(string numero, string valor, string fecha)
+    {
+        using var hoja = new SKBitmap(800, 1200);
+        using (var lienzo = new SKCanvas(hoja))
+        using (var pincel = new SKPaint { Color = new SKColor(50, 50, 50) })
+        {
+            lienzo.Clear(new SKColor(248, 248, 244));
+            lienzo.DrawRect(200, 60, 400, 130, pincel);             // logo de la concesión
+            lienzo.DrawRect(120, 230, 560, 22, pincel);             // nombre y NIT
+            lienzo.DrawRect(180, 270, 440, 22, pincel);
+            var y = 360;
+            foreach (var (dato, rotulo) in new[] { (numero, 190), (fecha, 130), (valor, 160) })
+            {
+                lienzo.DrawRect(80, y + 14, rotulo, 24, pincel);    // rótulo
+                for (var i = 0; i < dato.Length; i++) Digito(lienzo, pincel, dato[i] - '0', 400 + i * 38, y);
+                y += 130;
+            }
+            for (var i = 0; i < 6; i++) lienzo.DrawRect(80, 790 + i * 50, 640 - i % 3 * 110, 16, pincel); // texto legal
+        }
+        return Codificar(hoja);
+    }
+
+    // Segmentos a (arriba), b, c, d (abajo), e, f y g (medio) de cada dígito.
+    private static readonly string[] SegmentosPorDigito = ["abcdef", "bc", "abged", "abgcd", "fgbc", "afgcd", "afgedc", "abc", "abcdefg", "abcdfg"];
+
+    private static void Digito(SKCanvas lienzo, SKPaint pincel, int digito, float x, float y)
+    {
+        const float ancho = 26, alto = 52, grosor = 6, medio = alto / 2;
+        foreach (var segmento in SegmentosPorDigito[digito])
+        {
+            lienzo.DrawRect(segmento switch
+            {
+                'a' => SKRect.Create(x, y, ancho, grosor),
+                'b' => SKRect.Create(x + ancho - grosor, y, grosor, medio),
+                'c' => SKRect.Create(x + ancho - grosor, y + medio, grosor, medio),
+                'd' => SKRect.Create(x, y + alto - grosor, ancho, grosor),
+                'e' => SKRect.Create(x, y + medio, grosor, medio),
+                'f' => SKRect.Create(x, y, grosor, medio),
+                _ => SKRect.Create(x, y + medio - grosor / 2, ancho, grosor),
+            }, pincel);
+        }
     }
 
     private static SKBitmap Fondo(int ancho, int alto, Random azar)

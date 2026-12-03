@@ -91,7 +91,7 @@ public class LecturaSoportesIntegracionTests
     public async Task FacturaConQr_SeLeePorQr_YAzureSoloLeeLoImpreso()
     {
         var (oid, conductorId, viajeItem) = await ViajeAsync();
-        var cufe = ImagenesQr.Cufe($"qr-{Guid.NewGuid()}");
+        var cufe = ImagenesQr.Cufe("qr-1");
         var foto = ImagenesQr.FotoConQr(ImagenesQr.TextoConClaves(total: 18_700m, cufe: cufe));
         // Lo impreso no coincide con el QR: los valores del soporte siguen siendo los del QR.
         _azure.Programar(foto, new LecturaAzure(19_700m, "800.197.268-4", "OTRO", new DateOnly(2026, 11, 3), 0.9m));
@@ -147,7 +147,7 @@ public class LecturaSoportesIntegracionTests
     public async Task QrSoloConUrl_ConservaElCufeYCompletaConAzure()
     {
         var (oid, _, viajeItem) = await ViajeAsync();
-        var cufe = ImagenesQr.Cufe($"url-{Guid.NewGuid()}");
+        var cufe = ImagenesQr.Cufe("url-2");
         var foto = ImagenesQr.FotoConQr(ImagenesQr.Url(cufe));
         _azure.Programar(foto, new LecturaAzure(52_000m, "900123456", "PROVEEDOR UNO", null, 0.8m));
         var item = Soporte_(oid, viajeItem, "FacturaElectronica", 52_000m, foto);
@@ -222,7 +222,7 @@ public class LecturaSoportesIntegracionTests
     public async Task Alertas_FotoRepetida_CufeRepetido_YValorDistinto()
     {
         var (oid, _, viajeItem) = await ViajeAsync();
-        var cufe = ImagenesQr.Cufe($"marcas-{Guid.NewGuid()}");
+        var cufe = ImagenesQr.Cufe("marcas-3");
         var texto = ImagenesQr.TextoConClaves(total: 50_000m, cufe: cufe); // A y B: mismo CUFE y mismo número
 
         var foto = ImagenesQr.FotoSinQr();
@@ -233,12 +233,11 @@ public class LecturaSoportesIntegracionTests
         var facturaA = Soporte_(oid, viajeItem, "FacturaElectronica", 50_000m, ImagenesQr.FotoConQr(texto, margen: 100));
         var facturaB = Soporte_(oid, viajeItem, "FacturaElectronica", 50_000m, ImagenesQr.FotoConQr(texto, margen: 200)); // otra foto, mismo CUFE
         var valorDistinto = Soporte_(oid, viajeItem, "FacturaElectronica", 60_000m,
-            ImagenesQr.FotoConQr(ImagenesQr.TextoConClaves(total: 58_000m, cufe: ImagenesQr.Cufe($"otro-{Guid.NewGuid()}"))));
+            ImagenesQr.FotoConQr(ImagenesQr.TextoConClaves(total: 58_000m, cufe: ImagenesQr.Cufe("otro-4"))));
 
         await CicloAsync();
 
-        // FotoSinQr genera fotos casi iguales en todas las pruebas y la base es compartida: A05 puede
-        // aparecer por fotos de otras pruebas, así que aquí solo se miran A04 y A16.
+        // Aquí solo se miran A04 y A16: las facturas con QR comparten formato y entre ellas puede salir A05 (H15).
         (await CodigosAsync(primero)).ShouldNotContain("A04");
         var repetida = await AlertasAsync(mismaFoto);
         repetida.Single(a => a.Codigo == "A04").Detalle.ShouldContain("misma foto que el soporte #");
@@ -258,16 +257,16 @@ public class LecturaSoportesIntegracionTests
     public async Task FechaYNumeroDeFactura_SeGuardanYLaFechaFueraDelViajeSeMarca()
     {
         var (oid, _, viajeItem) = await ViajeAsync(); // FechaInicio 2026-11-01, abierto (fin = hoy)
-        string Cufe() => ImagenesQr.Cufe($"fecha-{Guid.NewGuid()}");
+        string Cufe(string numero) => ImagenesQr.Cufe($"fecha-{numero}");
 
         var dentro = Soporte_(oid, viajeItem, "FacturaElectronica", 10_000m,
-            ImagenesQr.FotoConQr(ImagenesQr.TextoConClaves(total: 10_000m, cufe: Cufe(), numero: "FE100", fecha: "2026-11-02")));
+            ImagenesQr.FotoConQr(ImagenesQr.TextoConClaves(total: 10_000m, cufe: Cufe("FE100"), numero: "FE100", fecha: "2026-11-02")));
         var unDiaAntes = Soporte_(oid, viajeItem, "FacturaElectronica", 10_000m,
-            ImagenesQr.FotoConQr(ImagenesQr.TextoConClaves(total: 10_000m, cufe: Cufe(), numero: "FE101", fecha: "2026-10-31")));
+            ImagenesQr.FotoConQr(ImagenesQr.TextoConClaves(total: 10_000m, cufe: Cufe("FE101"), numero: "FE101", fecha: "2026-10-31")));
         var dosDiasAntes = Soporte_(oid, viajeItem, "FacturaElectronica", 10_000m,
-            ImagenesQr.FotoConQr(ImagenesQr.TextoConClaves(total: 10_000m, cufe: Cufe(), numero: "FE102", fecha: "2026-10-30")));
+            ImagenesQr.FotoConQr(ImagenesQr.TextoConClaves(total: 10_000m, cufe: Cufe("FE102"), numero: "FE102", fecha: "2026-10-30")));
         var futura = Soporte_(oid, viajeItem, "FacturaElectronica", 10_000m,
-            ImagenesQr.FotoConQr(ImagenesQr.TextoConClaves(total: 10_000m, cufe: Cufe(), numero: "FE103", fecha: "2027-01-15")));
+            ImagenesQr.FotoConQr(ImagenesQr.TextoConClaves(total: 10_000m, cufe: Cufe("FE103"), numero: "FE103", fecha: "2027-01-15")));
 
         var fotoAzure = ImagenesQr.FotoSinQr();
         _azure.Programar(fotoAzure, new LecturaAzure(10_000m, null, "TIENDA", new DateOnly(2026, 10, 1), 0.9m, "POS-7"));
@@ -296,7 +295,7 @@ public class LecturaSoportesIntegracionTests
     public async Task LecturaDoble_AzureRechazaLoImpreso_QuedaLeidaPorQrYAlertaSinComparar()
     {
         var (oid, _, viajeItem) = await ViajeAsync();
-        var foto = ImagenesQr.FotoConQr(ImagenesQr.TextoConClaves(total: 18_700m, cufe: ImagenesQr.Cufe($"qr-{Guid.NewGuid()}")));
+        var foto = ImagenesQr.FotoConQr(ImagenesQr.TextoConClaves(total: 18_700m, cufe: ImagenesQr.Cufe("qr-6")));
         _azure.Programar(foto, null); // rechazo permanente (4xx)
         var item = Soporte_(oid, viajeItem, "FacturaElectronica", 18_700m, foto);
 
@@ -318,7 +317,7 @@ public class LecturaSoportesIntegracionTests
     public async Task LecturaDoble_FalloTransitorio_SeReintentaConElMismoContadorYLuegoCompara()
     {
         var (oid, _, viajeItem) = await ViajeAsync();
-        var foto = ImagenesQr.FotoConQr(ImagenesQr.TextoConClaves(total: 18_700m, cufe: ImagenesQr.Cufe($"qr-{Guid.NewGuid()}")));
+        var foto = ImagenesQr.FotoConQr(ImagenesQr.TextoConClaves(total: 18_700m, cufe: ImagenesQr.Cufe("qr-7")));
         _azure.Programar(foto, new LecturaAzure(18_700m, "900.123.456-8", "PROVEEDOR", null, 0.9m));
         var item = Soporte_(oid, viajeItem, "FacturaElectronica", 18_700m, foto);
         _azure.FallarUnaVez = new Azure.RequestFailedException(503, "No disponible");
@@ -344,7 +343,7 @@ public class LecturaSoportesIntegracionTests
     public async Task LecturaDoble_FallosTransitoriosHastaElTope_QuedaLeidaPorQrYAlertaSinComparar()
     {
         var (oid, _, viajeItem) = await ViajeAsync();
-        var foto = ImagenesQr.FotoConQr(ImagenesQr.TextoConClaves(total: 18_700m, cufe: ImagenesQr.Cufe($"qr-{Guid.NewGuid()}")));
+        var foto = ImagenesQr.FotoConQr(ImagenesQr.TextoConClaves(total: 18_700m, cufe: ImagenesQr.Cufe("qr-8")));
         _azure.FallarSiempre = new Azure.RequestFailedException(503, "No disponible");
         try
         {
@@ -420,7 +419,7 @@ public class LecturaSoportesIntegracionTests
         try
         {
             atascado = Soporte_(oid, viajeItem, "ReciboPOS", 5_000m, ImagenesQr.FotoSinQr());
-            nuevo = Soporte_(oid, viajeItem, "ReciboPOS", 6_000m, ImagenesQr.FotoSinQr());
+            nuevo = Soporte_(oid, viajeItem, "ReciboPOS", 6_000m, ImagenesQr.FotoSinQr(foto: "2"));
             await CicloAsync(); // los dos quedan en Recibido con un intento
         }
         finally

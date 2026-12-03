@@ -81,6 +81,8 @@ export const PERMISOS_ESPERADOS: Record<string, Acceso> = {
   'GET /api/reportes-conductores': 'lectura',
   'POST /api/reportes-conductores/{id}/responder': 'revision',
   'GET /api/sharepoint/estado': 'admin',
+  'GET /api/sharepoint/detenidos': 'admin',
+  'POST /api/sharepoint/detenidos/{lista}/{itemId}/liberar': 'admin',
 
   // Usuarios y auditoría
   'GET /api/usuarios': 'admin',

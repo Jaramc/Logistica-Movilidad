@@ -1,5 +1,6 @@
 import { test, expect } from '../../soporte/fixtures';
 import { sesionApi, viajeDeApp } from '../../soporte/escenarios';
+import { ApiPanel, irA } from '../../soporte/panel';
 
 /**
  * Bloque 5: conductor contra conductor, por el falso de SharePoint. En el tenant, las listas solo
@@ -10,9 +11,6 @@ import { sesionApi, viajeDeApp } from '../../soporte/escenarios';
 
 // Cada prueba abre viajes con los mismos conductores y placas: base nueva en cada una.
 test.use({ semillaPorPrueba: true });
-
-/** E2E_VER_HALLAZGOS=1 quita los test.fail() para ver por qué falla cada hallazgo. */
-const marcarHallazgo = !process.env.E2E_VER_HALLAZGOS;
 
 test('un conductor no puede subir un soporte al viaje de otro', { tag: '@api' }, async ({ api, usuario, guardias, conductor }) => {
   const admin = await sesionApi(guardias, usuario('administrador'), api);
@@ -31,9 +29,7 @@ test('un conductor no puede subir un soporte al viaje de otro', { tag: '@api' },
 });
 
 test('H12 · un conductor no puede mandar a revisión el viaje de otro', { tag: '@api' }, async ({ api, usuario, guardias, conductor }) => {
-  // H12: al procesar un viaje existente que pasa a EnviadoARevision, la sincronización no comprueba
-  // quién hizo el cambio: el viaje ajeno queda EnRevision con una planilla leída de la foto del intruso.
-  test.fail(marcarHallazgo, 'H12: el viaje ajeno queda EnRevision.');
+  // H12 (corregido en el PR #24): el viaje ajeno quedaba EnRevision con una planilla leída de la foto del intruso.
   const admin = await sesionApi(guardias, usuario('administrador'), api);
   const ajeno = await viajeDeApp(conductor(3), api, admin, { placa: 'EEA103' });
   const intruso = conductor(2);
@@ -47,13 +43,47 @@ test('H12 · un conductor no puede mandar a revisión el viaje de otro', { tag: 
   expect(viaje.estado).toBe('Abierto');
   expect(viaje.planillaId).toBeNull();
   const auditoria = await (await admin.get('/api/auditoria?pagina=1&tamano=50&accion=EdicionAjenaSharePoint')).json();
-  expect(auditoria.totalCount).toBeGreaterThan(0);
+  expect(auditoria.totalCount).toBe(2); // el adjunto y el cambio de estado
+  expect((await api.elemento('Viajes', ajeno.viajeItem)).campos.MensajeSistema)
+    .toBe('Este elemento tiene un cambio que no hiciste. La administración lo está revisando.');
+});
+
+test.describe('elementos detenidos en el panel', () => {
+  test.use({ rol: 'administrador' });
+
+  test('el Administrador ve el elemento detenido, abre su auditoría y lo libera con comentario', async ({ page, api, guardias, conductor }) => {
+    const panel = new ApiPanel(page, guardias);
+    const dueno = conductor(1);
+    const intruso = conductor(2);
+    await dueno.crearPerfil();
+    const item = await dueno.abrirViaje({ placa: 'EEA101' });
+    await api.sincronizar();
+    await api.adjuntar('Viajes', item, { nombre: 'planilla_01.jpg', archivo: 'planilla_01.jpg', autor: intruso.oid });
+    await intruso.editar('Viajes', item, { EstadoApp: 'EnviadoARevision' });
+    await api.sincronizar();
+
+    await page.goto('/');
+    await irA(page, 'Elementos detenidos');
+    const filaDetenido = page.getByTestId(`detenido-Viajes-${item}`);
+    await expect(filaDetenido).toContainText(dueno.datos.nombre);
+    await expect(filaDetenido).toContainText(intruso.datos.nombre);
+    await filaDetenido.getByRole('button', { name: 'Ver auditoría' }).click();
+    await expect(page.getByRole('row').filter({ hasText: 'EdicionAjenaSharePoint' })).toHaveCount(2);
+
+    await irA(page, 'Elementos detenidos');
+    await filaDetenido.getByRole('button', { name: 'Liberar' }).click();
+    await page.getByLabel('Comentario').fill('Hablado con el dueño');
+    await page.getByRole('button', { name: 'Confirmar liberación' }).click();
+    await expect(page.getByText('No hay elementos detenidos.')).toBeVisible();
+
+    await api.sincronizar();
+    const viajes = await panel.json('/api/viajes?pagina=1&tamano=20&placa=EEA101');
+    expect(viajes.items[0].estado).toBe('EnRevision');
+  });
 });
 
 test('H12 · editar el soporte de otro conductor queda auditado como edición ajena', { tag: '@api' }, async ({ api, usuario, guardias, conductor }) => {
-  // H12: hoy el valor del sistema no cambia (se conserva la copia original y queda "Editado después de
-  // enviar"), pero la auditoría no dice que lo editó otra persona ni lo marca como sospechoso.
-  test.fail(marcarHallazgo, 'H12: la edición ajena no se audita como tal.');
+  // H12 (corregido en el PR #24): la auditoría no decía que lo editó otra persona ni lo marcaba como sospechoso.
   const admin = await sesionApi(guardias, usuario('administrador'), api);
   const ajeno = await viajeDeApp(conductor(1), api, admin, { placa: 'EEA101' });
   const intruso = conductor(2);

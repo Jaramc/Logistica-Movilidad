@@ -47,7 +47,8 @@ export interface ElementoSitio {
   adjuntos: string[];
 }
 
-export type ArchivoE2E = 'planilla_01.jpg' | 'factura_qr_01.jpg' | 'peaje_01.jpg' | 'recibo_01.jpg' | 'desconocido_01.jpg';
+export type ArchivoE2E = 'planilla_01.jpg' | 'factura_qr_01.jpg' | 'peaje_01.jpg' | 'recibo_01.jpg'
+  | 'caseta_01.jpg' | 'caseta_02.jpg' | 'desconocido_01.jpg';
 
 /**
  * Cliente del controlador de soporte /api/_e2e (bloque 1). Pasa por el mismo proxy que el navegador

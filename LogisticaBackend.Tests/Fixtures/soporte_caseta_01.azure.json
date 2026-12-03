@@ -1,0 +1,17 @@
+{
+ "_fuente": "Ficticio, para el entorno E2E. Forma de la respuesta de Azure Document Intelligence (prebuilt-receipt, api-version 2023-07-31), solo documents. Corresponde a caseta_01.jpg (CatalogoArchivosE2E).",
+ "apiVersion": "2023-07-31",
+ "modelId": "prebuilt-receipt",
+ "documents": [
+  {
+   "docType": "receipt.retailMeal",
+   "confidence": 0.93,
+   "fields": {
+    "MerchantName": { "type": "string", "valueString": "CASETA E2E", "content": "CASETA E2E", "confidence": 0.91 },
+    "MerchantTaxId": { "type": "string", "valueString": "800.333.444", "content": "800.333.444", "confidence": 0.9 },
+    "TransactionDate": { "type": "date", "valueDate": "2026-11-02", "content": "02/11/2026", "confidence": 0.95 },
+    "Total": { "type": "currency", "valueCurrency": { "amount": 18700, "currencySymbol": "$", "currencyCode": "COP" }, "content": "$ 18.700", "confidence": 0.96 }
+   }
+  }
+ ]
+}

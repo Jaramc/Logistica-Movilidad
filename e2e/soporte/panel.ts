@@ -1,7 +1,7 @@
 import { expect, type APIResponse, type Locator, type Page } from '@playwright/test';
 import type { Guardias } from './guardias';
 
-export type VistaPanel = 'Viajes' | 'Conductores' | 'Vehículos' | 'Historial' | 'Reportes' | 'Usuarios' | 'Auditoría';
+export type VistaPanel = 'Viajes' | 'Conductores' | 'Vehículos' | 'Historial' | 'Reportes' | 'Usuarios' | 'Elementos detenidos' | 'Auditoría';
 
 /** Cambia de vista con el menú principal (el panel no tiene rutas en la URL). */
 export async function irA(pagina: Page, vista: VistaPanel): Promise<void> {

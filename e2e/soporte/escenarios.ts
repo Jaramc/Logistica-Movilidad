@@ -43,14 +43,14 @@ export async function viajeDeApp(
 }
 
 /**
- * Aprueba por la API un viaje de la app enviado a revisión: guarda la planilla tal como la leyó el
- * OCR (con las fechas dentro del viaje, por H04), registra un traslado, acepta los soportes leídos,
- * el Administrador acepta todas las alertas y aprueba (en rojo, con justificación, si hace falta).
+ * Deja un viaje de la app enviado a revisión listo para aprobar: guarda la planilla tal como la leyó
+ * el OCR (con las fechas dentro del viaje, por H04), registra un traslado, acepta los soportes leídos
+ * y decide todas las alertas. Las rojas se aceptan (solo un Administrador) o se rechazan.
  */
-export async function aprobarViajeDeApp(admin: ClienteHttp, viajeId: number): Promise<void> {
-  const viaje = await (await admin.get(`/api/viajes/${viajeId}`)).json();
-  const borrador = await (await admin.get(`/api/Planillas/${viaje.planillaId}`)).json();
-  const guardar = await admin.enviar('POST', '/api/Planillas', {
+export async function prepararViajeDeApp(cliente: ClienteHttp, viajeId: number, rojas: 'Aceptar' | 'Rechazar'): Promise<void> {
+  const viaje = await (await cliente.get(`/api/viajes/${viajeId}`)).json();
+  const borrador = await (await cliente.get(`/api/Planillas/${viaje.planillaId}`)).json();
+  const guardar = await cliente.enviar('POST', '/api/Planillas', {
     viajeId, origen: borrador.origen, destino: borrador.destino, fechaInicial: '2026-11-01', fechaFinal: '2026-11-05',
     flete: borrador.flete, anticipo: borrador.anticipo, placa: viaje.placa,
     gastos: borrador.gastos.map((g: { concepto: string; valor: number; etiqueta: string | null; descripcion: string | null }) => ({
@@ -58,22 +58,25 @@ export async function aprobarViajeDeApp(admin: ClienteHttp, viajeId: number): Pr
     })),
   });
   expect(guardar.status(), await guardar.text()).toBeLessThan(300);
-  expect((await admin.enviar('POST', `/api/viajes/${viajeId}/traslados`, { fecha: '2026-11-02', valor: 100_000, medio: 'Transferencia', nota: null })).status()).toBe(201);
+  expect((await cliente.enviar('POST', `/api/viajes/${viajeId}/traslados`, { fecha: '2026-11-02', valor: 100_000, medio: 'Transferencia', nota: null })).status()).toBe(201);
 
-  const soportes = (await (await admin.get(`/api/viajes/${viajeId}/soportes`)).json()).soportes as { id: number; estado: string; version: number; valorLeido: number | null; valorConductor: number }[];
+  const soportes = (await (await cliente.get(`/api/viajes/${viajeId}/soportes`)).json()).soportes as { id: number; estado: string; version: number; valorLeido: number | null; valorConductor: number }[];
   for (const s of soportes.filter((x) => x.estado === 'Leido')) {
-    const r = await admin.enviar('POST', `/api/soportes/${s.id}/aceptar`, s.valorLeido === null
+    const r = await cliente.enviar('POST', `/api/soportes/${s.id}/aceptar`, s.valorLeido === null
       ? { valorAceptado: s.valorConductor, justificacion: 'Aceptado en la prueba', version: s.version }
       : { valorAceptado: null, justificacion: null, version: s.version });
     expect(r.status(), await r.text()).toBe(200);
   }
-
-  const alertas = (await (await admin.get(`/api/viajes/${viajeId}/alertas`)).json()).alertas as { id: number; estado: string; version: number }[];
+  const alertas = (await (await cliente.get(`/api/viajes/${viajeId}/alertas`)).json()).alertas as { id: number; nivel: string; estado: string; version: number }[];
   for (const a of alertas.filter((x) => x.estado === 'Abierta')) {
-    const r = await admin.enviar('POST', `/api/viajes/${viajeId}/alertas/${a.id}/decidir`, { decision: 'Aceptar', comentario: 'Revisado en la prueba', version: a.version });
+    const decision = a.nivel === 'Roja' ? rojas : 'Aceptar';
+    const r = await cliente.enviar('POST', `/api/viajes/${viajeId}/alertas/${a.id}/decidir`, { decision, comentario: 'Revisado en la prueba', version: a.version });
     expect(r.status(), await r.text()).toBe(200);
   }
+}
 
+/** Aprueba un viaje ya preparado (en rojo, con justificación, si hace falta). */
+export async function aprobarViaje(admin: ClienteHttp, viajeId: number): Promise<void> {
   const semaforo = (await (await admin.get(`/api/viajes/${viajeId}`)).json()).semaforo as string;
   const r = await admin.enviar('POST', `/api/viajes/${viajeId}/aprobar`, semaforo === 'Rojo' ? { justificacion: 'Aprobado en rojo en la prueba' } : {});
   expect(r.status(), await r.text()).toBe(200);
