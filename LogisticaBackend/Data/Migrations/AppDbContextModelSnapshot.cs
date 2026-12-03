@@ -127,6 +127,23 @@ namespace LogisticaBackend.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("LogisticaBackend.Domain.Entities.AperturaImagen", b =>
+                {
+                    b.Property<string>("Sha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .HasColumnName("sha256")
+                        .IsFixedLength();
+
+                    b.Property<int>("Intentos")
+                        .HasColumnType("integer")
+                        .HasColumnName("intentos");
+
+                    b.HasKey("Sha256");
+
+                    b.ToTable("aperturas_imagen", (string)null);
+                });
+
             modelBuilder.Entity("LogisticaBackend.Domain.Entities.Conductor", b =>
                 {
                     b.Property<int>("Id")

@@ -20,6 +20,8 @@ namespace LogisticaBackend.Services.LecturaSoportes;
 ///    aquí: son alertas del motor (fase 3), que se reevalúan en la misma transacción.
 /// Un fallo transitorio deja el soporte en Recibido y suma un intento; al décimo pasa a Leido sin
 /// lectura con la marca LecturaFallida. Se leen primero los de menos intentos.
+/// 5. Abrir una foto para buscar el QR lleva su propio contador (AperturaImagenes, H31). Al tercer
+///    intento sin terminar, el soporte pasa a Leido sin lectura, con la alerta A17, y no se vuelve a leer.
 /// </summary>
 public sealed class LectorSoportes(
     AppDbContext db,
@@ -29,6 +31,8 @@ public sealed class LectorSoportes(
     IHostEnvironment entorno,
     IReevaluadorAlertas alertas,
     IOptions<LecturaOptions> opcionesLectura,
+    IOptions<ImagenesOptions> opcionesImagenes,
+    AperturaImagenes aperturas,
     ILogger<LectorSoportes> log)
 {
     /// <summary>Fallos transitorios tolerados antes de dejar el soporte sin lectura.</summary>
@@ -47,11 +51,24 @@ public sealed class LectorSoportes(
         var leidos = 0;
         foreach (var id in ids)
         {
+            DatosQrDian? qr;
+            try
+            {
+                // Fuera de la transacción de la lectura: si Azure falla, el QR ya está y la foto no se vuelve a abrir.
+                qr = await BuscarQrAsync(id, cancellationToken);
+            }
+            catch (Exception ex) when (!(ex is OperationCanceledException && cancellationToken.IsCancellationRequested))
+            {
+                log.LogWarning(ex, "No se pudieron abrir las fotos del soporte {SoporteId}.", id);
+                if (await CerrarSiAgotoImagenAsync(id, cancellationToken)) leidos++;
+                continue;
+            }
+
             await using (var transaccion = await db.Database.BeginTransactionAsync(cancellationToken))
             {
                 try
                 {
-                    if (await LeerAsync(id, cancellationToken))
+                    if (await LeerAsync(id, qr, cancellationToken))
                     {
                         await db.SaveChangesAsync(cancellationToken);
                         await ReevaluarAsync(id, cancellationToken);
@@ -71,13 +88,13 @@ public sealed class LectorSoportes(
                 }
             }
 
-            if (await RegistrarFalloAsync(id, cancellationToken)) leidos++;
+            if (await RegistrarFalloAsync(id, qr, cancellationToken)) leidos++;
         }
         return leidos;
     }
 
     /// <summary>Lee un soporte. false si ya no estaba en Recibido.</summary>
-    public async Task<bool> LeerAsync(int soporteId, CancellationToken ct)
+    private async Task<bool> LeerAsync(int soporteId, DatosQrDian? qr, CancellationToken ct)
     {
         var soporte = await CargarAsync(soporteId, ct);
         if (soporte.Estado != EstadoSoporte.Recibido) return false;
@@ -88,7 +105,7 @@ public sealed class LectorSoportes(
         }
         else
         {
-            await LeerDocumentoAsync(soporte, ct);
+            await LeerDocumentoAsync(soporte, qr, ct);
         }
 
         PasarALeido(soporte);
@@ -100,7 +117,7 @@ public sealed class LectorSoportes(
     /// sin lectura, con la marca LecturaFallida, para que la administración lo revise a mano.
     /// Devuelve true si pasó a Leido.
     /// </summary>
-    private async Task<bool> RegistrarFalloAsync(int soporteId, CancellationToken ct)
+    private async Task<bool> RegistrarFalloAsync(int soporteId, DatosQrDian? qr, CancellationToken ct)
     {
         try
         {
@@ -114,8 +131,6 @@ public sealed class LectorSoportes(
             {
                 // Con QR completo, lo único que falló fue la lectura de lo impreso: el soporte queda
                 // leído por el QR y sin comparar (A08). Si no, queda sin lectura, como antes.
-                var qr = soporte.Tipo == TipoSoporte.ReciboInformal ? null
-                    : await BuscarQrAsync(soporte.Archivos.OrderBy(a => a.RecibidoEn).ThenBy(a => a.Id).ToList(), ct);
                 if (qr is { Completo: true })
                 {
                     AplicarQr(soporte, qr);
@@ -161,12 +176,11 @@ public sealed class LectorSoportes(
         Outbox.Encolar(db, soporte.Viaje!.ConductorId, "SoporteLeido", reloj.GetUtcNow().UtcDateTime);
     }
 
-    private async Task LeerDocumentoAsync(Soporte soporte, CancellationToken ct)
+    private async Task LeerDocumentoAsync(Soporte soporte, DatosQrDian? qr, CancellationToken ct)
     {
         // Las fotos originales primero (las que llegaron con el soporte).
         var archivos = soporte.Archivos.OrderBy(a => a.RecibidoEn).ThenBy(a => a.Id).ToList();
 
-        var qr = await BuscarQrAsync(archivos, ct);
         if (qr is { Completo: true })
         {
             AplicarQr(soporte, qr);
@@ -212,11 +226,49 @@ public sealed class LectorSoportes(
         }
     }
 
-    private async Task<DatosQrDian?> BuscarQrAsync(IReadOnlyList<SoporteArchivo> archivos, CancellationToken ct)
+    /// <summary>
+    /// Si alguna foto del soporte agotó los intentos de abrirse, pasa a Leido sin lectura y con la alerta A17.
+    /// Devuelve true si pasó a Leido.
+    /// </summary>
+    private async Task<bool> CerrarSiAgotoImagenAsync(int soporteId, CancellationToken ct)
     {
+        try
+        {
+            await using var transaccion = await db.Database.BeginTransactionAsync(ct);
+            var soporte = await CargarAsync(soporteId, ct);
+            var hashes = soporte.Archivos.Select(a => a.Sha256).ToList();
+            if (soporte.Estado != EstadoSoporte.Recibido
+                || !await db.AperturasImagen.AnyAsync(a => hashes.Contains(a.Sha256) && a.Intentos >= AperturaImagen.MaximoIntentos, ct))
+            {
+                return false;
+            }
+            soporte.FuenteLectura = FuenteLectura.Ninguna;
+            PasarALeido(soporte);
+            await db.SaveChangesAsync(ct);
+            await ReevaluarAsync(soporteId, ct);
+            await transaccion.CommitAsync(ct);
+            return true;
+        }
+        catch (Exception ex) when (!(ex is OperationCanceledException && ct.IsCancellationRequested))
+        {
+            log.LogError(ex, "No se pudo cerrar el soporte {SoporteId}, que agotó los intentos de abrir sus fotos.", soporteId);
+            return false;
+        }
+        finally
+        {
+            db.ChangeTracker.Clear();
+        }
+    }
+
+    private async Task<DatosQrDian?> BuscarQrAsync(int soporteId, CancellationToken ct)
+    {
+        var archivos = await db.SoporteArchivos.AsNoTracking()
+            .Where(a => a.SoporteId == soporteId && a.Soporte!.Tipo != TipoSoporte.ReciboInformal)
+            .OrderBy(a => a.RecibidoEn).ThenBy(a => a.Id).ToListAsync(ct);
         foreach (var archivo in archivos.Where(a => DecodificadorQr.PuedeLeer(a.ContentType)))
         {
-            var texto = DecodificadorQr.Leer(await LeerBytesAsync(archivo.RutaAlmacen, ct));
+            var texto = await aperturas.AbrirAsync(archivo.Sha256,
+                async () => DecodificadorQr.Leer(await LeerBytesAsync(archivo.RutaAlmacen, ct), opcionesImagenes.Value), ct);
             if (QrFacturaDian.Interpretar(texto) is { } datos) return datos;
         }
         return null;

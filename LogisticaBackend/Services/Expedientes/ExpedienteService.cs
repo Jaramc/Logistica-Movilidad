@@ -1,7 +1,9 @@
+using LogisticaBackend.Configuration;
 using LogisticaBackend.Data;
 using LogisticaBackend.Domain.Entities;
 using LogisticaBackend.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using SkiaSharp;
 
 namespace LogisticaBackend.Services.Expedientes;
@@ -25,6 +27,8 @@ public sealed class ExpedienteService(
     IConciliacionService conciliacion,
     IAuditoriaService auditoria,
     TimeProvider reloj,
+    IOptions<ImagenesOptions> imagenes,
+    AperturaImagenes aperturas,
     ILogger<ExpedienteService> log) : IExpedienteService
 {
     /// <summary>Ancho máximo de las miniaturas del PDF, en pixeles.</summary>
@@ -143,7 +147,7 @@ public sealed class ExpedienteService(
             .Where(a => a.SoporteId != null && a.Soporte!.ViajeId == viajeId && a.Soporte.Estado == EstadoSoporte.Aceptado
                 && (a.ContentType == "image/jpeg" || a.ContentType == "image/png"))
             .OrderBy(a => a.SoporteId).ThenBy(a => a.Id)
-            .Select(a => new { a.Id, SoporteId = a.SoporteId!.Value, a.RutaAlmacen })
+            .Select(a => new { a.Id, SoporteId = a.SoporteId!.Value, a.RutaAlmacen, a.Sha256 })
             .ToListAsync(ct);
 
         var miniaturas = new List<MiniaturaExpediente>();
@@ -151,26 +155,32 @@ public sealed class ExpedienteService(
         {
             try
             {
-                await using var archivo = almacen.Abrir(foto.RutaAlmacen);
-                using var memoria = new MemoryStream();
-                await archivo.CopyToAsync(memoria, ct);
-                if (Miniatura(memoria.ToArray()) is { } jpeg) miniaturas.Add(new MiniaturaExpediente(foto.SoporteId, jpeg));
+                var miniatura = await aperturas.AbrirAsync(foto.Sha256, async () =>
+                {
+                    await using var archivo = almacen.Abrir(foto.RutaAlmacen);
+                    using var memoria = new MemoryStream();
+                    await archivo.CopyToAsync(memoria, ct);
+                    return Miniatura(memoria.ToArray(), imagenes.Value);
+                }, ct);
+                if (miniatura is not null) miniaturas.Add(new MiniaturaExpediente(foto.SoporteId, miniatura));
             }
             catch (IOException ex)
             {
                 log.LogWarning(ex, "La foto {ArchivoId} no está en el almacén; el expediente sale sin su miniatura.", foto.Id);
             }
+            catch (ImagenAgotadaException)
+            {
+                log.LogWarning("La foto {ArchivoId} agotó los intentos de abrirse; el expediente sale sin su miniatura.", foto.Id);
+            }
         }
         return miniaturas;
     }
 
-    public static byte[]? Miniatura(byte[] imagen)
+    public static byte[]? Miniatura(byte[] imagen, ImagenesOptions? topes = null)
     {
-        using var datos = SKData.CreateCopy(imagen);
-        using var codec = SKCodec.Create(datos);
-        if (codec is null) return null;
-        using var original = SKBitmap.Decode(codec);
-        if (original is null || original.Width < 1) return null;
+        // Ya reducida (H31). El lado es amplio para que una foto muy alta y angosta conserve el ancho de la miniatura.
+        using var original = ImagenSegura.Decodificar(imagen, AnchoMiniatura * 4, topes);
+        if (original is null) return null;
         var ancho = Math.Min(AnchoMiniatura, original.Width);
         var alto = Math.Max(1, (int)Math.Round(original.Height * (ancho / (double)original.Width)));
         using var reducida = original.Resize(new SKImageInfo(ancho, alto), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));

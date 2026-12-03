@@ -91,6 +91,13 @@ if (builder.Configuration.GetValue("Alertas:TareaDiariaActiva", true))
 {
     builder.Services.AddHostedService<TareaAlertasDiariaWorker>();
 }
+builder.Services.AddSingleton<AperturaImagenes>();
+builder.Services.AddOptions<ImagenesOptions>()
+    .Bind(builder.Configuration.GetSection(ImagenesOptions.SectionName))
+    .Validate(o => o.MaxMegapixeles is >= 1 and <= 500, "Imagenes: MaxMegapixeles debe estar entre 1 y 500.")
+    .Validate(o => o.MaxMegapixelesSinEscalado >= 1 && o.MaxMegapixelesSinEscalado <= o.MaxMegapixeles,
+        "Imagenes: MaxMegapixelesSinEscalado debe estar entre 1 y MaxMegapixeles.")
+    .ValidateOnStart();
 builder.Services.AddOptions<LecturaOptions>().Bind(builder.Configuration.GetSection(LecturaOptions.SectionName));
 // Empresa:Nit (user-secrets): obligatorio en Production; sin él, A07 no se evalúa.
 builder.Services.AddOptions<EmpresaOptions>()
@@ -124,7 +131,8 @@ var rutaAlmacen = opcionesAlmacen.RutaEfectiva(builder.Environment);
 builder.Services.AddSitioViajes(builder.Configuration, builder.Environment);
 
 builder.Services.AddSingleton<IAlmacenArchivos>(sp =>
-    new AlmacenArchivosDisco(rutaAlmacen, sp.GetRequiredService<IOptions<AlmacenOptions>>().Value.TamanoMaximoBytes));
+    new AlmacenArchivosDisco(rutaAlmacen, sp.GetRequiredService<IOptions<AlmacenOptions>>().Value.TamanoMaximoBytes,
+        sp.GetRequiredService<IOptions<ImagenesOptions>>().Value));
 
 // 7. Base de Datos PostgreSQL con Entity Framework Core (obligatoria).
 // En Production se niega a arrancar si falta la cadena o contiene valores de ejemplo.

@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  ejecutable, html, jpegConHtml, jpegDe, leerDeZip, pdfConJavaScript, pngEnorme, svg, type ArchivoAtaque,
+  ejecutable, html, jpegConHtml, jpegDe, jpegLiso, leerDeZip, pdfConJavaScript, pngEnorme, svg, type ArchivoAtaque,
 } from '../../soporte/archivos';
 import { reiniciarBackend } from '../../soporte/backend';
 import type { ClienteHttp } from '../../soporte/clienteHttp';
@@ -220,9 +220,57 @@ test('H31 · una imagen de pocos KB y millones de pixeles no dispara la memoria 
   let maxima = antes;
   const reloj = setInterval(() => { maxima = Math.max(maxima, memoriaMb()); }, 50);
   await api.sincronizar().finally(() => clearInterval(reloj));
-  expect((await api.elemento('Soportes', soporte)).campos.EstadoSistema, 'la foto se procesó').toMatch(/^(Leido|Rechazado)$/);
-  test.fail(marcarHallazgo, 'H31: un PNG de 17 KB (12.000 × 12.000) se decodifica completo y lleva el backend a más de 2 GB.');
-  expect(maxima - antes, `de ${antes} MB a ${maxima} MB`).toBeLessThan(500);
+  test.info().annotations.push({ type: 'memoria', description: `de ${antes} MB a ${maxima} MB` });
+  expect(maxima - antes, `de ${antes} MB a ${maxima} MB`).toBeLessThan(100);
+  const campos = (await api.elemento('Soportes', soporte)).campos;
+  expect(campos.EstadoSistema).toBe('Rechazado');
+  expect(campos.MotivoRechazo).toMatch(/demasiado grande/);
+});
+
+/** Justo por debajo de su tope: 40 MP el PNG y el JPEG progresivo; 120 MP el JPEG normal, que se decodifica ya reducido. */
+for (const [nombre, archivo, contenido] of [
+  ['PNG de 39,7 MP', 'grande.png', () => pngEnorme(6_300)],
+  ['JPEG de 118 MP', 'grande.jpg', () => jpegLiso(12_000, 9_840, false)],
+  ['JPEG progresivo de 39,7 MP', 'progresivo.jpg', () => jpegLiso(6_300, 6_300, true)],
+] as const) {
+  test(`H31 · ${nombre}: se lee sin disparar la memoria`, { tag: '@api' }, async ({ api }) => {
+    reiniciarBackend();
+    const c = new Conductor(api, (await api.reiniciar('minima')).conductores[0]!);
+    await c.crearPerfil();
+    const viaje = await c.abrirViaje({ placa: 'EEA101' });
+    await api.sincronizar();
+    const pid = readFileSync(join(ESTADO, 'backend.pid'), 'utf8').trim();
+    const memoriaMb = () => Math.round(Number(execFileSync('ps', ['-o', 'rss=', '-p', pid], { encoding: 'utf8' })) / 1024);
+    const soporte = await subir(c, viaje, archivo, contenido());
+    const antes = memoriaMb();
+    let maxima = antes;
+    const reloj = setInterval(() => { maxima = Math.max(maxima, memoriaMb()); }, 50);
+    await api.sincronizar().finally(() => clearInterval(reloj));
+    test.info().annotations.push({ type: 'memoria', description: `de ${antes} MB a ${maxima} MB` });
+    expect((await api.elemento('Soportes', soporte)).campos.EstadoSistema).toBe('Leido');
+    // Medido: hasta 580 MB más (el progresivo). Un progresivo de 118 MP subía 1.000.
+    expect(maxima - antes, `de ${antes} MB a ${maxima} MB`).toBeLessThan(800);
+  });
+}
+
+test('H31 · un JPEG progresivo de 118 MP se rechaza', { tag: '@api' }, async ({ api, conductor }) => {
+  const c = conductor(1);
+  await c.crearPerfil();
+  const viaje = await c.abrirViaje({ placa: 'EEA101' });
+  const soporte = await subir(c, viaje, 'progresivo.jpg', jpegLiso(12_000, 9_840, true));
+  await api.sincronizar();
+  const { campos } = await api.elemento('Soportes', soporte);
+  expect(campos.EstadoSistema).toBe('Rechazado');
+  expect(campos.MotivoRechazo).toMatch(/demasiado grande/);
+});
+
+test('H31 · la planilla enorme subida desde el panel responde 422 con un mensaje claro', { tag: '@api' }, async ({ api, usuario }) => {
+  const admin = await sesionApi(new Guardias(), usuario('administrador'), api);
+  const r = await extraer(admin, { name: 'planilla.png', mimeType: 'image/png', buffer: pngEnorme(12_000) });
+  const [estado, texto] = [r.status(), await r.text()];
+  await admin.cerrar();
+  expect(estado, texto).toBe(422);
+  expect(texto).toContain('La imagen es demasiado grande');
 });
 
 test('H32 · si una de las fotos del soporte no es válida, el conductor se entera', { tag: '@api' }, async ({ api, conductor }) => {

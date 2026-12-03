@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.IO.Compression;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -116,6 +117,119 @@ public static class ImagenesQr
             }
         }
         return Codificar(foto, SKEncodedImageFormat.Jpeg);
+    }
+
+    /// <summary>Foto grande con un QR que ocupa 1/<paramref name="divisor"/> del ancho. Rgb565: la mitad de memoria que a color completo.</summary>
+    public static byte[] FotoGrandeConQr(string texto, int ancho, int alto, SKEncodedImageFormat formato, int divisor = 8)
+    {
+        using var foto = new SKBitmap(new SKImageInfo(ancho, alto, SKColorType.Rgb565, SKAlphaType.Opaque));
+        using (var lienzo = new SKCanvas(foto))
+        using (var pincel = new SKPaint { Color = new SKColor(90, 90, 90), StrokeWidth = ancho / 300f })
+        using (var qr = Qr(texto, 400))
+        using (var imagenQr = SKImage.FromBitmap(qr))
+        {
+            lienzo.Clear(new SKColor(235, 235, 230));
+            var azar = Azar(texto);
+            for (var i = 0; i < 40; i++)
+                lienzo.DrawLine(azar.Next(ancho), azar.Next(alto / 2), azar.Next(ancho), azar.Next(alto / 2), pincel);
+            var lado = ancho / (float)divisor;
+            lienzo.DrawImage(imagenQr, SKRect.Create(lado / 2, alto - lado * 1.5f, lado, lado), new SKSamplingOptions(SKFilterMode.Nearest));
+        }
+        return Codificar(foto, formato);
+    }
+
+    /// <summary>PNG válido de 1 bit por pixel, todo negro: unos pocos KB para cientos de millones de pixeles (H31).</summary>
+    public static byte[] PngEnorme(int ancho, int alto)
+    {
+        using var comprimido = new MemoryStream();
+        using (var zlib = new ZLibStream(comprimido, CompressionLevel.SmallestSize, leaveOpen: true))
+        {
+            var fila = new byte[(ancho + 7) / 8 + 1];
+            for (var y = 0; y < alto; y++) zlib.Write(fila);
+        }
+        return ArmarPng(ancho, alto, comprimido.ToArray());
+    }
+
+    /// <summary>PNG que solo declara su tamaño: los datos no alcanzan para una fila.</summary>
+    public static byte[] SoloEncabezadoPng(int ancho, int alto) => ArmarPng(ancho, alto, [0x78, 0x9C, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01]);
+
+    private static byte[] ArmarPng(int ancho, int alto, byte[] datos)
+    {
+        using var png = new MemoryStream();
+        png.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+        var ihdr = new byte[13];
+        BinaryPrimitives.WriteInt32BigEndian(ihdr, ancho);
+        BinaryPrimitives.WriteInt32BigEndian(ihdr.AsSpan(4), alto);
+        ihdr[8] = 1; // 1 bit por pixel, escala de grises
+        Trozo("IHDR", ihdr);
+        Trozo("IDAT", datos);
+        Trozo("IEND", []);
+        return png.ToArray();
+
+        void Trozo(string tipo, byte[] contenido)
+        {
+            byte[] cuerpo = [.. Encoding.ASCII.GetBytes(tipo), .. contenido];
+            var numero = new byte[4];
+            BinaryPrimitives.WriteInt32BigEndian(numero, contenido.Length);
+            png.Write(numero);
+            png.Write(cuerpo);
+            BinaryPrimitives.WriteUInt32BigEndian(numero, Crc32(cuerpo));
+            png.Write(numero);
+        }
+    }
+
+    /// <summary>
+    /// JPEG liso y válido (tres componentes sin submuestreo), escrito a mano: un bit por bloque y recorrido. Skia no
+    /// escribe JPEG progresivos, que son los que más memoria piden al decodificarse.
+    /// </summary>
+    public static byte[] JpegLiso(int ancho, int alto, bool progresivo, bool porComponente = false)
+    {
+        using var jpeg = new MemoryStream();
+        jpeg.Write([0xFF, 0xD8]);
+        Segmento(0xDB, [0, .. Enumerable.Repeat((byte)1, 64)]);
+        Segmento(progresivo ? (byte)0xC2 : (byte)0xC0,
+            [8, (byte)(alto >> 8), (byte)alto, (byte)(ancho >> 8), (byte)ancho, 3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0]);
+        // Tablas de Huffman con un solo símbolo (0), de un bit: DC sin diferencia y fin de bloque.
+        Segmento(0xC4, [0x00, 1, .. new byte[15], 0, 0x10, 1, .. new byte[15], 0]);
+        var bloques = (long)((ancho + 7) / 8) * ((alto + 7) / 8);
+        if (progresivo)
+        {
+            Recorrido([3, 1, 0, 2, 0, 3, 0, 0, 0, 0], bloques * 3);
+            for (byte c = 1; c <= 3; c++) Recorrido([1, c, 0, 1, 63, 0], bloques);
+        }
+        else if (porComponente)
+        {
+            for (byte c = 1; c <= 3; c++) Recorrido([1, c, 0, 0, 63, 0], bloques * 2);
+        }
+        else
+        {
+            Recorrido([3, 1, 0, 2, 0, 3, 0, 0, 63, 0], bloques * 6);
+        }
+        jpeg.Write([0xFF, 0xD9]);
+        return jpeg.ToArray();
+
+        void Segmento(byte marca, byte[] datos)
+        {
+            jpeg.Write([0xFF, marca, (byte)((datos.Length + 2) >> 8), (byte)(datos.Length + 2)]);
+            jpeg.Write(datos);
+        }
+        void Recorrido(byte[] encabezado, long bits)
+        {
+            Segmento(0xDA, encabezado);
+            jpeg.Write(new byte[bits / 8]);
+            if (bits % 8 != 0) jpeg.WriteByte((byte)(0xFF >> (int)(bits % 8))); // relleno con unos
+        }
+    }
+
+    private static uint Crc32(byte[] datos)
+    {
+        var crc = uint.MaxValue;
+        foreach (var b in datos)
+        {
+            crc ^= b;
+            for (var i = 0; i < 8; i++) crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB88320 : crc >> 1;
+        }
+        return ~crc;
     }
 
     private static SKBitmap Qr(string texto, int lado)

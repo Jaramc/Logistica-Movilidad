@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
+using LogisticaBackend.Configuration;
 using LogisticaBackend.Interfaces;
 
 namespace LogisticaBackend.Services;
@@ -12,12 +13,14 @@ public sealed partial class AlmacenArchivosDisco : IAlmacenArchivos
 {
     private readonly string _raiz;
     private readonly long _tamanoMaximo;
+    private readonly ImagenesOptions? _topes;
 
     /// <param name="raiz">Ruta absoluta ya validada (ver AlmacenOptions.RutaEfectiva).</param>
-    public AlmacenArchivosDisco(string raiz, long tamanoMaximoBytes)
+    public AlmacenArchivosDisco(string raiz, long tamanoMaximoBytes, ImagenesOptions? topes = null)
     {
         _raiz = Path.GetFullPath(raiz);
         _tamanoMaximo = tamanoMaximoBytes;
+        _topes = topes;
     }
 
     [GeneratedRegex("^[A-Z0-9]{1,10}$")]
@@ -37,6 +40,7 @@ public sealed partial class AlmacenArchivosDisco : IAlmacenArchivos
 
         var tipo = DetectorTipoArchivo.Detectar(bytes.AsSpan(0, Math.Min(bytes.Length, DetectorTipoArchivo.BytesNecesarios)))
             ?? throw new ArchivoNoPermitidoException("El contenido no es un JPEG, PNG, HEIC o PDF.");
+        if (ImagenSegura.PasaDelTope(bytes, _topes)) throw new ImagenDemasiadoGrandeException();
 
         var sha = Convert.ToHexStringLower(SHA256.HashData(bytes));
         var relativa = $"{codigoConductor}/{viajeId}/{sha}.{tipo.Extension}";

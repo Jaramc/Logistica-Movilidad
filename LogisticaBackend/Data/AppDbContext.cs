@@ -19,6 +19,9 @@ public class AppDbContext : IdentityDbContext<Usuario, IdentityRole<Guid>, Guid>
     public DbSet<RegistroAuditoria> Auditoria => Set<RegistroAuditoria>();
 
     /// <summary>Sesiones revocables (ver SesionUsuario).</summary>
+    /// <summary>Intentos de abrir imágenes que no han terminado (H31).</summary>
+    public DbSet<AperturaImagen> AperturasImagen => Set<AperturaImagen>();
+
     public DbSet<SesionUsuario> SesionesUsuario => Set<SesionUsuario>();
 
     public DbSet<Conductor> Conductores => Set<Conductor>();
@@ -59,6 +62,7 @@ public class AppDbContext : IdentityDbContext<Usuario, IdentityRole<Guid>, Guid>
         modelBuilder.ApplyConfiguration(new GastoDetalleConfiguration());
         modelBuilder.ApplyConfiguration(new UsuarioConfiguration());
         modelBuilder.ApplyConfiguration(new SesionUsuarioConfiguration());
+        modelBuilder.ApplyConfiguration(new AperturaImagenConfiguration());
         modelBuilder.ApplyConfiguration(new RegistroAuditoriaConfiguration());
         modelBuilder.ApplyConfiguration(new ConductorConfiguration());
         modelBuilder.ApplyConfiguration(new VehiculoConfiguration());

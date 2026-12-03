@@ -71,6 +71,7 @@ Como la sesión es una cookie, todo POST, PUT, PATCH y DELETE (el login incluido
   Las respuestas son 429 con `Retry-After`.
 - **IP real:** `ForwardedHeaders` solo confía en loopback y en `Proxy:ProxiesConocidos`.
 - **Tamaño:** 1 MB global (Kestrel y FormOptions) y 10 MB solo en `POST /api/planillas/extraer`. Cada archivo se verifica por magic bytes (`%PDF-`, PNG, JPEG), además del MIME y la extensión. El nombre original solo se usa, sanitizado, para mostrarlo.
+- **Imágenes:** un archivo de pocos KB puede declarar cientos de megapixeles y agotar la memoria. El encabezado se revisa antes de decodificar (`Imagenes:MaxMegapixeles`, 120, para el JPEG normal; `Imagenes:MaxMegapixelesSinEscalado`, 40, para el PNG y el JPEG progresivo, que piden más memoria) y las fotos se decodifican ya reducidas (`ImagenSegura`), una sola a la vez en todo el backend. Cada apertura se cuenta antes en `aperturas_imagen`: al tercer intento sin terminar, la imagen no se vuelve a abrir y el soporte queda con la alerta A17.
 - **Encabezados de la API:**
   - `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` y `Referrer-Policy: no-referrer`;
   - `Permissions-Policy` restrictiva y CSP `default-src 'none'; frame-ancestors 'none'`;

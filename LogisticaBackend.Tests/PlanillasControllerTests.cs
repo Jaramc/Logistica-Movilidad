@@ -58,7 +58,8 @@ public class PlanillasControllerTests
             _cuentaMock.Object,
             Microsoft.Extensions.Options.Options.Create(new LiquidacionesOptions()),
             _loggerMock.Object,
-            new Mock<IReevaluadorAlertas>().Object
+            new Mock<IReevaluadorAlertas>().Object,
+            Microsoft.Extensions.Options.Options.Create(new ImagenesOptions())
         )
         {
             ControllerContext = new ControllerContext

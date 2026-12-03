@@ -378,6 +378,27 @@ public class PlanillasIntegracionTests
         }
     }
 
+    /// <summary>H31: 144 megapixeles en unos KB. El lector está preparado para fallar: si se llamara, daría 500.</summary>
+    [Fact]
+    public async Task ImagenDemasiadoGrande_Da422SinLlegarAAzure()
+    {
+        var (cliente, _) = await Sembrador.SesionAsync(_fabrica, Roles.Revisor);
+        using (cliente)
+        {
+            _fabrica.Ocr.ExcepcionAForzar = new InvalidOperationException("No debía llamarse a Azure.");
+            try
+            {
+                var r = await SubirAsync(cliente, Archivo(LecturaSoportes.ImagenesQr.PngEnorme(12_000, 12_000), "planilla.png", "image/png"));
+                r.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+                (await r.JsonAsync()).GetProperty("detail").GetString().ShouldBe("La imagen es demasiado grande");
+            }
+            finally
+            {
+                _fabrica.Ocr.ExcepcionAForzar = null;
+            }
+        }
+    }
+
     [Fact]
     public async Task ErrorForzado_DevuelveProblemDetailsSinElMensajeDeLaExcepcion()
     {

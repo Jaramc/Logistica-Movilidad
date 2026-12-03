@@ -1,3 +1,4 @@
+using LogisticaBackend.Configuration;
 using System.Numerics;
 using SkiaSharp;
 
@@ -15,20 +16,18 @@ public static class HashPerceptual
     /// <summary>Ancho de la reducción intermedia antes del promedio por celdas.</summary>
     private const int AnchoIntermedio = 512;
 
+    /// <summary>Lado máximo al que se decodifica la foto: el doble de lo que necesita la reducción intermedia.</summary>
+    private const int LadoDecodificado = 1024;
+
     /// <summary>Diferencia mínima de luma (0–255) para que un pixel cuente como más claro que su vecino.</summary>
     public const double MargenLuma = 2.0;
 
     /// <summary>Null si no es una imagen que SkiaSharp pueda decodificar (PDF, HEIC sin códec, bytes dañados).</summary>
-    public static long? Calcular(byte[] contenido)
+    public static long? Calcular(byte[] contenido, ImagenesOptions? topes = null)
     {
-        // SKBitmap.Decode lanza si no hay códec para los bytes: se pide el códec primero.
-        using var datos = SKData.CreateCopy(contenido);
-        using var codec = SKCodec.Create(datos);
-        if (codec is null) return null;
-        using var original = SKBitmap.Decode(codec);
-        if (original is null || original.Width < 1 || original.Height < 1) return null;
-
-        // 1. Reducción intermedia (máximo 512 px de ancho) con mipmaps: barata y sin perder la forma.
+        // 1. Reducción intermedia: se decodifica ya reducida, nunca la imagen completa (H31).
+        using var original = ImagenSegura.Decodificar(contenido, LadoDecodificado, topes);
+        if (original is null) return null;
         var escala = Math.Min(1.0, AnchoIntermedio / (double)original.Width);
         var ancho = Math.Max(Ancho, (int)Math.Round(original.Width * escala));
         var alto = Math.Max(Alto, (int)Math.Round(original.Height * escala));
