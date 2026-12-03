@@ -236,7 +236,7 @@ describe('Menú según el rol', () => {
 
   it('Administrador ve además usuarios, auditoría y la descarga del Excel', async () => {
     const user = userEvent.setup();
-    expect(await botonesDelMenu(['Administrador'])).toEqual(['Viajes', 'Conductores', 'Vehículos', 'Historial', 'Reportes', 'Usuarios', 'Auditoría']);
+    expect(await botonesDelMenu(['Administrador'])).toEqual(['Viajes', 'Conductores', 'Vehículos', 'Historial', 'Reportes', 'Usuarios', 'Elementos detenidos', 'Auditoría']);
     await user.click(screen.getByRole('button', { name: /Historial/ }));
     expect(await screen.findByRole('button', { name: /Descargar Consolidado/ })).toBeInTheDocument();
   });

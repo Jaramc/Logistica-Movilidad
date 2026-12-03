@@ -62,6 +62,27 @@ Qué deja:
 
 En Viajes, Soportes, Perfiles y Reportes: *Leer solo los elementos creados por el usuario* y *Crear elementos y editar los creados por el usuario*, historial de versiones (solo versiones principales, límite 100), sin borradores y sin aprobación de contenido. Las monedas quedan en pesos colombianos sin decimales.
 
+### Si un conductor edita un elemento ajeno
+
+La configuración de arriba ("editar solo los creados por el usuario") debería impedirlo, pero el backend no depende de ella.
+Antes de procesar un cambio en Viajes, Soportes, Reportes o Perfiles, revisa el historial de versiones desde la última
+procesada (tabla `versiones_sharepoint_procesadas`). Si alguna versión la hizo un usuario distinto del creador
+(`createdBy`), el cambio no se procesa, aunque el dueño haya editado encima. Cada una de esas versiones se audita una sola
+vez como `EdicionAjenaSharePoint`, con el elemento, el creador y quien editó; si es un soporte, también como
+`SoporteSospechoso`. Las escrituras del backend (versiones sin usuario) no cuentan.
+
+**Elemento detenido.** El dueño ve en su elemento: "Este elemento tiene un cambio que no hiciste. La administración lo está
+revisando." El aviso va en `MensajeSistema` (Viajes), `MotivoRechazo` (Soportes), `SaldoTexto` (Perfiles) o `Respuesta`
+(Reportes), que son los campos que cada lista ya tiene. Un Administrador lo ve en el panel, en "Elementos detenidos", y lo
+libera con un comentario (`POST /api/sharepoint/detenidos/{lista}/{itemId}/liberar`). El siguiente ciclo procesa el **estado
+actual** del elemento, con el cambio ajeno incluido si nadie lo deshizo: antes de liberar hay que corregirlo en SharePoint.
+Si hay otra edición ajena después de las revisadas, se vuelve a detener.
+
+**Por optimizar si crece el volumen.** El historial de versiones se pide a Graph por cada elemento que llega en el delta,
+también cuando el cambio fue del propio backend. Es una llamada más por elemento y por ciclo.
+
+**Límite.** Las listas guardan 100 versiones: una edición ajena que ya salió del historial no se puede detectar.
+
 ### Cómo debe guardar la app (fotos en dos pasos)
 
 En Power Apps, el formulario guarda primero los campos del elemento y después sube los adjuntos. Si el backend leyera el elemento en medio, vería un soporte sin fotos o con solo una parte. Por eso la app marca el final con un segundo guardado:

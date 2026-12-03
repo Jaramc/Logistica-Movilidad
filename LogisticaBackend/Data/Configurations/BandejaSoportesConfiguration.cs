@@ -194,6 +194,42 @@ public class SyncEstadoConfiguration : IEntityTypeConfiguration<SyncEstado>
     }
 }
 
+public class VersionSharePointProcesadaConfiguration : IEntityTypeConfiguration<VersionSharePointProcesada>
+{
+    public void Configure(EntityTypeBuilder<VersionSharePointProcesada> builder)
+    {
+        builder.ToTable("versiones_sharepoint_procesadas");
+        builder.HasKey(x => new { x.Lista, x.SpItemId });
+        builder.Property(x => x.Lista).HasColumnName("lista").HasMaxLength(30);
+        builder.Property(x => x.SpItemId).HasColumnName("sp_item_id");
+        builder.Property(x => x.UltimaVersion).HasColumnName("ultima_version").HasPrecision(10, 1);
+        builder.Property(x => x.ActualizadoEn).HasColumnName("actualizado_en").HasColumnType("timestamp with time zone");
+    }
+}
+
+public class ElementoDetenidoSharePointConfiguration : IEntityTypeConfiguration<ElementoDetenidoSharePoint>
+{
+    public void Configure(EntityTypeBuilder<ElementoDetenidoSharePoint> builder)
+    {
+        builder.ToTable("elementos_detenidos_sharepoint");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Id).HasColumnName("id");
+        builder.Property(x => x.Lista).HasColumnName("lista").HasMaxLength(30);
+        builder.Property(x => x.SpItemId).HasColumnName("sp_item_id");
+        builder.Property(x => x.CreadoPor).HasColumnName("creado_por");
+        builder.Property(x => x.Ediciones).HasColumnName("ediciones").HasColumnType("jsonb");
+        builder.Property(x => x.UltimaVersionAjena).HasColumnName("ultima_version_ajena").HasPrecision(10, 1);
+        builder.Property(x => x.DetenidoEn).HasColumnName("detenido_en").HasColumnType("timestamp with time zone");
+        builder.Property(x => x.LiberadoEn).HasColumnName("liberado_en").HasColumnType("timestamp with time zone");
+        builder.Property(x => x.LiberadoPorUsuarioId).HasColumnName("liberado_por_usuario_id");
+        builder.Property(x => x.ComentarioLiberacion).HasColumnName("comentario_liberacion").HasMaxLength(500);
+        builder.Property(x => x.ProcesadoEn).HasColumnName("procesado_en").HasColumnType("timestamp with time zone");
+        builder.Property(x => x.Version).IsRowVersion();
+        // Un elemento solo puede estar detenido una vez a la vez; las liberaciones anteriores quedan.
+        builder.HasIndex(x => new { x.Lista, x.SpItemId }).IsUnique().HasFilter("liberado_en IS NULL").HasDatabaseName("ux_elementos_detenidos_vigentes");
+    }
+}
+
 public class PublicacionPendienteConfiguration : IEntityTypeConfiguration<PublicacionPendiente>
 {
     public void Configure(EntityTypeBuilder<PublicacionPendiente> builder)

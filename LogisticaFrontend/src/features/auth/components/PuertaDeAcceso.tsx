@@ -12,6 +12,8 @@ import { UsuariosPage } from '../../usuarios/UsuariosPage';
 import { AuditoriaPage } from '../../auditoria/AuditoriaPage';
 import { ViajesPage } from '../../viajes/ViajesPage';
 import { ConductoresPage } from '../../conductores/ConductoresPage';
+import { ElementosDetenidosPage } from '../../detenidos/ElementosDetenidosPage';
+import type { FiltroEntidad } from '../../auditoria/auditoriaApi';
 import { VehiculosPage } from '../../vehiculos/VehiculosPage';
 
 /** Aplicación ya autenticada (sesión con 2FA y contraseña definitiva). */
@@ -19,6 +21,7 @@ function AplicacionAutenticada() {
   const { usuario, cerrarSesion } = useSesion();
   const vistas = vistasPermitidas(usuario);
   const [vistaElegida, setVistaElegida] = useState<Vista | null>(null);
+  const [filtroAuditoria, setFiltroAuditoria] = useState<FiltroEntidad | null>(null);
   const vistaActiva = vistaElegida && vistas.includes(vistaElegida) ? vistaElegida : vistas[0];
 
   if (!usuario || !vistaActiva) {
@@ -30,7 +33,10 @@ function AplicacionAutenticada() {
       <Navbar
         vistas={vistas}
         vistaActiva={vistaActiva}
-        setVistaActiva={setVistaElegida}
+        setVistaActiva={(vista) => {
+          setFiltroAuditoria(null); // desde el menú, la auditoría completa
+          setVistaElegida(vista);
+        }}
         nombreUsuario={usuario.nombreCompleto}
         rol={usuario.roles.join(', ')}
         onCerrarSesion={() => void cerrarSesion()}
@@ -45,7 +51,15 @@ function AplicacionAutenticada() {
           {vistaActiva === 'historial' && <HistorialLiquidaciones puedeDescargar={puedeDescargarConsolidado(usuario)} />}
           {vistaActiva === 'reportes' && <ReportesConductoresPage />}
           {vistaActiva === 'usuarios' && <UsuariosPage />}
-          {vistaActiva === 'auditoria' && <AuditoriaPage />}
+          {vistaActiva === 'detenidos' && (
+            <ElementosDetenidosPage
+              onVerAuditoria={(filtro) => {
+                setFiltroAuditoria(filtro);
+                setVistaElegida('auditoria');
+              }}
+            />
+          )}
+          {vistaActiva === 'auditoria' && <AuditoriaPage filtro={filtroAuditoria} onQuitarFiltro={() => setFiltroAuditoria(null)} />}
         </ErrorBoundary>
       </main>
 

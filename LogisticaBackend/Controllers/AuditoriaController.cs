@@ -36,6 +36,8 @@ public class AuditoriaController : ControllerBase
             query = query.Where(a => a.FechaUtc < fin);
         }
         if (!string.IsNullOrWhiteSpace(consulta.Accion)) query = query.Where(a => a.Accion == consulta.Accion);
+        if (!string.IsNullOrWhiteSpace(consulta.Entidad)) query = query.Where(a => a.Entidad == consulta.Entidad);
+        if (!string.IsNullOrWhiteSpace(consulta.EntidadId)) query = query.Where(a => a.EntidadId == consulta.EntidadId);
         if (consulta.UsuarioId is { } usuarioId) query = query.Where(a => a.UsuarioId == usuarioId);
 
         var total = await query.CountAsync(cancellationToken);

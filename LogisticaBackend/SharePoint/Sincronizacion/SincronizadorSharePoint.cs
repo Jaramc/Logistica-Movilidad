@@ -1,3 +1,4 @@
+using System.Text.Json;
 using FluentValidation;
 using LogisticaBackend.Configuration;
 using LogisticaBackend.Data;
@@ -137,6 +138,13 @@ public sealed partial class SincronizadorSharePoint
         string? nuevoDelta = null;
         var enlace = deltaGuardado;
 
+        // Primero lo que un Administrador liberó: no vuelve en el delta si nadie lo modifica.
+        foreach (var error in await ProcesarLiberadosAsync(lista, ct))
+        {
+            conError++;
+            ultimoError = error;
+        }
+
         try
         {
             while (true)
@@ -190,12 +198,15 @@ public sealed partial class SincronizadorSharePoint
     }
 
     /// <summary>Procesa un elemento en su propia transacción. Devuelve null si salió bien.</summary>
-    private async Task<(string Mensaje, bool Transitorio)?> ProcesarEnTransaccionAsync(ListaSitio lista, ElementoSp elemento, CancellationToken ct)
+    /// <param name="liberadoId">Fila de elementos_detenidos que se procesa tras liberarla; se marca en la misma transacción.</param>
+    private async Task<(string Mensaje, bool Transitorio)?> ProcesarEnTransaccionAsync(ListaSitio lista, ElementoSp elemento, CancellationToken ct, long? liberadoId = null)
     {
+        _versionesEnCurso = null; // el historial se vuelve a pedir para cada elemento y cada ciclo
         await using var transaccion = await _db.Database.BeginTransactionAsync(ct);
         try
         {
-            await ProcesarElementoAsync(lista, elemento, transaccion, ct);
+            await ProcesarElementoAsync(lista, elemento, transaccion, ct, liberadoId is not null);
+            if (liberadoId is { } id) (await _db.ElementosDetenidosSharePoint.SingleAsync(d => d.Id == id, ct)).ProcesadoEn = Ahora;
             await _db.SaveChangesAsync(ct);
             // Fase 3: las alertas del viaje afectado (y su auditoría) en la misma transacción.
             if (await ViajeDelElementoAsync(lista, elemento.Id, ct) is { } viajeId)
@@ -219,6 +230,45 @@ public sealed partial class SincronizadorSharePoint
         }
     }
 
+    /// <summary>
+    /// Procesa el estado actual de los elementos liberados. Un fallo transitorio deja el elemento
+    /// pendiente para el próximo ciclo; uno permanente se audita y no se repite (como en el delta).
+    /// </summary>
+    private async Task<List<string>> ProcesarLiberadosAsync(ListaSitio lista, CancellationToken ct)
+    {
+        var errores = new List<string>();
+        var liberados = await _db.ElementosDetenidosSharePoint.AsNoTracking()
+            .Where(d => d.Lista == lista.ToString() && d.LiberadoEn != null && d.ProcesadoEn == null)
+            .OrderBy(d => d.Id).Select(d => new { d.Id, d.SpItemId }).ToListAsync(ct);
+        foreach (var liberado in liberados)
+        {
+            (string Mensaje, bool Transitorio)? error = null;
+            try
+            {
+                if (await _sitio.LeerElementoAsync(lista, liberado.SpItemId, ct) is { } elemento)
+                {
+                    error = await ProcesarEnTransaccionAsync(lista, elemento, ct, liberado.Id);
+                    if (error is null) continue;
+                }
+            }
+            catch (SitioViajesException ex)
+            {
+                error = ($"{lista} #{liberado.SpItemId}: {ex.Message}", EsTransitorio(ex));
+            }
+
+            if (error is { } e)
+            {
+                errores.Add(e.Mensaje);
+                if (e.Transitorio) continue;
+            }
+            // Ya no existe, o falló de forma permanente: no se reintenta en cada ciclo.
+            var ahora = Ahora;
+            await _db.ElementosDetenidosSharePoint.Where(d => d.Id == liberado.Id)
+                .ExecuteUpdateAsync(u => u.SetProperty(d => d.ProcesadoEn, ahora), ct);
+        }
+        return errores;
+    }
+
     /// <summary>Viaje al que pertenece el elemento (el propio viaje o el del soporte), si ya está registrado.</summary>
     private Task<int?> ViajeDelElementoAsync(ListaSitio lista, int spItemId, CancellationToken ct) => lista switch
     {
@@ -231,7 +281,7 @@ public sealed partial class SincronizadorSharePoint
     public static bool EsTransitorio(SitioViajesException ex) =>
         ex.EsLimite || ex.CodigoHttp is null or 408 or >= 500;
 
-    private Task ProcesarElementoAsync(ListaSitio lista, ElementoSp e, Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction tx, CancellationToken ct)
+    private async Task ProcesarElementoAsync(ListaSitio lista, ElementoSp e, Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction tx, CancellationToken ct, bool liberado = false)
     {
         if (e.Eliminado)
         {
@@ -239,18 +289,176 @@ public sealed partial class SincronizadorSharePoint
             // Fase 3, bloque 7: se guarda con el SaveChanges de la transacción del elemento.
             _auditoria.Registrar(AccionesAuditoria.ElementoSharePointEliminado, false, null, lista.ToString(), e.Id.ToString(),
                 new { lista = lista.ToString(), spItemId = e.Id });
-            return Task.CompletedTask;
+            return;
         }
 
-        return lista switch
+        // Ediciones ajenas: si alguna versión de usuario desde la última procesada no la hizo el
+        // creador, el cambio no se procesa (ni siquiera lo que el creador haya editado encima).
+        var control = await RevisarVersionesAsync(lista, e, ct);
+        if (control is { Ajenas: true }) return;
+
+        if (liberado)
+        {
+            // Se quita el aviso y se olvida lo último publicado: la publicación de este ciclo reescribe
+            // todos los campos del backend con su valor correcto.
+            await AvisarAsync(lista, e, new Dictionary<string, object?> { [CampoAviso(lista)] = null }, ct);
+            var clave = lista.ToString();
+            await _db.PublicacionesElementos.Where(p => p.Lista == clave && p.SpItemId == e.Id).ExecuteDeleteAsync(ct);
+            if (await ConductorIdAsync(e.CreadoPor, ct) is { } dueno) Encolar(dueno, "ElementoLiberado");
+        }
+
+        await (lista switch
         {
             ListaSitio.Perfiles => ProcesarPerfilAsync(e, ct),
             ListaSitio.Viajes => ProcesarViajeAsync(e, tx, ct),
             ListaSitio.Soportes => ProcesarSoporteAsync(e, ct),
             ListaSitio.Reportes => ProcesarReporteAsync(e, ct),
             _ => Task.CompletedTask,
-        };
+        });
+
+        if (control is { UltimaVersion: { } ultima })
+        {
+            var marca = await _db.VersionesSharePointProcesadas.FirstOrDefaultAsync(v => v.Lista == lista.ToString() && v.SpItemId == e.Id, ct);
+            if (marca is null)
+            {
+                _db.VersionesSharePointProcesadas.Add(new VersionSharePointProcesada { Lista = lista.ToString(), SpItemId = e.Id, UltimaVersion = ultima, ActualizadoEn = Ahora });
+            }
+            else if (ultima > marca.UltimaVersion)
+            {
+                marca.UltimaVersion = ultima;
+                marca.ActualizadoEn = Ahora;
+            }
+        }
     }
+
+    /// <summary>Listas que escriben los conductores: cada elemento tiene un dueño (createdBy).</summary>
+    private static readonly HashSet<ListaSitio> ListasConDueno = [ListaSitio.Viajes, ListaSitio.Soportes, ListaSitio.Reportes, ListaSitio.Perfiles];
+
+    private sealed record ControlVersiones(bool Ajenas, decimal? UltimaVersion);
+
+    /// <summary>
+    /// Revisa el historial de versiones desde la última procesada. Las versiones de la aplicación
+    /// (ModificadoPor null, como las escrituras del backend) no cuentan. Cada versión de otro usuario
+    /// se audita una sola vez como EdicionAjenaSharePoint; en un soporte, también como SoporteSospechoso.
+    /// Devuelve null si la lista no tiene dueño o el elemento no tiene creador conocido.
+    /// </summary>
+    private async Task<ControlVersiones?> RevisarVersionesAsync(ListaSitio lista, ElementoSp e, CancellationToken ct)
+    {
+        if (!ListasConDueno.Contains(lista) || e.CreadoPor is not { } creador) return null;
+
+        var claveLista = lista.ToString();
+        var procesada = await _db.VersionesSharePointProcesadas.AsNoTracking()
+            .Where(v => v.Lista == claveLista && v.SpItemId == e.Id)
+            .Select(v => (decimal?)v.UltimaVersion)
+            .FirstOrDefaultAsync(ct) ?? 0m;
+        // Lo que un Administrador ya revisó al liberar el elemento tampoco se vuelve a mirar.
+        var revisada = await _db.ElementosDetenidosSharePoint
+            .Where(d => d.Lista == claveLista && d.SpItemId == e.Id && d.LiberadoEn != null)
+            .MaxAsync(d => (decimal?)d.UltimaVersionAjena, ct) ?? 0m;
+        var desde = Math.Max(procesada, revisada);
+        var nuevas = (await VersionesAsync(lista, e.Id, ct))
+            .Select(v => (Version: v, Numero: NumeroVersion(v.Id)))
+            .Where(v => v.Numero > desde)
+            .OrderBy(v => v.Numero)
+            .ToList();
+        var ajenas = nuevas.Where(v => v.Version.ModificadoPor is { } autor && autor != creador).ToList();
+        if (ajenas.Count == 0)
+        {
+            return new ControlVersiones(false, nuevas.Count > 0 ? nuevas[^1].Numero : null);
+        }
+
+        var conductorCreador = await ConductorIdAsync(creador, ct);
+        foreach (var (version, _) in ajenas)
+        {
+            var clave = new { lista = lista.ToString(), spItemId = e.Id, version = version.Id };
+            var yaAuditada = await _db.Auditoria.AsNoTracking().AnyAsync(a =>
+                a.Accion == AccionesAuditoria.EdicionAjenaSharePoint && EF.Functions.JsonContains(a.Detalle!, JsonSerializer.Serialize(clave)), ct);
+            if (yaAuditada) continue;
+
+            var conductorEditor = await ConductorIdAsync(version.ModificadoPor, ct);
+            await _auditoria.RegistrarAparteAsync(AccionesAuditoria.EdicionAjenaSharePoint, false, null, claveLista, e.Id.ToString(), new
+            {
+                clave.lista, clave.spItemId, clave.version, modificadoEn = version.ModificadoEn,
+                creadoPor = creador, conductorCreador, editadoPor = version.ModificadoPor, conductorEditor,
+            }, ct);
+            if (lista == ListaSitio.Soportes)
+            {
+                await _auditoria.RegistrarAparteAsync(AccionesAuditoria.SoporteSospechoso, false, null, claveLista, e.Id.ToString(), new
+                {
+                    spItemId = e.Id, version = version.Id, conductorId = conductorEditor, duenoId = conductorCreador,
+                    motivo = "Otro usuario editó el soporte.",
+                }, ct);
+            }
+            _log.LogWarning("Edición ajena en {Lista} #{Id} (versión {Version}): no se procesa.", lista, e.Id, version.Id);
+        }
+        await DetenerAsync(lista, e, creador, conductorCreador,
+            ajenas.Select(a => new EdicionAjena(a.Version.Id, a.Version.ModificadoPor!.Value, a.Version.ModificadoEn)).ToList(), ajenas[^1].Numero, ct);
+        return new ControlVersiones(true, null);
+    }
+
+    public const string MensajeDetenido = "Este elemento tiene un cambio que no hiciste. La administración lo está revisando.";
+
+    /// <summary>Campo del backend donde el dueño ve el aviso: MensajeSistema solo existe en Viajes.</summary>
+    public static string CampoAviso(ListaSitio lista) => lista switch
+    {
+        ListaSitio.Soportes => CamposSp.MotivoRechazo,
+        ListaSitio.Perfiles => CamposSp.SaldoTexto,
+        ListaSitio.Reportes => CamposSp.Respuesta,
+        _ => CamposSp.MensajeSistema,
+    };
+
+    /// <summary>
+    /// Deja el elemento en "Elementos detenidos" y le avisa al dueño en el propio elemento. Mientras
+    /// siga detenido, la publicación mantiene el aviso (ver PublicadorSharePoint).
+    /// </summary>
+    private async Task DetenerAsync(ListaSitio lista, ElementoSp e, Guid creador, int? conductorCreador, List<EdicionAjena> ediciones, decimal ultima, CancellationToken ct)
+    {
+        var clave = lista.ToString();
+        var detenido = await _db.ElementosDetenidosSharePoint.FirstOrDefaultAsync(d => d.Lista == clave && d.SpItemId == e.Id && d.LiberadoEn == null, ct);
+        if (detenido is null || detenido.UltimaVersionAjena != ultima)
+        {
+            if (detenido is null)
+            {
+                detenido = new ElementoDetenidoSharePoint { Lista = clave, SpItemId = e.Id, CreadoPor = creador, DetenidoEn = Ahora };
+                _db.ElementosDetenidosSharePoint.Add(detenido);
+                if (conductorCreador is { } id) Encolar(id, "ElementoDetenido");
+            }
+            detenido.Ediciones = JsonSerializer.Serialize(ediciones);
+            detenido.UltimaVersionAjena = ultima;
+        }
+
+        try
+        {
+            await AvisarAsync(lista, e, new Dictionary<string, object?> { [CampoAviso(lista)] = MensajeDetenido }, ct);
+        }
+        catch (SitioViajesException ex) when (!EsTransitorio(ex))
+        {
+            // El elemento queda detenido aunque no se le pueda avisar al dueño.
+            _log.LogWarning(ex, "No se pudo avisar al dueño de {Lista} #{Id}.", lista, e.Id);
+            await _auditoria.RegistrarAparteAsync(AccionesAuditoria.ErrorPublicacionSharePoint, false, null, clave, e.Id.ToString(),
+                new { mensaje = ex.Message, codigo = ex.CodigoHttp }, ct);
+        }
+    }
+
+    /// <summary>Historial del elemento que se está procesando: se pide a SharePoint una sola vez por elemento.</summary>
+    private (ListaSitio Lista, int Id, IReadOnlyList<VersionSp> Versiones)? _versionesEnCurso;
+
+    private async Task<IReadOnlyList<VersionSp>> VersionesAsync(ListaSitio lista, int id, CancellationToken ct)
+    {
+        if (_versionesEnCurso is { } v && v.Lista == lista && v.Id == id) return v.Versiones;
+        var versiones = await _sitio.ListarVersionesAsync(lista, id, ct);
+        _versionesEnCurso = (lista, id, versiones);
+        return versiones;
+    }
+
+    private async Task<int?> ConductorIdAsync(Guid? entraObjectId, CancellationToken ct) =>
+        entraObjectId is null ? null
+            : await _db.Conductores.AsNoTracking().Where(c => c.EntraObjectId == entraObjectId).Select(c => (int?)c.Id).FirstOrDefaultAsync(ct);
+
+    /// <summary>"3.0" → 3.0. Con otro formato no se puede saber qué se revisó: el elemento falla y no se procesa.</summary>
+    private static decimal NumeroVersion(string id) =>
+        decimal.TryParse(id, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var n)
+            ? n : throw new InvalidOperationException($"Versión de SharePoint con formato inesperado: {id}.");
 
     // ------------------------------------------------------------------ auxiliares comunes
 

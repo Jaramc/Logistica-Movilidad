@@ -444,7 +444,7 @@ public sealed partial class SincronizadorSharePoint
     /// <summary>¿Hay alguna versión hecha por un usuario después de la última modificación procesada?</summary>
     private async Task<bool> EditadoPorUsuarioDesdeAsync(int spItemId, DateTime? vistaAnterior, CancellationToken ct)
     {
-        var versiones = await _sitio.ListarVersionesAsync(ListaSitio.Soportes, spItemId, ct);
+        var versiones = await VersionesAsync(ListaSitio.Soportes, spItemId, ct);
         return versiones.Any(v => v.ModificadoPor is not null
             && (vistaAnterior is null || v.ModificadoEn is null || v.ModificadoEn.Value.UtcDateTime > vistaAnterior.Value));
     }

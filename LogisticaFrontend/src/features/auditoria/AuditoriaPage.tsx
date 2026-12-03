@@ -1,17 +1,17 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ACCIONES, obtenerAuditoria } from './auditoriaApi';
+import { ACCIONES, obtenerAuditoria, type FiltroEntidad } from './auditoriaApi';
 import { ApiError } from '../../api/types';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 
 /** Consulta de solo lectura: no hay forma de editar ni borrar registros. */
-export function AuditoriaPage() {
+export function AuditoriaPage({ filtro = null, onQuitarFiltro }: { filtro?: FiltroEntidad | null; onQuitarFiltro?: () => void }) {
   const [pagina, setPagina] = useState(1);
   const [accion, setAccion] = useState('');
   const { data, isLoading, error, isFetching } = useQuery({
-    queryKey: ['auditoria', pagina, accion],
-    queryFn: () => obtenerAuditoria(pagina, accion),
+    queryKey: ['auditoria', pagina, accion, filtro],
+    queryFn: () => obtenerAuditoria(pagina, accion, filtro),
   });
 
   return (
@@ -40,6 +40,24 @@ export function AuditoriaPage() {
           </select>
         </label>
       </div>
+
+      {filtro && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-sm text-blue-900">
+          <span>
+            Solo el elemento <strong>{filtro.entidad} #{filtro.entidadId}</strong>.
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setPagina(1);
+              onQuitarFiltro?.();
+            }}
+          >
+            Ver toda la auditoría
+          </Button>
+        </div>
+      )}
 
       {error && <Alert variant="error">{error instanceof ApiError ? error.getMensajeUsuario() : 'No se pudo consultar la auditoría.'}</Alert>}
 

@@ -29,6 +29,15 @@ public class RechazarSoporteDtoValidator : AbstractValidator<RechazarSoporteDto>
     }
 }
 
+public class LiberarElementoDtoValidator : AbstractValidator<LiberarElementoDto>
+{
+    public LiberarElementoDtoValidator()
+    {
+        const string mensaje = "El comentario es obligatorio (máximo 500 caracteres).";
+        RuleFor(x => x.Comentario).NotEmpty().WithMessage(mensaje).MaximumLength(500).WithMessage(mensaje);
+    }
+}
+
 public class ResponderReporteDtoValidator : AbstractValidator<ResponderReporteDto>
 {
     public ResponderReporteDtoValidator()

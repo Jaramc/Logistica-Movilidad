@@ -19,5 +19,8 @@ public sealed class ConsultaAuditoriaDto
     public DateOnly? Desde { get; init; }
     public DateOnly? Hasta { get; init; }
     public string? Accion { get; init; }
+    /// <summary>Con EntidadId: todo lo auditado de un elemento (p. ej. Entidad=Viajes, EntidadId=12).</summary>
+    public string? Entidad { get; init; }
+    public string? EntidadId { get; init; }
     public Guid? UsuarioId { get; init; }
 }

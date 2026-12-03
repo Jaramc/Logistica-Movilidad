@@ -153,9 +153,19 @@ public sealed class PublicadorSharePoint(
             });
         }
 
-        // Lo último publicado de esos elementos.
         var todos = new List<Destino>(destinos);
         if (destinoPerfil is not null) todos.Add(destinoPerfil);
+
+        // Un elemento detenido por una edición ajena conserva el aviso al dueño hasta que se libere;
+        // al liberarlo cambia el valor (y su hash) y se publica el que corresponde.
+        var detenidos = (await db.ElementosDetenidosSharePoint.AsNoTracking().Where(d => d.LiberadoEn == null)
+            .Select(d => new { d.Lista, d.SpItemId }).ToListAsync(ct)).Select(d => (d.Lista, d.SpItemId)).ToHashSet();
+        foreach (var d in todos.Where(d => detenidos.Contains((d.Lista.ToString(), d.SpItemId))))
+        {
+            d.Campos[SincronizadorSharePoint.CampoAviso(d.Lista)] = SincronizadorSharePoint.MensajeDetenido;
+        }
+
+        // Lo último publicado de esos elementos.
         var claves = todos.Select(d => d.Lista.ToString() + ":" + d.SpItemId).ToHashSet();
         var listas = todos.Select(d => d.Lista.ToString()).Distinct().ToList();
         var ids = todos.Select(d => d.SpItemId).Distinct().ToList();

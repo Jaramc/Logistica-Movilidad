@@ -35,6 +35,8 @@ public class AppDbContext : IdentityDbContext<Usuario, IdentityRole<Guid>, Guid>
     public DbSet<ReporteConductor> ReportesConductor => Set<ReporteConductor>();
     public DbSet<PerfilSharePoint> PerfilesSharePoint => Set<PerfilSharePoint>();
     public DbSet<SyncEstado> SyncEstados => Set<SyncEstado>();
+    public DbSet<VersionSharePointProcesada> VersionesSharePointProcesadas => Set<VersionSharePointProcesada>();
+    public DbSet<ElementoDetenidoSharePoint> ElementosDetenidosSharePoint => Set<ElementoDetenidoSharePoint>();
     public DbSet<PublicacionElemento> PublicacionesElementos => Set<PublicacionElemento>();
     public DbSet<PublicacionPendiente> PublicacionesPendientes => Set<PublicacionPendiente>();
 
@@ -68,6 +70,8 @@ public class AppDbContext : IdentityDbContext<Usuario, IdentityRole<Guid>, Guid>
         modelBuilder.ApplyConfiguration(new ReporteConductorConfiguration());
         modelBuilder.ApplyConfiguration(new PerfilSharePointConfiguration());
         modelBuilder.ApplyConfiguration(new SyncEstadoConfiguration());
+        modelBuilder.ApplyConfiguration(new VersionSharePointProcesadaConfiguration());
+        modelBuilder.ApplyConfiguration(new ElementoDetenidoSharePointConfiguration());
         modelBuilder.ApplyConfiguration(new PublicacionElementoConfiguration());
         modelBuilder.ApplyConfiguration(new PublicacionPendienteConfiguration());
 
