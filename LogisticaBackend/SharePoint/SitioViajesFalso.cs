@@ -68,25 +68,28 @@ public sealed class SitioViajesFalso : ISitioViajes
         }
     }
 
-    /// <summary>Edita campos de un elemento existente (como el conductor desde la app).</summary>
-    public void EditarComo(ListaSitio lista, int id, IReadOnlyDictionary<string, object?> campos)
+    /// <summary>
+    /// Edita campos de un elemento existente (como el conductor desde la app). Por defecto lo edita
+    /// quien lo creó; <paramref name="usuario"/> simula a otra persona.
+    /// </summary>
+    public void EditarComo(ListaSitio lista, int id, IReadOnlyDictionary<string, object?> campos, Guid? usuario = null)
     {
         lock (_candado)
         {
             var e = Obtener(lista, id);
             foreach (var (k, v) in Normalizar(campos)) e.Campos[k] = v;
-            Tocar(e, e.CreadoPor);
+            Tocar(e, usuario ?? e.CreadoPor);
         }
     }
 
-    public void Adjuntar(ListaSitio lista, int id, string nombre, byte[] contenido)
+    public void Adjuntar(ListaSitio lista, int id, string nombre, byte[] contenido, Guid? usuario = null)
     {
         lock (_candado)
         {
             var e = Obtener(lista, id);
             e.Adjuntos.RemoveAll(a => string.Equals(a.Nombre, nombre, StringComparison.OrdinalIgnoreCase));
             e.Adjuntos.Add((nombre, contenido.ToArray()));
-            Tocar(e, e.CreadoPor);
+            Tocar(e, usuario ?? e.CreadoPor);
         }
     }
 

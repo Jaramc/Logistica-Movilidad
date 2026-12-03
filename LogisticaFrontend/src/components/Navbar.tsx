@@ -1,5 +1,5 @@
 import React from 'react';
-import { History, IdCard, LogOut, MessageSquareWarning, Route, ScrollText, Truck, Users } from 'lucide-react';
+import { History, IdCard, LogOut, MessageSquareWarning, Route, ScrollText, ShieldAlert, Truck, Users } from 'lucide-react';
 import type { Vista } from '../features/auth/permisos';
 import { IndicadorSincronizacion } from './IndicadorSincronizacion';
 
@@ -21,6 +21,7 @@ const ETIQUETAS: Record<Vista, { texto: string; icono: React.ReactNode }> = {
   historial: { texto: 'Historial', icono: <History className="w-4 h-4" /> },
   reportes: { texto: 'Reportes', icono: <MessageSquareWarning className="w-4 h-4" /> },
   usuarios: { texto: 'Usuarios', icono: <Users className="w-4 h-4" /> },
+  detenidos: { texto: 'Elementos detenidos', icono: <ShieldAlert className="w-4 h-4" /> },
   auditoria: { texto: 'Auditoría', icono: <ScrollText className="w-4 h-4" /> },
 };
 

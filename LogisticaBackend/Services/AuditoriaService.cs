@@ -49,6 +49,10 @@ public static class AccionesAuditoria
     public const string ReporteConductorRecibido = "ReporteConductorRecibido";
     public const string PerfilSharePointVinculado = "PerfilSharePointVinculado";
     public const string ElementoSharePointEliminado = "ElementoSharePointEliminado";
+    /// <summary>Un usuario editó un elemento de SharePoint que no creó: el cambio no se procesa.</summary>
+    public const string EdicionAjenaSharePoint = "EdicionAjenaSharePoint";
+    /// <summary>Un Administrador revisó las ediciones ajenas de un elemento y lo liberó.</summary>
+    public const string ElementoSharePointLiberado = "ElementoSharePointLiberado";
     public const string ErrorSincronizacionSharePoint = "ErrorSincronizacionSharePoint";
     public const string ErrorPublicacionSharePoint = "ErrorPublicacionSharePoint";
     public const string SoporteAceptado = "SoporteAceptado";

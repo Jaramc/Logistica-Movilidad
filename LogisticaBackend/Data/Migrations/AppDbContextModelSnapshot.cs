@@ -196,6 +196,76 @@ namespace LogisticaBackend.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("LogisticaBackend.Domain.Entities.ElementoDetenidoSharePoint", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("ComentarioLiberacion")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("comentario_liberacion");
+
+                    b.Property<Guid>("CreadoPor")
+                        .HasColumnType("uuid")
+                        .HasColumnName("creado_por");
+
+                    b.Property<DateTime>("DetenidoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("detenido_en");
+
+                    b.Property<string>("Ediciones")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("ediciones");
+
+                    b.Property<DateTime?>("LiberadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("liberado_en");
+
+                    b.Property<Guid?>("LiberadoPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("liberado_por_usuario_id");
+
+                    b.Property<string>("Lista")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("lista");
+
+                    b.Property<DateTime?>("ProcesadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("procesado_en");
+
+                    b.Property<int>("SpItemId")
+                        .HasColumnType("integer")
+                        .HasColumnName("sp_item_id");
+
+                    b.Property<decimal>("UltimaVersionAjena")
+                        .HasPrecision(10, 1)
+                        .HasColumnType("numeric(10,1)")
+                        .HasColumnName("ultima_version_ajena");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Lista", "SpItemId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_elementos_detenidos_vigentes")
+                        .HasFilter("liberado_en IS NULL");
+
+                    b.ToTable("elementos_detenidos_sharepoint", (string)null);
+                });
+
             modelBuilder.Entity("LogisticaBackend.Domain.Entities.ExpedienteViaje", b =>
                 {
                     b.Property<long>("Id")
@@ -1553,6 +1623,31 @@ namespace LogisticaBackend.Data.Migrations
                             Placa = "STW514",
                             Tipo = "Tractomula"
                         });
+                });
+
+            modelBuilder.Entity("LogisticaBackend.Domain.Entities.VersionSharePointProcesada", b =>
+                {
+                    b.Property<string>("Lista")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("lista");
+
+                    b.Property<int>("SpItemId")
+                        .HasColumnType("integer")
+                        .HasColumnName("sp_item_id");
+
+                    b.Property<DateTime>("ActualizadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizado_en");
+
+                    b.Property<decimal>("UltimaVersion")
+                        .HasPrecision(10, 1)
+                        .HasColumnType("numeric(10,1)")
+                        .HasColumnName("ultima_version");
+
+                    b.HasKey("Lista", "SpItemId");
+
+                    b.ToTable("versiones_sharepoint_procesadas", (string)null);
                 });
 
             modelBuilder.Entity("LogisticaBackend.Domain.Entities.Viaje", b =>

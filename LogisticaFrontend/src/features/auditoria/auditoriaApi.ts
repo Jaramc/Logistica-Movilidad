@@ -27,8 +27,18 @@ export const ACCIONES = [
   'UsuarioCreado', 'PasswordTemporalRegenerada', 'RolCambiado', 'UsuarioDesactivado', 'UsuarioActivado', 'PlanillaGuardada', 'ConsolidadoDescargado',
 ];
 
-export function obtenerAuditoria(pagina: number, accion: string): Promise<Pagina<RegistroAuditoria>> {
+/** Un elemento concreto, p. ej. { entidad: 'Viajes', entidadId: '12' } para el elemento 12 de esa lista de SharePoint. */
+export interface FiltroEntidad {
+  entidad: string;
+  entidadId: string;
+}
+
+export function obtenerAuditoria(pagina: number, accion: string, filtro?: FiltroEntidad | null): Promise<Pagina<RegistroAuditoria>> {
   const params = new URLSearchParams({ pagina: String(pagina), tamano: '50' });
   if (accion) params.set('accion', accion);
+  if (filtro) {
+    params.set('entidad', filtro.entidad);
+    params.set('entidadId', filtro.entidadId);
+  }
   return apiClient<Pagina<RegistroAuditoria>>(`/api/auditoria?${params.toString()}`);
 }
