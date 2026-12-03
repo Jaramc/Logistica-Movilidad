@@ -8,11 +8,11 @@ import { codigoTotp } from '../../soporte/totp';
 
 test.use({ rol: 'consulta', semillaPorPrueba: true });
 
-test('regenerar los códigos desde Mi cuenta: pide confirmar, los muestra una vez e invalida los anteriores', async ({ page, api, usuario, guardias, browserName }) => {
+test('regenerar los códigos desde Mi cuenta: pide confirmar, los muestra una vez e invalida los anteriores', async ({ page, api, usuario, guardias, abrirSesion, browserName }) => {
   const yo = usuario('consulta');
-  const entrarCon = async (codigo: string) => {
+  const entrarCon = async (codigo: string, quien = yo) => {
     const c = await ClienteHttp.crear(guardias);
-    expect((await c.login(yo.email, yo.password)).status()).toBe(200);
+    expect((await c.login(quien.email, quien.password)).status()).toBe(200);
     const estado = (await c.loginRecuperacion(codigo)).status();
     await c.cerrar();
     return estado;
@@ -49,13 +49,25 @@ test('regenerar los códigos desde Mi cuenta: pide confirmar, los muestra una ve
   await expect(generar).toBeVisible();
   await expect(lista).toHaveCount(0);
 
-  // También con un código vigente de la app.
-  await page.getByRole('radio', { name: /código de la app/ }).check();
-  await page.getByLabel('Código de 6 dígitos').fill(await codigoTotp(yo.claveTotp, api));
-  await generar.click();
-  const segundos = await leer();
-  expect(await entrarCon(primeros[1]!)).toBe(401);
-  expect(await entrarCon(segundos[9]!)).toBe(200);
+  // También con un código vigente de la app. Con otro usuario, que entra con un código de recuperación: el TOTP de `yo`
+  // ya se usó al iniciar sesión y habría que esperar hasta 30 s por el siguiente.
+  const otro = usuario('consulta', 1);
+  const c = await ClienteHttp.crear(guardias);
+  expect((await c.login(otro.email, otro.password)).status()).toBe(200);
+  expect((await c.loginRecuperacion(otro.codigosRecuperacion[0]!)).status()).toBe(200);
+  const pagina = await abrirSesion('anonimo');
+  await pagina.context().addCookies((await c.http.storageState()).cookies);
+  await c.cerrar();
+  await pagina.goto('/');
+  await irA(pagina, 'Mi cuenta');
+  await pagina.getByRole('radio', { name: /código de la app/ }).check();
+  await pagina.getByLabel('Código de 6 dígitos').fill(await codigoTotp(otro.claveTotp, api));
+  await pagina.getByRole('button', { name: 'Generar códigos nuevos' }).click();
+  const deOtro = pagina.getByRole('list', { name: 'Códigos de recuperación' }).getByRole('listitem');
+  await expect(deOtro).toHaveCount(10);
+  const segundos = (await deOtro.allInnerTexts()).map((t) => t.trim());
+  expect(await entrarCon(otro.codigosRecuperacion[1]!, otro)).toBe(401);
+  expect(await entrarCon(segundos[9]!, otro)).toBe(200);
 });
 
 test.describe('sesiones en la pantalla de Usuarios', () => {
