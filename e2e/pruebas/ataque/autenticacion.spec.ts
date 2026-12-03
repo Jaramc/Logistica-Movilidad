@@ -172,15 +172,11 @@ test('un código de recuperación no sirve dos veces', { tag: '@api' }, async ({
 });
 
 test('H10 · después de usar un código de recuperación, los demás siguen sirviendo', { tag: '@api' }, async ({ usuario, guardias }) => {
-  // H10: UsuarioStore guarda los códigos como hash y sobrescribe ReplaceCodesAsync para aplicar el
-  // hash. RedeemCodeAsync de Identity, al quitar el código usado, llama a ReplaceCodesAsync con los
-  // restantes, que ya son hashes: se guarda el hash del hash y ninguno vuelve a servir (aunque
-  // CountRecoveryCodesAsync siga diciendo que quedan 9).
+  // Corregido: canjear un código volvía a aplicar el hash a los que quedaban y ninguno servía.
   const consulta = usuario('consulta', 1);
-  for (const [i, codigo] of consulta.codigosRecuperacion.slice(1, 3).entries()) {
+  for (const codigo of consulta.codigosRecuperacion.slice(1, 3)) {
     const cliente = await ClienteHttp.crear(guardias);
     expect((await cliente.login(consulta.email, consulta.password)).status()).toBe(200);
-    test.fail(marcarHallazgo && i > 0, 'H10: después del primer código, los demás dejan de servir.');
     expect((await cliente.loginRecuperacion(codigo)).status(), `código ${codigo}`).toBe(200);
   }
 });

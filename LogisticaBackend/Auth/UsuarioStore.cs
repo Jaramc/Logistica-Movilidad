@@ -19,6 +19,10 @@ public class UsuarioStore : UserStore<Usuario, IdentityRole<Guid>, AppDbContext,
 {
     public const string PropositoClaveTotp = "Logistica.Identity.ClaveTotp.v1";
 
+    // Dónde guarda Identity los códigos (constantes privadas de UserStoreBase).
+    private const string ProveedorInternoIdentity = "[AspNetUserStore]";
+    private const string NombreCodigosRecuperacion = "RecoveryCodes";
+
     private readonly IDataProtector _protector;
     private readonly ILogger<UsuarioStore> _logger;
 
@@ -59,8 +63,35 @@ public class UsuarioStore : UserStore<Usuario, IdentityRole<Guid>, AppDbContext,
     public override Task ReplaceCodesAsync(Usuario user, IEnumerable<string> recoveryCodes, CancellationToken cancellationToken = default)
         => base.ReplaceCodesAsync(user, recoveryCodes.Select(HashCodigo), cancellationToken);
 
-    public override Task<bool> RedeemCodeAsync(Usuario user, string code, CancellationToken cancellationToken = default)
-        => base.RedeemCodeAsync(user, HashCodigo(code), cancellationToken);
+    /// <summary>
+    /// Quita solo el código usado y guarda los demás hashes tal como están. No se usa el de la clase base: al
+    /// canjear llama a <see cref="ReplaceCodesAsync"/>, que aplicaría el hash otra vez a los que quedan y los
+    /// dejaría inservibles (H10). Dos canjes simultáneos los resuelve el ConcurrencyStamp del usuario.
+    /// </summary>
+    public override async Task<bool> RedeemCodeAsync(Usuario user, string code, CancellationToken cancellationToken = default)
+    {
+        var guardados = await GetTokenAsync(user, ProveedorInternoIdentity, NombreCodigosRecuperacion, cancellationToken);
+        var hashes = (guardados ?? string.Empty).Split(';', StringSplitOptions.RemoveEmptyEntries).ToList();
+        var recibido = Encoding.ASCII.GetBytes(HashCodigo(code));
+
+        // Compara con todos, sin salir al encontrarlo: el tiempo no dice cuál coincidió.
+        var usado = -1;
+        for (var i = 0; i < hashes.Count; i++)
+        {
+            if (CryptographicOperations.FixedTimeEquals(recibido, Encoding.ASCII.GetBytes(hashes[i])))
+            {
+                usado = i;
+            }
+        }
+        if (usado < 0)
+        {
+            return false;
+        }
+
+        hashes.RemoveAt(usado);
+        await base.ReplaceCodesAsync(user, hashes, cancellationToken);
+        return true;
+    }
 
     public static string NormalizarCodigo(string codigo) =>
         new string(codigo.Where(c => !char.IsWhiteSpace(c)).ToArray()).ToUpperInvariant();
