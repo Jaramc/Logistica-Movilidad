@@ -43,7 +43,7 @@ export default defineConfig({
   globalSetup: './soporte/preparacionGlobal.ts',
   use: {
     baseURL: URL_FRONTEND,
-    ignoreHTTPSErrors: true, // certificado de desarrollo de .NET
+    ignoreHTTPSErrors: true, // certificado autofirmado de levantar.sh
     locale: 'es-CO',
     timezoneId: 'America/Bogota',
     actionTimeout: 15_000,

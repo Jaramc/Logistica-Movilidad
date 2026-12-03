@@ -11,7 +11,7 @@ e2e/bajar.sh             # lo apaga todo y borra e2e/.estado
 |---|---|---|
 | PostgreSQL | `127.0.0.1:5433`, base `logistica_e2e` | perfil `e2e` de `docker-compose.yml`, datos en tmpfs |
 | Backend | `http://127.0.0.1:5199` | `ASPNETCORE_ENVIRONMENT=E2E`, `LogisticaBackend/appsettings.E2E.json` |
-| Frontend | `https://localhost:4173` | `vite preview` del build, certificado de desarrollo de .NET, reenvía `/api` |
+| Frontend | `https://localhost:4173` | `vite preview` del build, certificado autofirmado de cada corrida, reenvía `/api` |
 | Secreto | `e2e/.estado/entorno` | `LOGISTICA_E2E_SECRETO`, nuevo en cada corrida (ignorado por git) |
 
 En el entorno E2E el backend usa el falso de SharePoint en memoria y un falso de Azure Document

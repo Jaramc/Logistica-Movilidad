@@ -81,8 +81,11 @@ else
   docker compose -f "$RAIZ/docker-compose.yml" --profile e2e up -d --wait postgres-e2e
 fi
 
-echo "2/4 Certificado de desarrollo para vite preview"
-dotnet dev-certs https --export-path "$ESTADO/tls/localhost.pem" --format Pem --no-password >/dev/null
+# Autofirmado y de un solo uso: `dotnet dev-certs` lee la clave del Llavero de macOS, que pide permiso y deja el script
+# esperando. No se instala como confiable (Playwright usa ignoreHTTPSErrors); bajar.sh lo borra con e2e/.estado.
+echo "2/4 Certificado autofirmado de localhost para vite preview"
+(umask 077; openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" \
+  -keyout "$ESTADO/tls/localhost.key" -out "$ESTADO/tls/localhost.pem" 2>/dev/null)
 
 if (( COMPILAR )); then
   echo "3/4 Compilando backend (Release) y frontend (build)"
