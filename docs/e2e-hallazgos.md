@@ -9,12 +9,12 @@ pantalla rota), **Baja** (texto, accesibilidad, comodidad).
 
 ## Resumen
 
-Hasta el bloque 6: 28 hallazgos, 1 crítico (corregido), 5 altos, 12 medios y 10 bajos. El resumen final, con la recomendación de qué corregir primero, se completa en el bloque 11.
+Hasta el bloque 7: 34 hallazgos, 1 crítico (corregido), 6 altos, 14 medios y 13 bajos. El resumen final, con la recomendación de qué corregir primero, se completa en el bloque 11.
 
 **Corregido:** H12 (un conductor cambia elementos ajenos), en el PR #24.
 
-**Corregir primero (decidido):** H10 (los códigos de recuperación dejan de servir) y H08 (la cookie sirve después del
-logout).
+**Corregir primero (decidido):** H10 (los códigos de recuperación dejan de servir), H08 (la cookie sirve después del
+logout) y H31 (una imagen de pocos KB agota la memoria del backend).
 
 Para ver por qué falla cada uno: `E2E_VER_HALLAZGOS=1 npx playwright test <archivo> --project=chromium-escritorio`.
 
@@ -50,6 +50,12 @@ Para ver por qué falla cada uno: `E2E_VER_HALLAZGOS=1 npx playwright test <arch
 | H26 | Baja | `POST /api/conductores/{id}/ajustes` con valor 0 (o 0,001). | 422. | 201: queda un movimiento de $0 en la cuenta del conductor. Solo por la API: los ajustes no tienen pantalla. | `ataque/entradas.spec.ts` › H26 |
 | H27 | Baja | Escribir `1e309` en un campo de dinero. | Error o campo vacío. | Queda $ 1.309: se quitan las letras y se usan los dígitos que sobran. | `ataque/formularios.spec.ts` › H27 |
 | H28 | Baja | Origen, destino o nombre con solo espacios invisibles (U+200B, U+2060, U+FEFF, U+3164), por la API o desde la app. | 422 o aviso al conductor, como ya pasa con los espacios normales, U+00A0 y U+3000. | Se aceptan y en el panel se ven vacíos. **Corrección propuesta:** recortar con todos los espacios Unicode, incluidos los invisibles, y rechazar el texto si queda vacío. | `ataque/entradas.spec.ts` › H28 |
+| H29 | Baja | Subir como planilla un PDF con JavaScript, un JPEG truncado, un HTML con firma de JPEG o un archivo de 3 bytes. | 415 antes de llamar a Azure. | Solo se miran los primeros bytes: llegan a Azure (una llamada que se cobra) y, por H11, responden 502. No se guardan. | `ataque/archivos.spec.ts` › H29 |
+| H30 | Baja | `POST /api/Planillas/extraer` con 20 MB. | 413 con el tamaño máximo. | 400 "Uno o más campos no tienen el formato esperado". La interfaz sí lo explica antes de subir: solo se ve por la API. | `ataque/archivos.spec.ts` › H30 |
+| H31 | Alta | Un conductor adjunta un PNG de 17 KB de 12.000 × 12.000 pixeles. | Se rechaza o se lee reducido. | Se decodifica completo (hash de A05 y búsqueda del QR; el expediente también): el backend pasa de unos 330 MB a unos 2.000 MB. Una imagen mayor puede tumbar un servidor pequeño. Por el código, si el proceso muere en la lectura el intento no se cuenta y se repetiría en cada ciclo (no probado). **Corregir primero. Corrección propuesta:** validar ancho y alto con el encabezado de la imagen antes de decodificarla (tope configurable, por ejemplo 8.000 × 8.000) y contar el intento antes de leer, para que un archivo así no se reintente en cada ciclo. | `ataque/archivos.spec.ts` › H31 |
+| H32 | Media | Un soporte con una foto buena y otra inválida o de más de 15 MB. | El conductor se entera de que una foto no entró. | El soporte entra solo con la buena: sin aviso, marca ni auditoría (solo el log). El conductor cree que mandó las dos. | `ataque/archivos.spec.ts` › H32 |
+| H33 | Media | La app adjunta un JPEG truncado, un HTML con firma de JPEG o un PDF con JavaScript. | Se rechaza o queda marcado. | Entra como Leido "sin lectura", sin alerta ni marca (A17 solo sale cuando se agotan los reintentos). El PDF se guarda y se sirve tal cual, con su JavaScript. Aceptarlo exige valor y justificación a mano. | `ataque/archivos.spec.ts` › H33 |
+| H34 | Baja | La app adjunta `factura.html` con firma de JPEG y script. | Se sirve con la extensión del tipo detectado (`.jpg`). | Se sirve como `image/jpeg` y no se ejecuta en el navegador, pero con el nombre `factura.html`: "Guardar como" deja un HTML con script en el equipo del revisor. | `ataque/archivos.spec.ts` › H34 |
 
 ## Pendientes fuera de esta rama
 

@@ -188,6 +188,7 @@ public sealed class SoporteE2EController(
     }
 
     [HttpPost("sitio/{lista}/{id:int}/adjuntos")]
+    [RequestSizeLimit(40 * 1024 * 1024)] // archivos de 20 MB en Base64 (bloque 7)
     public IActionResult Adjuntar(ListaSitio lista, int id, [FromBody] PeticionAdjuntoE2E peticion)
     {
         byte[] contenido;
