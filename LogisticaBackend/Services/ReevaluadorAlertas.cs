@@ -164,7 +164,10 @@ public sealed class ReevaluadorAlertas(
                 s.ValorConductor,
                 // A17: no es un recibo informal (esos no se leen) y se agotaron los intentos sin lectura.
                 s.Tipo != TipoSoporte.ReciboInformal && s.Estado != EstadoSoporte.Recibido
-                    && s.FuenteLectura == FuenteLectura.Ninguna && s.IntentosLectura >= LecturaSoportes.LectorSoportes.MaximoIntentos))
+                    && s.FuenteLectura == FuenteLectura.Ninguna && s.IntentosLectura >= LecturaSoportes.LectorSoportes.MaximoIntentos
+                    // O una de sus fotos agotó los intentos de abrirse (H31): aplica a cualquier tipo.
+                    || s.Estado != EstadoSoporte.Recibido
+                        && s.Archivos.Any(a => db.AperturasImagen.Any(x => x.Sha256 == a.Sha256 && x.Intentos >= AperturaImagen.MaximoIntentos))))
             .ToListAsync(ct))
             .Select(s => s with
             {

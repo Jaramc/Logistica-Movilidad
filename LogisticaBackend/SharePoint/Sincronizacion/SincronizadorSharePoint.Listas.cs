@@ -188,7 +188,8 @@ public sealed partial class SincronizadorSharePoint
         }
         if (guardados.Count == 0)
         {
-            await AvisarViajeAsync(e, "La foto de la planilla no es válida. Usa JPG, PNG, HEIC o PDF de hasta 15 MB.", ct);
+            await AvisarViajeAsync(e, _hayImagenDemasiadoGrande ? MensajeImagenDemasiadoGrande
+                : "La foto de la planilla no es válida. Usa JPG, PNG, HEIC o PDF de hasta 15 MB.", ct);
             return;
         }
 
@@ -340,7 +341,8 @@ public sealed partial class SincronizadorSharePoint
         }
         if (guardados.Count == 0)
         {
-            await RechazarSoporteAsync(e, "La foto no es válida. Usa JPG, PNG, HEIC o PDF de hasta 15 MB.", ct);
+            await RechazarSoporteAsync(e, _hayImagenDemasiadoGrande ? MensajeImagenDemasiadoGrande
+                : "La foto no es válida. Usa JPG, PNG, HEIC o PDF de hasta 15 MB.", ct);
             return;
         }
 

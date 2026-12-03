@@ -60,6 +60,9 @@ public sealed partial class SincronizadorSharePoint
     /// <summary>Soportes que se leen como máximo por ciclo (cada lectura puede ir a Azure).</summary>
     public const int LecturasPorCiclo = 50;
 
+    private readonly AperturaImagenes _aperturas;
+    private readonly ImagenesOptions _imagenes;
+
     // Cachés del ciclo (el sincronizador es scoped: uno por ciclo).
     private readonly Dictionary<Guid, Conductor?> _conductores = [];
 
@@ -67,11 +70,16 @@ public sealed partial class SincronizadorSharePoint
     private readonly Dictionary<string, long> _phashPorSha = [];
     private Dictionary<int, string>? _placasPorItem;
 
+    /// <summary>Alguno de los adjuntos del elemento en curso se descartó por pasar del tope de megapixeles.</summary>
+    private bool _hayImagenDemasiadoGrande;
+
     public SincronizadorSharePoint(AppDbContext db, ISitioViajes sitio, IAlmacenArchivos almacen, IPlanillaOcrService ocr,
         ICuentaConductorService cuenta, IAuditoriaService auditoria, IValidator<AbrirViajeDto> validadorViaje,
         IOptions<LiquidacionesOptions> reglas, TimeProvider reloj, ILogger<SincronizadorSharePoint> log, LectorSoportes lector,
-        PublicadorSharePoint publicador, IReevaluadorAlertas alertas)
+        PublicadorSharePoint publicador, IReevaluadorAlertas alertas, AperturaImagenes aperturas, IOptions<ImagenesOptions> imagenes)
     {
+        _aperturas = aperturas;
+        _imagenes = imagenes.Value;
         _alertas = alertas;
         _lector = lector;
         _publicador = publicador;
@@ -201,6 +209,7 @@ public sealed partial class SincronizadorSharePoint
     /// <param name="liberadoId">Fila de elementos_detenidos que se procesa tras liberarla; se marca en la misma transacción.</param>
     private async Task<(string Mensaje, bool Transitorio)?> ProcesarEnTransaccionAsync(ListaSitio lista, ElementoSp elemento, CancellationToken ct, long? liberadoId = null)
     {
+        _hayImagenDemasiadoGrande = false;
         _versionesEnCurso = null; // el historial se vuelve a pedir para cada elemento y cada ciclo
         await using var transaccion = await _db.Database.BeginTransactionAsync(ct);
         try
@@ -508,6 +517,8 @@ public sealed partial class SincronizadorSharePoint
 
     public const string MensajeNombresRepetidos = "Hay fotos con el mismo nombre. Quita la repetida y vuelve a guardar.";
 
+    public const string MensajeImagenDemasiadoGrande = "La imagen es demasiado grande. Toma la foto con menos resolución.";
+
     /// <summary>Descarga un adjunto y lo guarda en el almacén. Null si el contenido no es un tipo permitido.</summary>
     private async Task<(string Nombre, ArchivoAlmacenado Archivo)?> GuardarAdjuntoAsync(
         ListaSitio lista, int spItemId, string nombre, string codigoConductor, int viajeId, CancellationToken ct)
@@ -518,16 +529,37 @@ public sealed partial class SincronizadorSharePoint
             var archivo = await _almacen.GuardarAsync(codigoConductor, viajeId, contenido, ct);
             if (HashPerceptual.EsImagen(archivo.ContentType) && !_phashPorSha.ContainsKey(archivo.Sha256))
             {
-                await using var guardado = _almacen.Abrir(archivo.RutaRelativa);
-                using var memoria = new MemoryStream();
-                await guardado.CopyToAsync(memoria, ct);
-                if (HashPerceptual.Calcular(memoria.ToArray()) is { } phash) _phashPorSha[archivo.Sha256] = phash;
+                if (await HashAsync(archivo, ct) is { } phash) _phashPorSha[archivo.Sha256] = phash;
             }
             return (nombre, archivo);
         }
         catch (ArchivoNoPermitidoException ex)
         {
             _log.LogWarning("Adjunto descartado en {Lista} #{Id}: {Motivo}", lista, spItemId, ex.Message);
+            _hayImagenDemasiadoGrande |= ex is ImagenDemasiadoGrandeException;
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// dHash de la foto, o null. El intento se cuenta antes de abrirla (H31). Si falla, el soporte entra sin hash:
+    /// el lector vuelve a intentar abrirla y, al agotar los intentos, deja la alerta.
+    /// </summary>
+    private async Task<long?> HashAsync(ArchivoAlmacenado archivo, CancellationToken ct)
+    {
+        try
+        {
+            return await _aperturas.AbrirAsync(archivo.Sha256, async () =>
+            {
+                await using var guardado = _almacen.Abrir(archivo.RutaRelativa);
+                using var memoria = new MemoryStream();
+                await guardado.CopyToAsync(memoria, ct);
+                return HashPerceptual.Calcular(memoria.ToArray(), _imagenes);
+            }, ct);
+        }
+        catch (Exception ex) when (!(ex is OperationCanceledException && ct.IsCancellationRequested))
+        {
+            _log.LogWarning(ex, "No se pudo calcular el hash perceptual de {Sha256}.", archivo.Sha256);
             return null;
         }
     }

@@ -28,7 +28,11 @@ Para reportar una vulnerabilidad, escriba al responsable técnico del proyecto. 
 | TOTP propio (`TotpSinReutilizacionProvider`): ±30 s y **sin reutilización** | Se guarda el último time-step aceptado por usuario. Un código interceptado no sirve una segunda vez. El `ConcurrencyStamp` impide aceptar el mismo código en dos peticiones simultáneas. |
 | Clave TOTP **cifrada con ASP.NET Data Protection** | Un volcado de la base de datos no permite generar códigos. Ver la sección 4. |
 | 10 códigos de recuperación, mostrados una vez y guardados como **hash SHA-256** | Identity los guarda en texto plano por defecto. |
-| Security stamp revalidado cada ≤ 5 min (configurable) | Desactivar, cambiar el rol, reiniciar el 2FA o generar una contraseña temporal cierra las sesiones abiertas. |
+| Regenerar los códigos (Mi cuenta) pide de nuevo la contraseña o un TOTP vigente; los fallos cuentan para el bloqueo | Con una sesión abierta y ajena no basta. Los anteriores dejan de servir y queda auditado, también el intento fallido. |
+| **Sesiones revocables** (`sesiones_usuario`): el id de la sesión (128 bits aleatorios) va en la cookie cifrada y se comprueba en cada petición | Cerrar sesión revoca la actual, y una copia de la cookie deja de servir. Desactivar, cambiar el rol, reiniciar el 2FA, generar una contraseña temporal o cambiar la contraseña revoca las del usuario en la siguiente petición (al cambiar la propia contraseña se conserva la actual). El Administrador las ve y las cierra en Usuarios, con auditoría. |
+| Caché de 5 s de las sesiones vigentes, en la memoria del proceso; revocar la vacía al instante | No consulta la base en cada petición. Con **varias instancias** de la API, las otras tardarían hasta 5 s en enterarse. |
+| De cada sesión se guarda la red (IPv4 /24, IPv6 /48) y el navegador y sistema; se borran 30 días después de vencer o revocarse | Datos mínimos para reconocer una sesión ajena. |
+| Security stamp revalidado cada ≤ 5 min (configurable) | Segunda capa: los mismos cambios también lo rotan. |
 | **Contraseña temporal** de 24 h y un solo uso | El administrador la entrega por un canal seguro. Si vence o ya se usó, el login falla con el mensaje genérico y el administrador ve "vencida o usada" y genera otra. El usuario queda "pendiente de activación" hasta configurar el 2FA. |
 
 ### Autorización
@@ -67,6 +71,7 @@ Como la sesión es una cookie, todo POST, PUT, PATCH y DELETE (el login incluido
   Las respuestas son 429 con `Retry-After`.
 - **IP real:** `ForwardedHeaders` solo confía en loopback y en `Proxy:ProxiesConocidos`.
 - **Tamaño:** 1 MB global (Kestrel y FormOptions) y 10 MB solo en `POST /api/planillas/extraer`. Cada archivo se verifica por magic bytes (`%PDF-`, PNG, JPEG), además del MIME y la extensión. El nombre original solo se usa, sanitizado, para mostrarlo.
+- **Imágenes:** un archivo de pocos KB puede declarar cientos de megapixeles y agotar la memoria. El encabezado se revisa antes de decodificar (`Imagenes:MaxMegapixeles`, 120, para el JPEG normal; `Imagenes:MaxMegapixelesSinEscalado`, 40, para el PNG y el JPEG progresivo, que piden más memoria) y las fotos se decodifican ya reducidas (`ImagenSegura`), una sola a la vez en todo el backend. Cada apertura se cuenta antes en `aperturas_imagen`: al tercer intento sin terminar, la imagen no se vuelve a abrir y el soporte queda con la alerta A17.
 - **Encabezados de la API:**
   - `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` y `Referrer-Policy: no-referrer`;
   - `Permissions-Policy` restrictiva y CSP `default-src 'none'; frame-ancestors 'none'`;

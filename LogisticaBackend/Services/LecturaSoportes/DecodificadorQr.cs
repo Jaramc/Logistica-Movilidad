@@ -1,3 +1,4 @@
+using LogisticaBackend.Configuration;
 using SkiaSharp;
 using ZXing;
 using ZXing.Common;
@@ -10,30 +11,22 @@ namespace LogisticaBackend.Services.LecturaSoportes;
 /// </summary>
 public static class DecodificadorQr
 {
-    /// <summary>Las fotos de teléfono se reducen a este lado máximo si el primer intento no encuentra nada.</summary>
-    private const int LadoReducido = 1600;
+    /// <summary>Lados máximos en que se busca, en orden. Nunca se abre la foto a más resolución que la última (H31).</summary>
+    private static readonly int[] Lados = [2000, 4000];
 
     public static bool PuedeLeer(string contentType) => contentType is "image/jpeg" or "image/png";
 
-    /// <summary>Texto del primer QR encontrado, o null.</summary>
-    public static string? Leer(byte[] imagen)
+    /// <summary>Texto del primer QR encontrado, o null (también si la imagen pasa del tope de megapixeles).</summary>
+    public static string? Leer(byte[] imagen, ImagenesOptions? topes = null)
     {
-        // SKBitmap.Decode lanza si no hay códec; se pregunta antes para devolver null con bytes que no son imagen.
-        using var datos = new SKMemoryStream(imagen);
-        using var codec = SKCodec.Create(datos);
-        if (codec is null) return null;
-        using var bitmap = SKBitmap.Decode(codec);
-        if (bitmap is null) return null;
-
-        var texto = Decodificar(bitmap);
-        if (texto is not null) return texto;
-
-        // Un QR pequeño en una foto grande a veces se encuentra mejor con la imagen reducida.
-        var lado = Math.Max(bitmap.Width, bitmap.Height);
-        if (lado <= LadoReducido) return null;
-        var escala = (float)LadoReducido / lado;
-        using var reducida = bitmap.Resize(new SKImageInfo((int)(bitmap.Width * escala), (int)(bitmap.Height * escala)), new SKSamplingOptions(SKFilterMode.Linear));
-        return reducida is null ? null : Decodificar(reducida);
+        foreach (var lado in Lados)
+        {
+            using var bitmap = ImagenSegura.Decodificar(imagen, lado, topes);
+            if (bitmap is null) return null;
+            if (Decodificar(bitmap) is { } texto) return texto;
+            if (Math.Max(bitmap.Width, bitmap.Height) < lado) return null; // ya era la imagen completa
+        }
+        return null;
     }
 
     private static string? Decodificar(SKBitmap bitmap)

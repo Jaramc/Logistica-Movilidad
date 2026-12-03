@@ -72,14 +72,16 @@ public static class ConfiguracionIdentidad
         services.AddOptions<SecurityStampValidatorOptions>().Configure<IOptions<SeguridadOptions>>((o, seg) =>
         {
             o.ValidationInterval = seg.Value.IntervaloValidacionSesion;
-            // Al reconstruir la sesión tras validar el stamp, se conserva el claim de MFA.
+            // Al reconstruir la sesión tras validar el stamp, se conservan los claims de MFA y de la sesión.
             o.OnRefreshingPrincipal = ctx =>
             {
-                var amr = ctx.CurrentPrincipal?.FindFirst(ClaimsSeguridad.Amr);
-                if (amr is not null && ctx.NewPrincipal?.Identity is ClaimsIdentity nueva
-                    && !nueva.HasClaim(ClaimsSeguridad.Amr, amr.Value))
+                foreach (var tipo in new[] { ClaimsSeguridad.Amr, ClaimsSeguridad.IdSesion })
                 {
-                    nueva.AddClaim(new Claim(ClaimsSeguridad.Amr, amr.Value));
+                    var claim = ctx.CurrentPrincipal?.FindFirst(tipo);
+                    if (claim is not null && ctx.NewPrincipal?.Identity is ClaimsIdentity nueva && !nueva.HasClaim(tipo, claim.Value))
+                    {
+                        nueva.AddClaim(new Claim(tipo, claim.Value));
+                    }
                 }
                 return Task.CompletedTask;
             };
@@ -100,17 +102,26 @@ public static class ConfiguracionIdentidad
             o.Events.OnRedirectToLogout = ctx => { ctx.Response.StatusCode = StatusCodes.Status204NoContent; return Task.CompletedTask; };
             o.Events.OnRedirectToReturnUrl = ctx => { ctx.Response.StatusCode = StatusCodes.Status204NoContent; return Task.CompletedTask; };
 
-            o.Events.OnSigningIn = ctx =>
+            o.Events.OnSigningIn = async ctx =>
             {
                 ctx.Properties.IsPersistent = false; // cookie de sesión: se borra al cerrar el navegador
                 var ahora = ctx.HttpContext.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow();
-                ctx.Properties.Items.TryAdd(ClaimsSeguridad.ItemInicioSesion, ahora.ToString("O", CultureInfo.InvariantCulture));
-                return Task.CompletedTask;
+                // RefreshSignInAsync reutiliza las propiedades de la cookie: si ya traen el inicio, es la misma sesión.
+                var esNueva = ctx.Properties.Items.TryAdd(ClaimsSeguridad.ItemInicioSesion, ahora.ToString("O", CultureInfo.InvariantCulture));
+                await AsignarIdSesionAsync(ctx, esNueva);
             };
 
             o.Events.OnValidatePrincipal = async ctx =>
             {
                 if (SesionExcedeDuracionMaxima(ctx, seguridad.DuracionMaximaSesion))
+                {
+                    ctx.RejectPrincipal();
+                    await ctx.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+                    return;
+                }
+                var sesiones = ctx.HttpContext.RequestServices.GetRequiredService<SesionesUsuario>();
+                if (LeerSesion(ctx.Principal) is not { } sesion
+                    || !await sesiones.EsValidaAsync(sesion.Id, sesion.UsuarioId, ctx.HttpContext.RequestAborted))
                 {
                     ctx.RejectPrincipal();
                     await ctx.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
@@ -133,8 +144,39 @@ public static class ConfiguracionIdentidad
 
         services.AddAuthorization(Politicas.Registrar);
         services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<CacheSesiones>();
+        services.AddScoped<SesionesUsuario>();
+        services.AddHostedService<LimpiezaSesionesWorker>();
 
         return services;
+    }
+
+    /// <summary>Id de la sesión y su usuario, o null si la cookie no los trae (p. ej. es anterior a las sesiones revocables).</summary>
+    public static (Guid Id, Guid UsuarioId)? LeerSesion(ClaimsPrincipal? principal) =>
+        Guid.TryParse(principal?.FindFirstValue(ClaimsSeguridad.IdSesion), out var id)
+        && Guid.TryParse(principal?.FindFirstValue(ClaimTypes.NameIdentifier), out var usuarioId)
+            ? (id, usuarioId)
+            : null;
+
+    private static async Task AsignarIdSesionAsync(CookieSigningInContext ctx, bool esNueva)
+    {
+        var identidad = (ClaimsIdentity)ctx.Principal!.Identity!;
+        var sesiones = ctx.HttpContext.RequestServices.GetRequiredService<SesionesUsuario>();
+        var anterior = LeerSesion((await ctx.HttpContext.AuthenticateAsync(IdentityConstants.ApplicationScheme)).Principal);
+
+        Guid id;
+        if (!esNueva && anterior is { } actual)
+        {
+            id = actual.Id;
+        }
+        else
+        {
+            // El navegador pierde la cookie anterior al entrar de nuevo: su sesión no debe quedar viva.
+            if (anterior is { } vieja) await sesiones.RevocarAsync(vieja.Id, vieja.UsuarioId);
+            id = await sesiones.CrearAsync(Guid.Parse(identidad.FindFirst(ClaimTypes.NameIdentifier)!.Value), ctx.HttpContext);
+        }
+        if (identidad.FindFirst(ClaimsSeguridad.IdSesion) is { } sobrante) identidad.RemoveClaim(sobrante);
+        identidad.AddClaim(new Claim(ClaimsSeguridad.IdSesion, id.ToString()));
     }
 
     private static void ConfigurarCookieSegura(CookieBuilder cookie, string nombre)

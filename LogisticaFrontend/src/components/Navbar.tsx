@@ -1,5 +1,5 @@
 import React from 'react';
-import { History, IdCard, LogOut, MessageSquareWarning, Route, ScrollText, ShieldAlert, Truck, Users } from 'lucide-react';
+import { History, IdCard, LogOut, MessageSquareWarning, Route, ScrollText, ShieldAlert, Truck, UserCog, Users } from 'lucide-react';
 import type { Vista } from '../features/auth/permisos';
 import { IndicadorSincronizacion } from './IndicadorSincronizacion';
 
@@ -23,6 +23,7 @@ const ETIQUETAS: Record<Vista, { texto: string; icono: React.ReactNode }> = {
   usuarios: { texto: 'Usuarios', icono: <Users className="w-4 h-4" /> },
   detenidos: { texto: 'Elementos detenidos', icono: <ShieldAlert className="w-4 h-4" /> },
   auditoria: { texto: 'Auditoría', icono: <ScrollText className="w-4 h-4" /> },
+  cuenta: { texto: 'Mi cuenta', icono: <UserCog className="w-4 h-4" /> },
 };
 
 /** El menú solo muestra lo que el rol puede usar. Es comodidad: el backend valida cada petición. */

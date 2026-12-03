@@ -25,7 +25,7 @@ async function viajeDecidido(page: Page, panel: ApiPanel, ...[c, api]: [Paramete
   await page.goto('/');
 }
 
-test('sin violaciones graves: inicio de sesión, bandeja, Resumen, Conciliación y Auditoría', async ({ page, api, guardias, conductor, abrirSesion }) => {
+test('sin violaciones graves: inicio de sesión, bandeja, Resumen, Conciliación, Auditoría y Mi cuenta', async ({ page, api, guardias, conductor, abrirSesion }) => {
   const anonimo = await abrirSesion('anonimo');
   await anonimo.goto('/');
   await expect(anonimo.getByLabel('Correo')).toBeVisible();
@@ -41,6 +41,9 @@ test('sin violaciones graves: inicio de sesión, bandeja, Resumen, Conciliación
   await irA(page, 'Auditoría');
   await expect(page.getByRole('row').nth(1)).toBeVisible();
   expect.soft(await graves(page), 'Auditoría').toEqual([]);
+  await irA(page, 'Mi cuenta');
+  await expect(page.getByRole('heading', { name: 'Mi cuenta' })).toBeVisible();
+  expect.soft(await graves(page), 'Mi cuenta').toEqual([]);
 });
 
 for (const pantalla of ['Soportes', 'Alertas', 'Conductores'] as const) {

@@ -44,3 +44,22 @@ export const regenerarPasswordTemporal = (id: string) =>
 
 export const reiniciar2fa = (id: string) =>
   apiClient<Usuario>(`/api/usuarios/${encodeURIComponent(id)}/reiniciar-2fa`, { method: 'POST' });
+
+export interface SesionUsuario {
+  id: string;
+  creadaEn: string;
+  ultimoUsoEn: string;
+  /** Abreviada: solo la red. */
+  ip: string | null;
+  agente: string | null;
+  esActual: boolean;
+}
+
+export const listarSesiones = (id: string) => apiClient<SesionUsuario[]>(`/api/usuarios/${encodeURIComponent(id)}/sesiones`);
+
+export const cerrarSesionDe = (id: string, sesionId: string) =>
+  apiClient<void>(`/api/usuarios/${encodeURIComponent(id)}/sesiones/${encodeURIComponent(sesionId)}/cerrar`, { method: 'POST' });
+
+/** Todas, menos la propia con la que se pide. */
+export const cerrarSesionesDe = (id: string) =>
+  apiClient<void>(`/api/usuarios/${encodeURIComponent(id)}/sesiones/cerrar`, { method: 'POST' });

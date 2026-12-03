@@ -25,3 +25,6 @@ public sealed record UsuarioCreadoDto(UsuarioDto Usuario, string PasswordTempora
 public sealed record CambiarRolDto(string Rol);
 
 public sealed record CambiarEstadoDto(bool Activo);
+
+/// <summary>Sesión abierta. La IP y el agente van abreviados.</summary>
+public sealed record SesionUsuarioDto(Guid Id, DateTime CreadaEn, DateTime UltimoUsoEn, string? Ip, string? Agente, bool EsActual);

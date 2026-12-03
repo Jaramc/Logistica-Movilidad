@@ -438,4 +438,164 @@ public class LecturaSoportesIntegracionTests
         (await SoporteAsync(nuevo)).Estado.ShouldBe(EstadoSoporte.Leido);       // el de menos intentos primero, aunque sea posterior
         (await SoporteAsync(atascado)).Estado.ShouldBe(EstadoSoporte.Recibido);
     }
+
+    // ------------------------------------------------------------------ H31
+
+    [Fact]
+    public async Task ImagenEnorme_SeRechazaConUnMensajeClaroYNoSeGuarda()
+    {
+        var (oid, _, viajeItem) = await ViajeAsync();
+        var bomba = ImagenesQr.PngEnorme(12_000, 12_000);
+        var item = Soporte_(oid, viajeItem, "ReciboPOS", 5_000m, bomba);
+
+        await CicloAsync();
+
+        (await DbAsync(db => db.Soportes.CountAsync(s => s.SpItemId == item))).ShouldBe(0);
+        var sha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bomba));
+        (await DbAsync(db => db.SoporteArchivos.CountAsync(a => a.Sha256 == sha))).ShouldBe(0);
+        var elemento = (await _sitio.LeerElementoAsync(ListaSitio.Soportes, item))!;
+        elemento.Campos[CamposSp.EstadoSistema].ShouldBe("Rechazado");
+        elemento.Campos[CamposSp.MotivoRechazo].ShouldBe(SincronizadorSharePoint.MensajeImagenDemasiadoGrande);
+    }
+
+    [Fact]
+    public async Task Foto108Megapixeles_SeAceptaYSeLeePorSuQr()
+    {
+        var (oid, _, viajeItem) = await ViajeAsync();
+        var foto = ImagenesQr.FotoGrandeConQr(ImagenesQr.TextoConClaves(total: 18_700m, cufe: ImagenesQr.Cufe("qr-108mp")),
+            12_000, 9_000, SkiaSharp.SKEncodedImageFormat.Jpeg);
+        var item = Soporte_(oid, viajeItem, "FacturaElectronica", 18_700m, foto);
+
+        await CicloAsync();
+
+        var s = await SoporteAsync(item);
+        s.Estado.ShouldBe(EstadoSoporte.Leido);
+        s.FuenteLectura.ShouldBe(FuenteLectura.QR);
+        var archivo = await DbAsync(db => db.SoporteArchivos.AsNoTracking().SingleAsync(a => a.SoporteId == s.Id));
+        archivo.PHash.ShouldNotBeNull();
+        (await DbAsync(db => db.AperturasImagen.AnyAsync(a => a.Sha256 == archivo.Sha256))).ShouldBeFalse(); // se abrió bien
+    }
+
+    [Fact]
+    public async Task AbrirLaFotoFalla_ElIntentoYaEstabaContadoYAlTerceroQuedaConAlertaSinVolverALeerse()
+    {
+        var (item, almacen) = await SoporteConFotoQueFallaAsync();
+
+        for (var intento = 1; intento <= AperturaImagen.MaximoIntentos; intento++)
+        {
+            (await SoporteAsync(item)).Estado.ShouldBe(EstadoSoporte.Recibido);
+            await LeerConAsync(almacen);
+            almacen.IntentosAlAbrir.Count.ShouldBe(intento);
+            almacen.IntentosAlAbrir[^1].ShouldBe(intento); // otra conexión ya lo veía al abrir
+        }
+
+        var s = await SoporteAsync(item);
+        s.Estado.ShouldBe(EstadoSoporte.Leido);
+        s.FuenteLectura.ShouldBe(FuenteLectura.Ninguna);
+        s.IntentosLectura.ShouldBe(1); // el de Azure es otro contador
+        (await CodigosAsync(item)).ShouldContain("A17");
+
+        await LeerConAsync(almacen);
+        almacen.IntentosAlAbrir.Count.ShouldBe(AperturaImagen.MaximoIntentos); // no se vuelve a abrir
+    }
+
+    /// <summary>El proceso murió tres veces al abrir la foto: solo quedó la cuenta.</summary>
+    [Fact]
+    public async Task TresCaidasDelProceso_ElSoporteSeCierraConAlertaSinAbrirLaFoto()
+    {
+        var (item, almacen) = await SoporteConFotoQueFallaAsync();
+        await AgotarAsync(almacen.Sha256);
+
+        await LeerConAsync(almacen);
+
+        almacen.IntentosAlAbrir.ShouldBeEmpty();
+        (await SoporteAsync(item)).Estado.ShouldBe(EstadoSoporte.Leido);
+        (await CodigosAsync(item)).ShouldContain("A17");
+    }
+
+    /// <summary>El proceso murió al calcular el hash, antes de que el soporte existiera en la base.</summary>
+    [Fact]
+    public async Task TresCaidasEnLaIngesta_ElSoporteEntraSinHashYConAlerta()
+    {
+        var (oid, _, viajeItem) = await ViajeAsync();
+        var foto = ImagenesQr.FotoSinQr();
+        await AgotarAsync(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(foto)));
+        var item = Soporte_(oid, viajeItem, "ReciboPOS", 5_000m, foto);
+
+        await CicloAsync();
+
+        var s = await SoporteAsync(item);
+        s.Estado.ShouldBe(EstadoSoporte.Leido);
+        s.FuenteLectura.ShouldBe(FuenteLectura.Ninguna);
+        (await DbAsync(db => db.SoporteArchivos.AsNoTracking().SingleAsync(a => a.SoporteId == s.Id))).PHash.ShouldBeNull();
+        (await CodigosAsync(item)).ShouldContain("A17");
+    }
+
+    /// <summary>Una sola imagen a la vez en todo el backend, y esperar el turno no gasta intentos.</summary>
+    [Fact]
+    public async Task Aperturas_DeUnaEnUna()
+    {
+        var aperturas = _fabrica.Services.GetRequiredService<LogisticaBackend.Services.AperturaImagenes>();
+        var (abiertas, maximo) = (0, 0);
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(i => aperturas.AbrirAsync(
+            Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(BitConverter.GetBytes(31_000 + i % 2))), async () =>
+            {
+                maximo = Math.Max(maximo, Interlocked.Increment(ref abiertas));
+                await Task.Delay(20);
+                return Interlocked.Decrement(ref abiertas);
+            }, CancellationToken.None)));
+        maximo.ShouldBe(1);
+    }
+
+    private Task<int> AgotarAsync(string sha256) => DbAsync(db =>
+    {
+        db.AperturasImagen.Add(new AperturaImagen { Sha256 = sha256, Intentos = AperturaImagen.MaximoIntentos });
+        return db.SaveChangesAsync();
+    });
+
+    /// <summary>Soporte en Recibido (Azure falló una vez) y un almacén que falla al abrir su foto.</summary>
+    private async Task<(int Item, AlmacenQueFalla Almacen)> SoporteConFotoQueFallaAsync(
+        [System.Runtime.CompilerServices.CallerMemberName] string prueba = "")
+    {
+        var (oid, _, viajeItem) = await ViajeAsync();
+        _azure.FallarSiempre = new Azure.RequestFailedException(503, "No disponible");
+        int item;
+        try
+        {
+            item = Soporte_(oid, viajeItem, "ReciboPOS", 5_000m, ImagenesQr.FotoSinQr(prueba));
+            await CicloAsync();
+        }
+        finally
+        {
+            _azure.FallarSiempre = null;
+        }
+        var s = await SoporteAsync(item);
+        s.Estado.ShouldBe(EstadoSoporte.Recibido);
+        var archivo = await DbAsync(db => db.SoporteArchivos.AsNoTracking().SingleAsync(a => a.SoporteId == s.Id));
+        return (item, new AlmacenQueFalla(_fabrica.Services, archivo.RutaAlmacen, archivo.Sha256));
+    }
+
+    private Task LeerConAsync(AlmacenQueFalla almacen) => Sembrador.EnScopeAsync(_fabrica, sp =>
+        ActivatorUtilities.CreateInstance<LectorSoportes>(sp, almacen).LeerPendientesAsync(50));
+
+    /// <summary>Falla al abrir una foto y anota cuántos intentos veía en ese momento otra conexión a la base.</summary>
+    private sealed class AlmacenQueFalla(IServiceProvider servicios, string ruta, string sha256) : LogisticaBackend.Interfaces.IAlmacenArchivos
+    {
+        private readonly LogisticaBackend.Interfaces.IAlmacenArchivos _real = servicios.GetRequiredService<LogisticaBackend.Interfaces.IAlmacenArchivos>();
+
+        public string Sha256 => sha256;
+
+        public List<int> IntentosAlAbrir { get; } = [];
+
+        public Task<LogisticaBackend.Interfaces.ArchivoAlmacenado> GuardarAsync(string codigoConductor, int viajeId, Stream contenido,
+            CancellationToken cancellationToken = default) => _real.GuardarAsync(codigoConductor, viajeId, contenido, cancellationToken);
+
+        public Stream Abrir(string rutaRelativa)
+        {
+            if (rutaRelativa != ruta) return _real.Abrir(rutaRelativa);
+            using var scope = servicios.CreateScope();
+            IntentosAlAbrir.Add(scope.ServiceProvider.GetRequiredService<AppDbContext>().AperturasImagen.Where(a => a.Sha256 == sha256).Select(a => a.Intentos).Single());
+            throw new IOException("Foto ilegible (prueba).");
+        }
+    }
 }

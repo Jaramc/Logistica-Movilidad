@@ -64,6 +64,26 @@ export function pngEnorme(lado: number): Buffer {
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), trozo('IHDR', ihdr), trozo('IDAT', deflateSync(filas, { level: 9 })), trozo('IEND', Buffer.alloc(0))]);
 }
 
+/** JPEG liso y válido, de un bit por bloque y recorrido (igual que ImagenesQr.JpegLiso del backend). */
+export function jpegLiso(ancho: number, alto: number, progresivo: boolean): Buffer {
+  const segmento = (marca: number, datos: number[]) => Buffer.from([0xff, marca, (datos.length + 2) >> 8, (datos.length + 2) & 0xff, ...datos]);
+  const recorrido = (encabezado: number[], bits: number) => Buffer.concat([
+    segmento(0xda, encabezado), Buffer.alloc(Math.floor(bits / 8)), Buffer.from(bits % 8 ? [0xff >> (bits % 8)] : []),
+  ]);
+  const ceros = Array<number>(15).fill(0);
+  const bloques = Math.ceil(ancho / 8) * Math.ceil(alto / 8);
+  return Buffer.concat([
+    Buffer.from([0xff, 0xd8]),
+    segmento(0xdb, [0, ...Array<number>(64).fill(1)]),
+    segmento(progresivo ? 0xc2 : 0xc0, [8, alto >> 8, alto & 0xff, ancho >> 8, ancho & 0xff, 3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0]),
+    segmento(0xc4, [0x00, 1, ...ceros, 0, 0x10, 1, ...ceros, 0]),
+    ...(progresivo
+      ? [recorrido([3, 1, 0, 2, 0, 3, 0, 0, 0, 0], bloques * 3), ...[1, 2, 3].map((c) => recorrido([1, c, 0, 1, 63, 0], bloques))]
+      : [recorrido([3, 1, 0, 2, 0, 3, 0, 0, 63, 0], bloques * 6)]),
+    Buffer.from([0xff, 0xd9]),
+  ]);
+}
+
 /** Contenido de un archivo de un ZIP (xlsx), por el directorio central. */
 export function leerDeZip(zip: Buffer, nombre: string): string {
   const fin = zip.lastIndexOf(Buffer.from('PK\x05\x06', 'latin1'));

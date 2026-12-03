@@ -30,6 +30,7 @@ public class PlanillasController : ControllerBase
     private readonly ILogger<PlanillasController> _logger;
 
     private readonly IReevaluadorAlertas _alertas;
+    private readonly ImagenesOptions _imagenes;
 
     public PlanillasController(
         IPlanillaOcrService ocrService,
@@ -40,8 +41,10 @@ public class PlanillasController : ControllerBase
         ICuentaConductorService cuenta,
         IOptions<LiquidacionesOptions> reglas,
         ILogger<PlanillasController> logger,
-        IReevaluadorAlertas alertas)
+        IReevaluadorAlertas alertas,
+        IOptions<ImagenesOptions> imagenes)
     {
+        _imagenes = imagenes?.Value ?? throw new ArgumentNullException(nameof(imagenes));
         _alertas = alertas ?? throw new ArgumentNullException(nameof(alertas));
         _ocrService = ocrService ?? throw new ArgumentNullException(nameof(ocrService));
         _excelService = excelService ?? throw new ArgumentNullException(nameof(excelService));
@@ -66,6 +69,7 @@ public class PlanillasController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status413PayloadTooLarge)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status415UnsupportedMediaType)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status502BadGateway)]
     public async Task<IActionResult> ExtraerDatos(IFormFile? file, CancellationToken cancellationToken)
@@ -81,7 +85,15 @@ public class PlanillasController : ControllerBase
             return Problem(statusCode: status, title: "Archivo no admitido", detail: validacion.MensajeError);
         }
 
-        using var stream = file!.OpenReadStream();
+        // H31: con el encabezado basta para saber si la imagen es demasiado grande. No llega a Azure.
+        using var contenido = new MemoryStream();
+        await file!.CopyToAsync(contenido, cancellationToken);
+        if (ImagenSegura.PasaDelTope(contenido.ToArray(), _imagenes))
+        {
+            return Problem(statusCode: StatusCodes.Status422UnprocessableEntity, title: "Archivo no admitido", detail: "La imagen es demasiado grande");
+        }
+
+        using var stream = file.OpenReadStream();
         var resultado = await _ocrService.ProcesarPlanillaAsync(stream, cancellationToken);
 
         return Ok(resultado);

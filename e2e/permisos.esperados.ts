@@ -91,5 +91,8 @@ export const PERMISOS_ESPERADOS: Record<string, Acceso> = {
   'PUT /api/usuarios/{id}/estado': 'admin',
   'POST /api/usuarios/{id}/password-temporal': 'admin',
   'POST /api/usuarios/{id}/reiniciar-2fa': 'admin',
+  'GET /api/usuarios/{id}/sesiones': 'admin',
+  'POST /api/usuarios/{id}/sesiones/cerrar': 'admin',
+  'POST /api/usuarios/{id}/sesiones/{sesionId}/cerrar': 'admin',
   'GET /api/auditoria': 'admin',
 };

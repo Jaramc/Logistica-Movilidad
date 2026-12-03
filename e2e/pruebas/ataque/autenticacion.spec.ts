@@ -17,9 +17,6 @@ import { codigoTotp, codigoTotpEn } from '../../soporte/totp';
  * (playwright.config.ts). La de las cookies corre en los 4 proyectos de navegador.
  */
 
-/** E2E_VER_HALLAZGOS=1 quita los test.fail() para ver por qué falla cada hallazgo. */
-const marcarHallazgo = !process.env.E2E_VER_HALLAZGOS;
-
 const COOKIE_SESION = '__Host-logistica';
 const RUTAS_DE_ACCESO = new Set(['/api/auth/antiforgery', '/api/auth/login', '/api/auth/login-2fa', '/api/auth/login-recuperacion']);
 
@@ -172,15 +169,11 @@ test('un código de recuperación no sirve dos veces', { tag: '@api' }, async ({
 });
 
 test('H10 · después de usar un código de recuperación, los demás siguen sirviendo', { tag: '@api' }, async ({ usuario, guardias }) => {
-  // H10: UsuarioStore guarda los códigos como hash y sobrescribe ReplaceCodesAsync para aplicar el
-  // hash. RedeemCodeAsync de Identity, al quitar el código usado, llama a ReplaceCodesAsync con los
-  // restantes, que ya son hashes: se guarda el hash del hash y ninguno vuelve a servir (aunque
-  // CountRecoveryCodesAsync siga diciendo que quedan 9).
+  // Corregido: canjear un código volvía a aplicar el hash a los que quedaban y ninguno servía.
   const consulta = usuario('consulta', 1);
-  for (const [i, codigo] of consulta.codigosRecuperacion.slice(1, 3).entries()) {
+  for (const codigo of consulta.codigosRecuperacion.slice(1, 3)) {
     const cliente = await ClienteHttp.crear(guardias);
     expect((await cliente.login(consulta.email, consulta.password)).status()).toBe(200);
-    test.fail(marcarHallazgo && i > 0, 'H10: después del primer código, los demás dejan de servir.');
     expect((await cliente.loginRecuperacion(codigo)).status(), `código ${codigo}`).toBe(200);
   }
 });
@@ -207,15 +200,13 @@ test('la cookie de sesión es HttpOnly, Secure y SameSite=Strict, y __Host- (sin
 });
 
 test('H08 · después de cerrar sesión, la cookie anterior ya no sirve', { tag: '@api' }, async ({ api, usuario, guardias }) => {
-  // H08: el logout solo borra la cookie en el navegador (SignOutAsync) y no cambia el security stamp.
-  // Quien haya copiado la cookie sigue entrando hasta que venza (30 min de inactividad, 8 h máximo).
+  // Corregido: el logout solo borraba la cookie del navegador; ahora revoca la sesión en el servidor.
   const cliente = await sesionApi(guardias, usuario('administrador', 3), api);
   const copia = (await cliente.cookies()).filter((c) => c.name.startsWith('__Host-logistica'));
   expect((await cliente.logout()).status()).toBe(204);
   expect((await cliente.get('/api/auth/me')).status()).toBe(401);
 
   const atacante = await ClienteHttp.crear(guardias, copia);
-  test.fail(marcarHallazgo, 'H08: la cookie sigue sirviendo después del logout.');
   expect((await atacante.get('/api/viajes')).status()).toBe(401);
 });
 
@@ -244,9 +235,7 @@ test('sin fijación de sesión: la cookie cambia al iniciar sesión y una impues
 });
 
 test('H09 · un usuario desactivado pierde su sesión abierta en la siguiente petición', { tag: '@api' }, async ({ api, usuario, guardias }) => {
-  // H09: desactivar cambia el security stamp, pero la cookie solo se revalida cada
-  // Seguridad:IntervaloValidacionSesion (5 min por defecto, como en producción): mientras tanto la
-  // sesión abierta sigue funcionando.
+  // Corregido: la sesión seguía hasta la siguiente revalidación del security stamp (5 min, como en producción).
   const revisor = usuario('revisor');
   const sesionRevisor = await sesionApi(guardias, revisor, api, 'recuperacion');
   expect((await sesionRevisor.get('/api/viajes')).status()).toBe(200);
@@ -255,21 +244,19 @@ test('H09 · un usuario desactivado pierde su sesión abierta en la siguiente pe
   expect((await admin.enviar('PUT', `/api/usuarios/${revisor.id}/estado`, { activo: false })).status()).toBe(200);
 
   try {
-    test.fail(marcarHallazgo, 'H09: la sesión sigue hasta 5 minutos después de desactivar.');
     expect((await sesionRevisor.get('/api/viajes')).status()).toBe(401);
   } finally {
     await admin.enviar('PUT', `/api/usuarios/${revisor.id}/estado`, { activo: true });
   }
 });
 
-test('un usuario desactivado pierde su sesión a más tardar en el intervalo de validación (5 min)', { tag: '@api' }, async ({ api, usuario, guardias }) => {
+test('reactivar a un usuario no revive sus sesiones, y las de los demás siguen', { tag: '@api' }, async ({ api, usuario, guardias }) => {
   const revisor = usuario('revisor', 1);
   const sesionRevisor = await sesionApi(guardias, revisor, api, 'recuperacion');
   const admin = await sesionApi(guardias, usuario('administrador', 3), api, 'recuperacion');
-  expect((await admin.enviar('PUT', `/api/usuarios/${revisor.id}/estado`, { activo: false })).status()).toBe(200);
-
-  await api.avanzarReloj('00:05:30');
-  expect((await sesionRevisor.get('/api/viajes')).status()).toBe(401);
-  expect((await admin.get('/api/viajes')).status(), 'la sesión del administrador sigue').toBe(200);
-  expect((await admin.enviar('PUT', `/api/usuarios/${revisor.id}/estado`, { activo: true })).status()).toBe(200);
+  for (const activo of [false, true]) {
+    expect((await admin.enviar('PUT', `/api/usuarios/${revisor.id}/estado`, { activo })).status()).toBe(200);
+    expect((await sesionRevisor.get('/api/viajes')).status()).toBe(401);
+    expect((await admin.get('/api/viajes')).status(), 'la sesión del administrador sigue').toBe(200);
+  }
 });

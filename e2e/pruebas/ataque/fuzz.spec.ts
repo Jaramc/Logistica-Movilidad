@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { claveAlAzar } from '../../soporte/claves';
 import { ClienteHttp } from '../../soporte/clienteHttp';
 import { sesionApi, viajeDeApp } from '../../soporte/escenarios';
 import { test, expect } from '../../soporte/fixtures';
@@ -17,14 +18,14 @@ const gasto = { concepto: 'PEAJES', valor: 10_000, etiqueta: 'PEAJES', descripci
 
 /** Un cuerpo válido por endpoint. null = no recibe cuerpo (o recibe un archivo: Bloque 7). */
 const CUERPOS: Record<string, Cuerpo | null> = {
-  'POST /api/auth/login': { email: 'nadie@e2e.example', password: 'ClaveFalsa-123456' },
+  'POST /api/auth/login': { email: 'nadie@e2e.example', password: claveAlAzar() },
   'POST /api/auth/login-2fa': { codigo: '000000' },
   'POST /api/auth/login-recuperacion': { codigo: 'ABCDE-FGHIJ' },
   'POST /api/auth/logout': null,
-  'POST /api/auth/cambiar-password': { passwordActual: 'no-es-la-clave', passwordNueva: 'Otra-Clave-E2E-2026' },
+  'POST /api/auth/cambiar-password': { passwordActual: claveAlAzar(), passwordNueva: claveAlAzar() },
   'POST /api/auth/2fa/configurar': null,
   'POST /api/auth/2fa/verificar': { codigo: '000000' },
-  'POST /api/auth/2fa/regenerar-codigos': null,
+  'POST /api/auth/2fa/regenerar-codigos': { password: claveAlAzar() },
   'POST /api/viajes': { conductorId: 1, vehiculoId: 1, origen: 'CALI', destino: 'PASTO', cliente: 'CLIENTE', manifiesto: 'M-1', flete: 1_000_000, fechaInicio: '2026-11-01' },
   'POST /api/viajes/{id}/traslados': { fecha: '2026-11-02', valor: 1_000, medio: 'Efectivo', nota: 'n' },
   'POST /api/viajes/{id}/aprobar': { justificacion: 'j' },
@@ -56,6 +57,8 @@ const CUERPOS: Record<string, Cuerpo | null> = {
   'PUT /api/usuarios/{id}/estado': { activo: true },
   'POST /api/usuarios/{id}/password-temporal': null,
   'POST /api/usuarios/{id}/reiniciar-2fa': null,
+  'POST /api/usuarios/{id}/sesiones/cerrar': null,
+  'POST /api/usuarios/{id}/sesiones/{sesionId}/cerrar': null,
 };
 
 const DE_ESCRITURA = Object.keys(PERMISOS_ESPERADOS).filter((o) => /^(POST|PUT|PATCH|DELETE) /.test(o));
@@ -157,7 +160,7 @@ test('fuzz de la autenticación: siempre 4xx con ProblemDetails, nunca 5xx', { t
   for (const o of sinSesion) await fuzzear(anonimo, o, CUERPOS[o]!, o.split(' ')[1]!, problemas);
   await anonimo.cerrar();
   let i = 1;
-  for (const o of ['POST /api/auth/cambiar-password', 'POST /api/auth/2fa/verificar']) {
+  for (const o of ['POST /api/auth/cambiar-password', 'POST /api/auth/2fa/verificar', 'POST /api/auth/2fa/regenerar-codigos']) {
     const admin = await sesionApi(new Guardias(), usuario('administrador', i++), api);
     await fuzzear(admin, o, CUERPOS[o]!, o.split(' ')[1]!, problemas);
     await admin.cerrar();

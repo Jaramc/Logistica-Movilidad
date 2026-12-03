@@ -27,7 +27,7 @@ const PERMITIDOS: Record<Acceso, RolMatriz[]> = {
 const QUE_CAMBIAN_LA_SESION = new Set(['POST /api/auth/logout', 'POST /api/auth/login', 'POST /api/auth/login-2fa', 'POST /api/auth/login-recuperacion']);
 
 function rutaConIds(plantilla: string): string {
-  return plantilla.replace(/\{(\w+)\}/g, (_, nombre: string) => (nombre === 'id' && plantilla.startsWith('/api/usuarios/') ? randomUUID() : '999999'));
+  return plantilla.replace(/\{(\w+)\}/g, () => (plantilla.startsWith('/api/usuarios/') ? randomUUID() : '999999'));
 }
 
 test('cada endpoint responde a cada rol como dice permisos.esperados.ts', { tag: '@api' }, async ({ api, usuario, guardias }) => {

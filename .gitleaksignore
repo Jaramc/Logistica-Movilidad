@@ -1,0 +1,7 @@
+# Excepciones de gitleaks: huellas exactas (commit:archivo:regla:línea), nunca archivos ni reglas completas.
+#
+# Contraseñas inventadas que la prueba de fuzz enviaba a la API en localhost. Revisadas y confirmadas por la
+# dueña del proyecto: no son de ninguna cuenta. El commit ya está publicado; desde entonces las pruebas las
+# generan al azar (e2e/soporte/claves.ts).
+ed79579f8573e0ae9ebf7e5085778459400f04db:e2e/pruebas/ataque/fuzz.spec.ts:generic-api-key:20
+ed79579f8573e0ae9ebf7e5085778459400f04db:e2e/pruebas/ataque/fuzz.spec.ts:generic-api-key:24

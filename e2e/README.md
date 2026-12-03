@@ -11,7 +11,7 @@ e2e/bajar.sh             # lo apaga todo y borra e2e/.estado
 |---|---|---|
 | PostgreSQL | `127.0.0.1:5433`, base `logistica_e2e` | perfil `e2e` de `docker-compose.yml`, datos en tmpfs |
 | Backend | `http://127.0.0.1:5199` | `ASPNETCORE_ENVIRONMENT=E2E`, `LogisticaBackend/appsettings.E2E.json` |
-| Frontend | `https://localhost:4173` | `vite preview` del build, certificado de desarrollo de .NET, reenvía `/api` |
+| Frontend | `https://localhost:4173` | `vite preview` del build, certificado autofirmado de cada corrida, reenvía `/api` |
 | Secreto | `e2e/.estado/entorno` | `LOGISTICA_E2E_SECRETO`, nuevo en cada corrida (ignorado por git) |
 
 En el entorno E2E el backend usa el falso de SharePoint en memoria y un falso de Azure Document
@@ -78,6 +78,8 @@ E2E_NAVEGADORES=chromium npm run e2e   # solo Chromium, como el CI
 - Montos: use `llenarMonto(campo, valor)` (`soporte/panel.ts`), no `fill()`. El `MoneyInput` cambia el texto al
   recibir el foco y `fill()` puede dejar el valor pegado al anterior (hallazgo H05).
 - `ApiPanel` llama a la API con la sesión de la página y el token CSRF: para verificar lo que quedó guardado.
+- Sin contraseñas escritas en las pruebas, ni siquiera falsas: use `claveAlAzar()` (`soporte/claves.ts`) o las de la
+  semilla. gitleaks revisa todo el historial.
 - Hallazgos: cada prueba de un hallazgo llama a `test.fail()` justo antes de la comprobación del hallazgo, nunca al
   principio: así un fallo de la preparación cuenta como fallo de verdad. `E2E_VER_HALLAZGOS=1` quita esas marcas para
   ver por qué falla cada uno.

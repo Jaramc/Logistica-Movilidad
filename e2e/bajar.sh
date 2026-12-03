@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Apaga el entorno E2E: backend, vite preview y el PostgreSQL del perfil e2e (sus datos están en
-# tmpfs y se pierden). Borra e2e/.estado (secreto, certificado exportado, almacén, logs).
+# tmpfs y se pierden). Borra e2e/.estado (secreto, certificado, almacén, logs).
 # No toca el servicio de desarrollo de docker-compose.
 set -uo pipefail
 

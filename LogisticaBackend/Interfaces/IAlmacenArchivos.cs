@@ -8,6 +8,9 @@ public record ArchivoAlmacenado(string RutaRelativa, string Sha256, string Conte
 /// <summary>El contenido no es un JPEG, PNG, HEIC o PDF, está vacío o supera el tope.</summary>
 public class ArchivoNoPermitidoException(string mensaje) : Exception(mensaje);
 
+/// <summary>La imagen declara más megapixeles que el tope de su formato (sección Imagenes, H31). No se guarda ni se decodifica.</summary>
+public sealed class ImagenDemasiadoGrandeException() : ArchivoNoPermitidoException("La imagen es demasiado grande.");
+
 /// <summary>
 /// Almacén de solo escritura de las fotos de soportes y planillas. Nunca sobrescribe ni borra: el
 /// nombre del archivo es su SHA-256, así que el mismo contenido siempre cae en la misma ruta.

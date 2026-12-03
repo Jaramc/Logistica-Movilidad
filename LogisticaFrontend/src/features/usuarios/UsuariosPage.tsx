@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { Fragment, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '../../api/types';
 import { Alert } from '../../components/ui/Alert';
@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import type { Rol } from '../auth/authApi';
 import { useSesion } from '../auth/sesionContext';
+import { SesionesDeUsuario } from './SesionesDeUsuario';
 import { cambiarEstado, cambiarRol, crearUsuario, listarUsuarios, regenerarPasswordTemporal, reiniciar2fa, ROLES, type UsuarioCreado } from './usuariosApi';
 
 const CLAVE = ['usuarios'];
@@ -31,6 +32,7 @@ export function UsuariosPage() {
   const [nombre, setNombre] = useState('');
   const [rol, setRol] = useState<Rol>('Consulta');
   const [creado, setCreado] = useState<UsuarioCreado | null>(null);
+  const [conSesiones, setConSesiones] = useState<string | null>(null);
   const [errorAccion, setErrorAccion] = useState<string | null>(null);
 
   const refrescar = () => queryClient.invalidateQueries({ queryKey: CLAVE });
@@ -132,7 +134,8 @@ export function UsuariosPage() {
             {usuarios.map((u) => {
               const esYo = u.id === actual?.id;
               return (
-                <tr key={u.id}>
+                <Fragment key={u.id}>
+                <tr>
                   <td className="px-4 py-2">
                     <div className="font-medium text-slate-900">{u.nombreCompleto}</div>
                     <div className="text-xs text-slate-500">{u.email}</div>
@@ -196,8 +199,24 @@ export function UsuariosPage() {
                     >
                       Nueva contraseña temporal
                     </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      aria-expanded={conSesiones === u.id}
+                      onClick={() => setConSesiones(conSesiones === u.id ? null : u.id)}
+                    >
+                      Sesiones
+                    </Button>
                   </td>
                 </tr>
+                {conSesiones === u.id && (
+                  <tr>
+                    <td colSpan={6} className="bg-slate-50 px-4 py-3">
+                      <SesionesDeUsuario usuario={u} />
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               );
             })}
           </tbody>

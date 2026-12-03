@@ -16,8 +16,8 @@ const proxyApi = (xfwd: boolean) => ({
   },
 })
 
-// Pruebas E2E (e2e/levantar.sh): `vite preview` del build en HTTPS con el certificado de desarrollo
-// exportado. Las cookies __Host- exigen HTTPS (WebKit no las acepta en http://localhost).
+// Pruebas E2E (e2e/levantar.sh): `vite preview` del build en HTTPS con el certificado autofirmado
+// de cada corrida. Las cookies __Host- exigen HTTPS (WebKit no las acepta en http://localhost).
 const httpsPreview =
   process.env.E2E_TLS_CERT && process.env.E2E_TLS_KEY
     ? { cert: readFileSync(process.env.E2E_TLS_CERT), key: readFileSync(process.env.E2E_TLS_KEY) }

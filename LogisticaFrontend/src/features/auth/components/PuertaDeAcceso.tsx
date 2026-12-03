@@ -8,6 +8,7 @@ import { ReportesConductoresPage } from '../../reportes/ReportesConductoresPage'
 import { LoginPage } from './LoginPage';
 import { Configurar2faPage } from './Configurar2faPage';
 import { CambiarPasswordPage } from './CambiarPasswordPage';
+import { MiCuentaPage } from './MiCuentaPage';
 import { UsuariosPage } from '../../usuarios/UsuariosPage';
 import { AuditoriaPage } from '../../auditoria/AuditoriaPage';
 import { ViajesPage } from '../../viajes/ViajesPage';
@@ -60,6 +61,7 @@ function AplicacionAutenticada() {
             />
           )}
           {vistaActiva === 'auditoria' && <AuditoriaPage filtro={filtroAuditoria} onQuitarFiltro={() => setFiltroAuditoria(null)} />}
+          {vistaActiva === 'cuenta' && <MiCuentaPage />}
         </ErrorBoundary>
       </main>
 

@@ -25,4 +25,7 @@ public sealed record UsuarioActualDto(
 
 public sealed record Configurar2faRespuestaDto(string Clave, string UriOtpauth);
 
+/// <summary>Confirma quién pide códigos nuevos: la contraseña o un código TOTP vigente, uno de los dos.</summary>
+public sealed record RegenerarCodigosDto(string? Password, string? Codigo);
+
 public sealed record CodigosRecuperacionDto(IReadOnlyList<string> Codigos);

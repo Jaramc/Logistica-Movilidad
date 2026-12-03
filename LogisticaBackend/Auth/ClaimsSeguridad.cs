@@ -12,6 +12,9 @@ public static class ClaimsSeguridad
 
     public const string NombreCompleto = "nombre_completo";
 
+    /// <summary>Id de la fila de sesiones_usuario. Sin él, o si está revocada, la cookie se rechaza.</summary>
+    public const string IdSesion = "id_sesion";
+
     /// <summary>Clave en AuthenticationProperties.Items con el instante del login (expiración absoluta).</summary>
     public const string ItemInicioSesion = "inicio_sesion_utc";
 }
