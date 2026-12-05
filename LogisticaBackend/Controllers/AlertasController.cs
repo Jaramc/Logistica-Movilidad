@@ -52,35 +52,43 @@ public class AlertasController : ControllerBase
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status422UnprocessableEntity)]
     public async Task<IActionResult> Decidir(int id, long alertaId, [FromBody] DecidirAlertaDto dto, CancellationToken cancellationToken)
     {
-        var alerta = await _db.AlertasViaje.FirstOrDefaultAsync(a => a.Id == alertaId && a.ViajeId == id, cancellationToken);
-        if (alerta is null) return NoEncontrado("La alerta no existe en este viaje.");
-        if (alerta.Estado == EstadoAlerta.Resuelta)
+        // La decisión, su auditoría y el semáforo, en una sola transacción, con el conductor y el viaje
+        // tomados antes de leer la alerta (orden único).
+        IActionResult? problema = null;
+        bool No(IActionResult p) { problema = p; return false; }
+        await _alertas.EnTransaccionAsync(id, async () =>
         {
-            return Problem(statusCode: StatusCodes.Status409Conflict, title: "Alerta resuelta",
-                detail: "La alerta ya se resolvió sola; no hay nada que decidir.");
-        }
-        var aceptar = dto.Decision == "Aceptar";
-        if (aceptar && alerta.Nivel == NivelAlerta.Roja && !User.IsInRole(Roles.Administrador))
-        {
-            return Problem(statusCode: StatusCodes.Status403Forbidden, title: "Solo Administrador",
-                detail: "Una alerta roja solo la puede aceptar un Administrador.");
-        }
+            var alerta = await _db.AlertasViaje.FirstOrDefaultAsync(a => a.Id == alertaId && a.ViajeId == id, cancellationToken);
+            if (alerta is null) return No(NoEncontrado("La alerta no existe en este viaje."));
+            if (alerta.Estado == EstadoAlerta.Resuelta)
+            {
+                return No(Problem(statusCode: StatusCodes.Status409Conflict, title: "Alerta resuelta",
+                    detail: "La alerta ya se resolvió sola; no hay nada que decidir."));
+            }
+            var aceptar = dto.Decision == "Aceptar";
+            if (aceptar && alerta.Nivel == NivelAlerta.Roja && !User.IsInRole(Roles.Administrador))
+            {
+                return No(Problem(statusCode: StatusCodes.Status403Forbidden, title: "Solo Administrador",
+                    detail: "Una alerta roja solo la puede aceptar un Administrador."));
+            }
 
-        // Si otra persona la cambió (o el reevaluador la reabrió) desde que el cliente la leyó: 409.
-        _db.Entry(alerta).Property(a => a.Version).OriginalValue = dto.Version;
-        var anterior = new { estado = alerta.Estado.ToString(), alerta.DecididaPor, alerta.DecididaEn, alerta.Comentario };
-        var usuarioId = IdActual();
-        var ahora = _reloj.GetUtcNow().UtcDateTime;
-        alerta.Estado = aceptar ? EstadoAlerta.Aceptada : EstadoAlerta.Rechazada;
-        alerta.DecididaPor = usuarioId;
-        alerta.DecididaEn = ahora;
-        alerta.Comentario = dto.Comentario.Trim();
-        alerta.ActualizadaEn = ahora;
-        _db.Auditoria.Add(_auditoria.Crear(AccionesAuditoria.AlertaDecidida, true, usuarioId, "AlertaViaje", alerta.Id.ToString(),
-            new { viajeId = id, alerta.Codigo, alerta.Clave, nivel = alerta.Nivel.ToString(), decision = alerta.Estado.ToString(), anterior }));
+            // Si otra persona la cambió (o el reevaluador la reabrió) desde que el cliente la leyó: 409.
+            _db.Entry(alerta).Property(a => a.Version).OriginalValue = dto.Version;
+            var anterior = new { estado = alerta.Estado.ToString(), alerta.DecididaPor, alerta.DecididaEn, alerta.Comentario };
+            var usuarioId = IdActual();
+            var ahora = _reloj.GetUtcNow().UtcDateTime;
+            alerta.Estado = aceptar ? EstadoAlerta.Aceptada : EstadoAlerta.Rechazada;
+            alerta.DecididaPor = usuarioId;
+            alerta.DecididaEn = ahora;
+            alerta.Comentario = dto.Comentario.Trim();
+            alerta.ActualizadaEn = ahora;
+            _db.Auditoria.Add(_auditoria.Crear(AccionesAuditoria.AlertaDecidida, true, usuarioId, "AlertaViaje", alerta.Id.ToString(),
+                new { viajeId = id, alerta.Codigo, alerta.Clave, nivel = alerta.Nivel.ToString(), decision = alerta.Estado.ToString(), anterior }));
 
-        // La decisión, su auditoría y el semáforo, en una sola transacción.
-        await _alertas.EnTransaccionAsync(id, () => _db.SaveChangesAsync(cancellationToken), cancellationToken);
+            await _db.SaveChangesAsync(cancellationToken);
+            return true;
+        }, cancellationToken);
+        if (problema is not null) return problema;
         return Ok(await ADtoAsync(id, cancellationToken));
     }
 

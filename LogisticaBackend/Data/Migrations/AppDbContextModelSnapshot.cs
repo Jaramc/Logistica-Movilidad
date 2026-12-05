@@ -1176,6 +1176,12 @@ namespace LogisticaBackend.Data.Migrations
                         .HasDefaultValue(false)
                         .HasColumnName("editado_despues_de_enviar");
 
+                    b.Property<bool>("EditadoTrasAprobacion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("editado_tras_aprobacion");
+
                     b.Property<string>("Estado")
                         .IsRequired()
                         .HasMaxLength(20)

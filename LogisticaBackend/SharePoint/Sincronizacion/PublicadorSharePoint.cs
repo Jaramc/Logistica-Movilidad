@@ -122,7 +122,8 @@ public sealed class PublicadorSharePoint(
                 [CamposSp.EstadoSistema] = soporte.Estado.ToString(),
                 [CamposSp.ValorLeido] = soporte.ValorLeido,
                 [CamposSp.ProveedorLeido] = TextosConductor.ProveedorLeido(soporte),
-                [CamposSp.MotivoRechazo] = soporte.MotivoRechazo,
+                [CamposSp.MotivoRechazo] = soporte.MotivoRechazo
+                    ?? (soporte.EditadoTrasAprobacion ? TextosConductor.AvisoEdicionTrasAprobacion : null),
             }));
         }
         foreach (var reporte in await db.ReportesConductor.AsNoTracking().Where(r => r.ConductorId == conductorId).ToListAsync(ct))

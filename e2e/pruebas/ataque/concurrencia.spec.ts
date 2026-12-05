@@ -3,7 +3,7 @@ import type { ApiE2E } from '../../soporte/apiE2E';
 import { esperarDetenidas, retener } from '../../soporte/bloqueos';
 import type { ClienteHttp } from '../../soporte/clienteHttp';
 import type { Conductor } from '../../soporte/conductor';
-import { aprobarViaje, prepararViajeDeApp, sesionApi, viajeDeApp } from '../../soporte/escenarios';
+import { prepararViajeDeApp, sesionApi, viajeDeApp } from '../../soporte/escenarios';
 import { test, expect } from '../../soporte/fixtures';
 import { Guardias } from '../../soporte/guardias';
 
@@ -105,20 +105,21 @@ test('un traslado registrado mientras otra persona aprueba: entra antes del cier
   const a = await sesionApi(guardias, usuario('administrador'), api);
   const b = await sesionApi(guardias, usuario('administrador', 1), api);
   const v = await viajeConPeajeSinAceptar(conductor(1), api, a);
-  // La aprobación ya calculó el saldo y espera al conductor; el traslado pasa.
+  // Orden único (docs/bloqueos.md): las dos esperan al conductor; el traslado llegó primero y pasa primero.
   const soltar = await retener(`SELECT 1 FROM conductores WHERE id = ${v.conductorId} FOR NO KEY UPDATE`);
-  const aprobando = v.aprobar(a);
-  await esperarDetenidas();
-  const r = await b.enviar('POST', `/api/viajes/${v.viajeId}/traslados`, { ...traslado, valor: 50_000 });
-  await soltar();
-  expect(r.status()).toBe(201);
-  const primera = await aprobando;
-  expect(primera.status()).toBe(409);
-  expect((await primera.json()).detail).toContain('modificado por otra persona');
-  expect((await json(a, `/api/viajes/${v.viajeId}`)).estado).toBe('EnRevision');
-  expect((await json(a, `/api/conductores/${v.conductorId}`)).saldo).toBe(0);
-  // Reintentar cierra con los dos traslados; después ya no entran más.
-  await aprobarViaje(a, v.viajeId);
+  let registrando!: Promise<APIResponse>;
+  let aprobando!: Promise<APIResponse>;
+  try {
+    registrando = b.enviar('POST', `/api/viajes/${v.viajeId}/traslados`, { ...traslado, valor: 50_000 });
+    await esperarDetenidas();
+    aprobando = v.aprobar(a);
+    await esperarDetenidas(2);
+  } finally {
+    await soltar();
+  }
+  expect((await registrando).status()).toBe(201);
+  // La aprobación revisa y calcula después de tomar el bloqueo: cierra con los dos traslados.
+  expect((await aprobando).status()).toBe(200);
   await esperarSaldoCoherente(a, v.viajeId);
   expect((await b.enviar('POST', `/api/viajes/${v.viajeId}/traslados`, traslado)).status()).toBe(409);
   expect((await json(a, `/api/viajes/${v.viajeId}`)).anticipoTraslados).toBe(51_000);
@@ -168,20 +169,49 @@ test('H35 · dos traslados o dos justificaciones a la vez no dejan a nadie con u
   await b.cerrar();
   if (despues.some((c) => c.porJustificar < 0)) throw new Error('Se justificó por encima del tope.');
   if (trasladosGuardados !== obtenidos.slice(0, 16).filter((e) => e === 201).length) throw new Error('Traslados guardados distintos de los confirmados.');
-  test.fail(marcarHallazgo, 'H35: las dos transacciones se esperan entre sí en la fila del viaje; PostgreSQL corta una (40P01) y sale 500 o 503 tras un segundo.');
+  // Corregido con el orden único (docs/bloqueos.md): se ordenan en la fila del conductor y ninguna da 500.
+  // Que dos envíos iguales creen dos registros es H39 (idempotencia), en la prueba de abajo.
   expect(obtenidos.filter((e) => e >= 500)).toEqual([]);
+});
+
+test('H39 · el mismo envío dos veces a la vez (misma clave) crea un solo traslado y una sola justificación', { tag: '@api' }, async ({ api, usuario, conductor }) => {
+  const a = await sesionApi(new Guardias(), usuario('administrador'), api);
+  const { viajeId } = await viajeDeApp(conductor(1), api, a, { placa: 'EEA101', conPlanilla: true });
+  const antes = (await json(a, `/api/viajes/${viajeId}`)).traslados.length as number;
+  const clave = { 'Idempotency-Key': crypto.randomUUID() };
+  await Promise.all([1, 2].map(() => a.enviar('POST', `/api/viajes/${viajeId}/traslados`, traslado, clave)));
+  const categoria = ((await json(a, `/api/viajes/${viajeId}/conciliacion`)).categorias as { categoria: string; porJustificar: number }[])
+    .find((x) => x.porJustificar > 2_000)!;
+  const otraClave = { 'Idempotency-Key': crypto.randomUUID() };
+  const justificacion = { categoria: categoria.categoria, valor: 1_000, texto: 'Doble envío' };
+  await Promise.all([1, 2].map(() => a.enviar('POST', `/api/viajes/${viajeId}/justificaciones`, justificacion, otraClave)));
+  const traslados = (await json(a, `/api/viajes/${viajeId}`)).traslados.length as number;
+  const justificado = ((await json(a, `/api/viajes/${viajeId}/conciliacion`)).categorias as { categoria: string; justificado: number }[])
+    .find((x) => x.categoria === categoria.categoria)!.justificado;
+  await a.cerrar();
+  test.fail(marcarHallazgo, 'H39: la API no reconoce el envío repetido: con el orden único los dos entran y quedan dos registros.');
+  expect([traslados - antes, justificado]).toEqual([1, 1_000]);
 });
 
 test('H36a · aceptar un soporte mientras otra persona aprueba no deja un saldo viejo', { tag: '@api' }, async ({ api, usuario, conductor }) => {
   const a = await sesionApi(new Guardias(), usuario('administrador'), api);
   const b = await sesionApi(new Guardias(), usuario('administrador', 1), api);
   const v = await viajeConPeajeSinAceptar(conductor(1), api, a, true);
-  // La aprobación ya calculó el saldo y espera al conductor; aceptar el soporte pasa.
+  // Las dos esperan al conductor; aceptar llegó primero y pasa primero. La aprobación ya no puede
+  // calcular el saldo antes de bloquear: lo calcula después, con el soporte aceptado.
   const soltar = await retener(`SELECT 1 FROM conductores WHERE id = ${v.conductorId} FOR NO KEY UPDATE`);
-  const aprobando = v.aprobar(a);
-  await esperarDetenidas().then(() => v.aceptar(b)).finally(() => soltar());
-  await aprobando;
-  test.fail(marcarHallazgo, 'H36: la aprobación calcula el saldo antes de bloquear y aceptar un soporte no toca la fila del viaje: cierra sin ese soporte.');
+  let aceptando!: Promise<APIResponse>;
+  let aprobando!: Promise<APIResponse>;
+  try {
+    aceptando = v.aceptar(b);
+    await esperarDetenidas();
+    aprobando = v.aprobar(a);
+    await esperarDetenidas(2);
+  } finally {
+    await soltar();
+  }
+  expect((await aceptando).status()).toBe(200);
+  expect((await aprobando).status()).toBe(200);
   await esperarSaldoCoherente(a, v.viajeId);
 });
 
@@ -201,7 +231,6 @@ test('H36b · un soporte que se estaba aceptando no cambia un viaje ya aprobado'
     await soltar();
   }
   await Promise.all([aprobando, aceptando]);
-  test.fail(marcarHallazgo, 'H36: aceptar revisa el estado del viaje antes de bloquearlo: el soporte queda Aceptado en un viaje ya cerrado sin él.');
   await esperarSaldoCoherente(a, v.viajeId);
 });
 
@@ -213,14 +242,23 @@ test('H37 · un soporte que entra mientras se aprueba se rechaza como tardío', 
   await api.sincronizar();
   await api.sincronizar();
   const tardio = await c.subirSoporte({ viaje: v.item, tipo: 'ReciboInformal', valor: 40_000, categoria: 'OTROS', archivo: 'recibo_01.jpg', nombreVendedor: 'V', documentoVendedor: '1' });
-  const soltar = await retener('LOCK TABLE soportes IN EXCLUSIVE MODE');
-  const sincronizando = api.sincronizar();
-  await esperarDetenidas().then(() => v.aprobar(a)).finally(() => soltar());
+  // Las dos esperan al conductor: la aprobación llegó primero; la ingesta revisa el viaje después.
+  const soltar = await retener(`SELECT 1 FROM conductores WHERE id = ${v.conductorId} FOR NO KEY UPDATE`);
+  let aprobando!: Promise<APIResponse>;
+  let sincronizando!: Promise<unknown>;
+  try {
+    aprobando = v.aprobar(a);
+    await esperarDetenidas();
+    sincronizando = api.sincronizar();
+    await esperarDetenidas(2);
+  } finally {
+    await soltar();
+  }
+  expect((await aprobando).status()).toBe(200);
   await sincronizando;
   await api.sincronizar();
   // Si la aprobación no pasó, el soporte entró a tiempo.
   const { estado } = await json(a, `/api/viajes/${v.viajeId}`);
-  test.fail(marcarHallazgo, 'H37: la sincronización revisa el estado del viaje antes de bloquearlo: el soporte entra en un viaje aprobado, sin A15 ni aviso, y nadie puede decidirlo.');
   expect(estado === 'Aprobado' ? (await api.elemento('Soportes', tardio)).campos.EstadoSistema : 'Rechazado').toBe('Rechazado');
 });
 
@@ -230,11 +268,13 @@ test('H38 · un soporte que choca con el panel al sincronizarse no se pierde', {
   const { viajeItem, viajeId } = await viajeDeApp(c, api, a, { placa: 'EEA101' });
   await api.sincronizar();
   const nuevo = await c.subirSoporte({ viaje: viajeItem, tipo: 'ReciboInformal', valor: 40_000, categoria: 'OTROS', archivo: 'recibo_01.jpg', nombreVendedor: 'V', documentoVendedor: '1' });
-  // El choque de H35, con los mismos bloqueos que toma un traslado (KEY SHARE y luego FOR UPDATE sobre
-  // el viaje). Con un traslado real PostgreSQL cancela a uno u otro; así siempre cancela a la sincronización.
+  // Un interbloqueo forzado: la sincronización toma al conductor y espera el viaje, que otra transacción
+  // tiene (KEY SHARE); esa transacción pide después al conductor. PostgreSQL cancela a la sincronización
+  // (deadlock_timeout de 1 s frente a los 10 s de la otra).
+  const conductorId = (await json(a, `/api/viajes/${viajeId}`)).conductorId as number;
   const soltar = await retener(`SELECT 1 FROM viajes WHERE id = ${viajeId} FOR KEY SHARE`);
   const sincronizando = api.sincronizar();
-  await esperarDetenidas().finally(() => soltar(`SELECT 1 FROM viajes WHERE id = ${viajeId} FOR UPDATE`));
+  await esperarDetenidas().finally(() => soltar(`SELECT 1 FROM conductores WHERE id = ${conductorId} FOR UPDATE`));
   await sincronizando;
   await api.sincronizar();
   await api.sincronizar();

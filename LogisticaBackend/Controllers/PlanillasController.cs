@@ -31,6 +31,7 @@ public class PlanillasController : ControllerBase
 
     private readonly IReevaluadorAlertas _alertas;
     private readonly ImagenesOptions _imagenes;
+    private readonly BloqueoViaje _bloqueo;
 
     public PlanillasController(
         IPlanillaOcrService ocrService,
@@ -42,8 +43,10 @@ public class PlanillasController : ControllerBase
         IOptions<LiquidacionesOptions> reglas,
         ILogger<PlanillasController> logger,
         IReevaluadorAlertas alertas,
-        IOptions<ImagenesOptions> imagenes)
+        IOptions<ImagenesOptions> imagenes,
+        BloqueoViaje bloqueo)
     {
+        _bloqueo = bloqueo ?? throw new ArgumentNullException(nameof(bloqueo));
         _imagenes = imagenes?.Value ?? throw new ArgumentNullException(nameof(imagenes));
         _alertas = alertas ?? throw new ArgumentNullException(nameof(alertas));
         _ocrService = ocrService ?? throw new ArgumentNullException(nameof(ocrService));
@@ -116,11 +119,23 @@ public class PlanillasController : ControllerBase
     {
         var usuarioId = IdUsuarioActual();
 
+        // Orden único (docs/bloqueos.md): el conductor y el viaje se toman antes de leer el viaje, la
+        // planilla y el saldo anterior; todo lo que sigue ya ve el estado final.
+        await using var transaccion = _context.Database.IsRelational()
+            ? await _context.Database.BeginTransactionAsync(cancellationToken)
+            : null;
+        await _bloqueo.TomarViajeAsync(dto.ViajeId, cancellationToken);
+
         var viaje = await _context.Viajes.Include(v => v.Conductor).Include(v => v.Vehiculo)
             .FirstOrDefaultAsync(v => v.Id == dto.ViajeId, cancellationToken);
         if (viaje is null)
         {
             return Problem(statusCode: StatusCodes.Status404NotFound, title: "Viaje no encontrado", detail: "El viaje no existe.");
+        }
+        if (viaje.Estado is EstadoViaje.Aprobado or EstadoViaje.Saldado)
+        {
+            return Problem(statusCode: StatusCodes.Status409Conflict, title: "Viaje ya aprobado",
+                detail: "El viaje ya fue aprobado; su planilla no se puede cambiar.");
         }
         // Una planilla que llegó de la app queda en borrador (Pendiente, armada con el OCR): guardarla
         // desde el procesador de planillas es su revisión y la reemplaza. Una planilla ya revisada no
@@ -207,10 +222,6 @@ public class PlanillasController : ControllerBase
                 Orden = idx + 1
             }).ToList()
         };
-
-        await using var transaccion = _context.Database.IsRelational()
-            ? await _context.Database.BeginTransactionAsync(cancellationToken)
-            : null;
 
         if (borrador is null)
         {

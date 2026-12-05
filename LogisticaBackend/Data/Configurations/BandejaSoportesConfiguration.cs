@@ -61,6 +61,7 @@ public class SoporteConfiguration : IEntityTypeConfiguration<Soporte>
         builder.HasOne<Usuario>().WithMany().HasForeignKey(x => x.AceptadoPorUsuarioId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Usuario>().WithMany().HasForeignKey(x => x.RechazadoPorUsuarioId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(x => x.EditadoDespuesDeEnviar).HasColumnName("editado_despues_de_enviar").HasDefaultValue(false).IsRequired();
+        builder.Property(x => x.EditadoTrasAprobacion).HasColumnName("editado_tras_aprobacion").HasDefaultValue(false).IsRequired();
         builder.Property(x => x.SnapshotOriginal).HasColumnName("snapshot_original").HasColumnType("jsonb").IsRequired();
         builder.Property(x => x.HuellaApp).HasColumnName("huella_app").HasMaxLength(64).IsFixedLength();
         builder.Property(x => x.UltimaModificacionVista).HasColumnName("ultima_modificacion_vista").HasColumnType("timestamp with time zone");

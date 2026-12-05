@@ -91,57 +91,49 @@ public class SoportesController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status422UnprocessableEntity)]
-    public async Task<IActionResult> Aceptar(int id, [FromBody] AceptarSoporteDto dto, CancellationToken cancellationToken)
-    {
-        var (soporte, problema) = await CargarParaRevisarAsync(id, dto.Version, cancellationToken);
-        if (problema is not null) return problema;
-
-        var valor = dto.ValorAceptado ?? soporte!.ValorLeido;
-        if (valor is null)
+    public async Task<IActionResult> Aceptar(int id, [FromBody] AceptarSoporteDto dto, CancellationToken cancellationToken) =>
+        await RevisarAsync(id, dto.Version, soporte =>
         {
-            return Problemas.Validacion(HttpContext, new Dictionary<string, string[]>
+            var valor = dto.ValorAceptado ?? soporte.ValorLeido;
+            if (valor is null)
             {
-                ["valorAceptado"] = ["El soporte no tiene valor leído: indica el valor que aceptas y la justificación."],
-            });
-        }
-        valor = CalculadoraLiquidacion.Redondear(valor.Value);
-        var justificacion = string.IsNullOrWhiteSpace(dto.Justificacion) ? null : dto.Justificacion.Trim();
-        if (valor != soporte!.ValorLeido && justificacion is null)
-        {
-            return Problemas.Validacion(HttpContext, new Dictionary<string, string[]>
+                return Problemas.Validacion(HttpContext, new Dictionary<string, string[]>
+                {
+                    ["valorAceptado"] = ["El soporte no tiene valor leído: indica el valor que aceptas y la justificación."],
+                });
+            }
+            valor = CalculadoraLiquidacion.Redondear(valor.Value);
+            var justificacion = string.IsNullOrWhiteSpace(dto.Justificacion) ? null : dto.Justificacion.Trim();
+            if (valor != soporte.ValorLeido && justificacion is null)
             {
-                ["justificacion"] = ["Si aceptas un valor distinto del leído, la justificación es obligatoria."],
-            });
-        }
+                return Problemas.Validacion(HttpContext, new Dictionary<string, string[]>
+                {
+                    ["justificacion"] = ["Si aceptas un valor distinto del leído, la justificación es obligatoria."],
+                });
+            }
 
-        var anterior = new { estado = soporte.Estado.ToString(), soporte.ValorAceptado, soporte.CategoriaCorregida };
-        // Corrección de la categoría (fase 3): la del conductor se conserva; si la corregida es la
-        // misma, no se guarda nada. Sin el campo, queda la corrección que hubiera.
-        if (!string.IsNullOrWhiteSpace(dto.Categoria))
-        {
-            var corregida = dto.Categoria.Trim().ToUpperInvariant();
-            soporte.CategoriaCorregida = corregida == ConciliacionViaje.Categoria(soporte.CategoriaConductor) ? null : corregida;
-        }
-        var usuarioId = IdActual();
-        soporte.Estado = EstadoSoporte.Aceptado;
-        soporte.ValorAceptado = valor;
-        soporte.JustificacionAceptacion = justificacion;
-        soporte.AceptadoPorUsuarioId = usuarioId;
-        soporte.AceptadoEn = _reloj.GetUtcNow().UtcDateTime;
-        soporte.MotivoRechazo = null;
-        soporte.RechazadoPorUsuarioId = null;
-        soporte.RechazadoEn = null;
-        Outbox.Encolar(_db, soporte.Viaje!.ConductorId, "SoporteAceptado", soporte.AceptadoEn.Value);
-        // Fase 3, bloque 7: la operación, su auditoría y las alertas, en una sola transacción.
-        await _alertas.EnTransaccionAsync(soporte.ViajeId, async () =>
-        {
-            await _db.SaveChangesAsync(cancellationToken);
+            var anterior = new { estado = soporte.Estado.ToString(), soporte.ValorAceptado, soporte.CategoriaCorregida };
+            // Corrección de la categoría (fase 3): la del conductor se conserva; si la corregida es la
+            // misma, no se guarda nada. Sin el campo, queda la corrección que hubiera.
+            if (!string.IsNullOrWhiteSpace(dto.Categoria))
+            {
+                var corregida = dto.Categoria.Trim().ToUpperInvariant();
+                soporte.CategoriaCorregida = corregida == ConciliacionViaje.Categoria(soporte.CategoriaConductor) ? null : corregida;
+            }
+            var usuarioId = IdActual();
+            soporte.Estado = EstadoSoporte.Aceptado;
+            soporte.ValorAceptado = valor;
+            soporte.JustificacionAceptacion = justificacion;
+            soporte.AceptadoPorUsuarioId = usuarioId;
+            soporte.AceptadoEn = _reloj.GetUtcNow().UtcDateTime;
+            soporte.MotivoRechazo = null;
+            soporte.RechazadoPorUsuarioId = null;
+            soporte.RechazadoEn = null;
+            Outbox.Encolar(_db, soporte.Viaje!.ConductorId, "SoporteAceptado", soporte.AceptadoEn.Value);
             _auditoria.Registrar(AccionesAuditoria.SoporteAceptado, true, usuarioId, "Soporte", soporte.Id.ToString(),
                 new { anterior, valorAceptado = valor, soporte.ValorLeido, justificacion, soporte.CategoriaConductor, soporte.CategoriaCorregida });
-            await _db.SaveChangesAsync(cancellationToken);
+            return null;
         }, cancellationToken);
-        return Ok(await DtoAsync(soporte.Id, cancellationToken));
-    }
 
     [HttpPost("api/soportes/{id:int}/rechazar")]
     [Authorize(Policy = Politicas.PuedeRevisar)]
@@ -149,36 +141,55 @@ public class SoportesController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status422UnprocessableEntity)]
-    public async Task<IActionResult> Rechazar(int id, [FromBody] RechazarSoporteDto dto, CancellationToken cancellationToken)
-    {
-        var (soporte, problema) = await CargarParaRevisarAsync(id, dto.Version, cancellationToken);
-        if (problema is not null) return problema;
-
-        var anterior = new { estado = soporte!.Estado.ToString(), soporte.ValorAceptado };
-        var usuarioId = IdActual();
-        soporte.Estado = EstadoSoporte.Rechazado;
-        soporte.MotivoRechazo = dto.Motivo.Trim();
-        soporte.RechazadoPorUsuarioId = usuarioId;
-        soporte.RechazadoEn = _reloj.GetUtcNow().UtcDateTime;
-        soporte.ValorAceptado = null;
-        soporte.JustificacionAceptacion = null;
-        soporte.AceptadoPorUsuarioId = null;
-        soporte.AceptadoEn = null;
-        Outbox.Encolar(_db, soporte.Viaje!.ConductorId, "SoporteRechazado", soporte.RechazadoEn.Value);
-        // Fase 3, bloque 7: la operación, su auditoría y las alertas, en una sola transacción.
-        await _alertas.EnTransaccionAsync(soporte.ViajeId, async () =>
+    public async Task<IActionResult> Rechazar(int id, [FromBody] RechazarSoporteDto dto, CancellationToken cancellationToken) =>
+        await RevisarAsync(id, dto.Version, soporte =>
         {
-            await _db.SaveChangesAsync(cancellationToken);
+            var anterior = new { estado = soporte.Estado.ToString(), soporte.ValorAceptado };
+            var usuarioId = IdActual();
+            soporte.Estado = EstadoSoporte.Rechazado;
+            soporte.MotivoRechazo = dto.Motivo.Trim();
+            soporte.RechazadoPorUsuarioId = usuarioId;
+            soporte.RechazadoEn = _reloj.GetUtcNow().UtcDateTime;
+            soporte.ValorAceptado = null;
+            soporte.JustificacionAceptacion = null;
+            soporte.AceptadoPorUsuarioId = null;
+            soporte.AceptadoEn = null;
+            Outbox.Encolar(_db, soporte.Viaje!.ConductorId, "SoporteRechazado", soporte.RechazadoEn.Value);
             _auditoria.Registrar(AccionesAuditoria.SoporteRechazado, true, usuarioId, "Soporte", soporte.Id.ToString(),
                 new { anterior, motivo = soporte.MotivoRechazo });
-            await _db.SaveChangesAsync(cancellationToken);
+            return null;
         }, cancellationToken);
-        return Ok(await DtoAsync(soporte.Id, cancellationToken));
+
+    /// <summary>
+    /// H36: toma el conductor y el viaje del soporte (orden único) y solo después lo carga y revisa el
+    /// estado del viaje. Si la aprobación llegó antes, aquí se ve el viaje aprobado y se responde 409.
+    /// <paramref name="aplicar"/> cambia el soporte y registra la auditoría, o devuelve un problema.
+    /// La operación, su auditoría y las alertas van en una sola transacción.
+    /// </summary>
+    private async Task<IActionResult> RevisarAsync(int id, uint version, Func<Soporte, IActionResult?> aplicar, CancellationToken ct)
+    {
+        // El viaje de un soporte no cambia: se lee sin bloqueo para tomarlo primero.
+        var viajeId = await _db.Soportes.AsNoTracking().Where(s => s.Id == id).Select(s => (int?)s.ViajeId).FirstOrDefaultAsync(ct);
+        if (viajeId is null) return NoEncontrado("El soporte no existe.");
+
+        IActionResult? problema = null;
+        await _alertas.EnTransaccionAsync(viajeId.Value, async () =>
+        {
+            var (soporte, p) = await CargarParaRevisarAsync(id, version, ct);
+            problema = p ?? aplicar(soporte!);
+            if (problema is not null) return false;
+            await _db.SaveChangesAsync(ct);
+            return true;
+        }, ct);
+        return problema ?? Ok(await DtoAsync(id, ct));
     }
 
     // ---------------------------------------------------------------- auxiliares
 
-    /// <summary>Carga el soporte rastreado con la versión que mandó el cliente (xmin) y valida que se pueda revisar.</summary>
+    /// <summary>
+    /// Carga el soporte rastreado con la versión que mandó el cliente (xmin) y valida que se pueda
+    /// revisar. Se llama con el conductor y el viaje ya tomados: el estado del viaje que lee es el final.
+    /// </summary>
     private async Task<(Soporte? Soporte, IActionResult? Problema)> CargarParaRevisarAsync(int id, uint version, CancellationToken ct)
     {
         var soporte = await _db.Soportes.Include(s => s.Viaje).FirstOrDefaultAsync(s => s.Id == id, ct);
@@ -270,7 +281,8 @@ public class SoportesController : ControllerBase
             s.Archivos.OrderBy(a => a.Id).Select(a => new ArchivoSoporteDto(a.Id, a.NombreArchivo, a.ContentType, a.TamanoBytes,
                 $"/api/soportes/{s.Id}/archivos/{a.Id}", originales.Contains(a.Sha256))).ToList(),
             marcas[s.Id].ToList(),
-            s.CategoriaCorregida);
+            s.CategoriaCorregida,
+            s.EditadoTrasAprobacion);
     }
 
     private Guid? IdActual()

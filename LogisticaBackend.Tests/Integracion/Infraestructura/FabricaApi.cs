@@ -26,6 +26,9 @@ public class FabricaApi : WebApplicationFactory<Program>
     /// <summary>Desarmada por defecto; las pruebas de concurrencia la arman.</summary>
     public BarreraBloqueoConductor BarreraBloqueo { get; } = new();
 
+    /// <summary>Cadena de conexión de la base de esta fábrica (para retener bloqueos desde otra conexión).</summary>
+    public string CadenaConexion => _cadenaConexion;
+
     public FabricaApi(PostgresFixture postgres, string baseDeDatos, Dictionary<string, string?>? ajustes = null)
     {
         _cadenaConexion = postgres.CadenaConexion(baseDeDatos);

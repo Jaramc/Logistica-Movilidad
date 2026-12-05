@@ -17,23 +17,27 @@ public interface IReevaluadorAlertas
     /// transacción actual) y aplica el resultado a las alertas del viaje:
     /// clave nueva → Abierta; clave que desaparece (abierta o decidida) → Resuelta, conservando la
     /// decisión; clave decidida con los mismos valores → conserva la decisión; con otros valores →
-    /// Abierta. Exige una transacción abierta: bloquea la fila del viaje para que dos reevaluaciones
-    /// no choquen. Guarda los cambios y su auditoría en esa misma transacción. Devuelve lo auditado.
+    /// Abierta. Exige que quien llama ya haya tomado el conductor y el viaje con <see cref="BloqueoViaje"/>
+    /// (orden único, docs/bloqueos.md). Guarda los cambios y su auditoría en esa misma transacción.
+    /// Devuelve lo auditado.
     /// </summary>
     Task<IReadOnlyList<CambioAlerta>> ReevaluarAsync(int viajeId, CancellationToken cancellationToken = default);
 
-    /// <summary>Crea una alerta de evento (A15) si esa clave no existe. Exige una transacción abierta.</summary>
+    /// <summary>Crea una alerta de evento (A15) si esa clave no existe. Exige el viaje tomado con <see cref="BloqueoViaje"/>.</summary>
     Task RegistrarEventoAsync(int viajeId, AlertaEvaluada alerta, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Ejecuta <paramref name="operacion"/> (que guarda sus cambios) y la reevaluación del viaje en
-    /// una sola transacción. Si ya hay una transacción abierta, la usa y no la confirma.
+    /// Abre la transacción, toma el conductor y el viaje (<see cref="BloqueoViaje"/>) y solo después
+    /// ejecuta <paramref name="operacion"/>, que carga lo que necesita, revisa el estado y guarda sus
+    /// cambios. Si la operación devuelve true, reevalúa las alertas del viaje y confirma; si devuelve
+    /// false, no se guarda nada. Si ya hay una transacción abierta, la usa y no la confirma.
     /// </summary>
-    Task EnTransaccionAsync(int viajeId, Func<Task> operacion, CancellationToken cancellationToken = default);
+    Task<bool> EnTransaccionAsync(int viajeId, Func<Task<bool>> operacion, CancellationToken cancellationToken = default);
 }
 
 public sealed class ReevaluadorAlertas(
     AppDbContext db,
+    BloqueoViaje bloqueo,
     IConciliacionService conciliacion,
     IAuditoriaService auditoria,
     IOptions<AlertasOptions> opciones,
@@ -50,7 +54,7 @@ public sealed class ReevaluadorAlertas(
 
     public async Task<IReadOnlyList<CambioAlerta>> ReevaluarAsync(int viajeId, CancellationToken cancellationToken = default)
     {
-        await BloquearViajeAsync(viajeId, cancellationToken);
+        ExigirBloqueo(viajeId);
         var contexto = await ContextoAsync(viajeId, cancellationToken);
         var vigentes = contexto is null ? [] : MotorAlertas.Evaluar(contexto);
         var existentes = await db.AlertasViaje.Where(a => a.ViajeId == viajeId).ToListAsync(cancellationToken);
@@ -117,28 +121,32 @@ public sealed class ReevaluadorAlertas(
 
     public async Task RegistrarEventoAsync(int viajeId, AlertaEvaluada alerta, CancellationToken cancellationToken = default)
     {
-        await BloquearViajeAsync(viajeId, cancellationToken);
+        ExigirBloqueo(viajeId);
         if (await db.AlertasViaje.AnyAsync(a => a.ViajeId == viajeId && a.Clave == alerta.Clave, cancellationToken)) return;
         db.AlertasViaje.Add(Nueva(viajeId, alerta, reloj.GetUtcNow().UtcDateTime));
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task EnTransaccionAsync(int viajeId, Func<Task> operacion, CancellationToken cancellationToken = default)
+    public async Task<bool> EnTransaccionAsync(int viajeId, Func<Task<bool>> operacion, CancellationToken cancellationToken = default)
     {
         var propia = db.Database.CurrentTransaction is null;
         await using var transaccion = propia ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
-        await operacion();
-        await ReevaluarAsync(viajeId, cancellationToken);
+        // Si el viaje no existe no se toma nada: la operación lo encuentra y responde 404.
+        var existe = await bloqueo.TomarViajeAsync(viajeId, cancellationToken) is not null;
+        if (!await operacion()) return false; // sin confirmar: al salir se revierte
+        if (existe) await ReevaluarAsync(viajeId, cancellationToken);
         if (transaccion is not null) await transaccion.CommitAsync(cancellationToken); // si no, la confirma quien la abrió
+        return true;
     }
 
     // ------------------------------------------------------------------ auxiliares
 
-    private async Task BloquearViajeAsync(int viajeId, CancellationToken ct)
+    /// <summary>El viaje ya está tomado por quien llama (orden único): aquí solo se comprueba.</summary>
+    private void ExigirBloqueo(int viajeId)
     {
         if (db.Database.CurrentTransaction is null)
             throw new InvalidOperationException("La reevaluación de alertas debe correr dentro de una transacción.");
-        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM viajes WHERE id = {viajeId} FOR UPDATE", ct);
+        bloqueo.ExigirViaje(viajeId);
     }
 
     private async Task<ContextoAlertas?> ContextoAsync(int viajeId, CancellationToken ct)

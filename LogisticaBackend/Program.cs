@@ -106,6 +106,7 @@ builder.Services.AddOptions<EmpresaOptions>()
         "Empresa: Nit debe tener solo dígitos, sin DV.")
     .Validate(o => !builder.Environment.IsProduction() || !string.IsNullOrWhiteSpace(o.Nit), "Empresa: Nit es obligatorio en Production.")
     .ValidateOnStart();
+builder.Services.AddScoped<BloqueoViaje>();
 builder.Services.AddScoped<IReevaluadorAlertas, ReevaluadorAlertas>();
 builder.Services.AddScoped<IPlanillaOcrService, PlanillaOcrService>();
 builder.Services.AddScoped<IExcelExportService, ExcelExportService>();

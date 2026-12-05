@@ -77,11 +77,13 @@ public sealed class CuentaConductorService : ICuentaConductorService
     private readonly IAuditoriaService _auditoria;
     private readonly IConciliacionService _conciliacion;
     private readonly IReevaluadorAlertas _alertas;
+    private readonly BloqueoViaje _bloqueo;
 
     public CuentaConductorService(AppDbContext db, TimeProvider reloj, IAuditoriaService auditoria, IConciliacionService conciliacion,
-        IReevaluadorAlertas alertas)
+        IReevaluadorAlertas alertas, BloqueoViaje bloqueo)
     {
         _alertas = alertas;
+        _bloqueo = bloqueo;
         _db = db;
         _reloj = reloj;
         _auditoria = auditoria;
@@ -96,7 +98,7 @@ public sealed class CuentaConductorService : ICuentaConductorService
             throw new ReglaDeNegocioException(StatusCodes.Status422UnprocessableEntity, "El saldo inicial exige una justificación.");
         }
 
-        var movimiento = await EjecutarAsync(conductorId, async (saldoAnterior, ct) =>
+        var movimiento = await EjecutarAsync(conductorId, [], async (saldoAnterior, ct) =>
         {
             if (saldoAnterior.TieneMovimientos)
             {
@@ -112,40 +114,42 @@ public sealed class CuentaConductorService : ICuentaConductorService
 
     public async Task<CierreViajeResultado> CerrarViajeAsync(int viajeId, Guid? usuarioId, AprobacionViaje? aprobacion = null, CancellationToken cancellationToken = default)
     {
-        var viaje = await _db.Viajes.Include(v => v.Planilla).Include(v => v.Traslados)
-            .FirstOrDefaultAsync(v => v.Id == viajeId, cancellationToken);
-        if (viaje is null)
-        {
-            throw new ReglaDeNegocioException(StatusCodes.Status404NotFound, "El viaje no existe.");
-        }
-        if (viaje.Estado is EstadoViaje.Aprobado or EstadoViaje.Saldado)
-        {
-            throw new ReglaDeNegocioException(StatusCodes.Status409Conflict, "El viaje ya fue aprobado.");
-        }
-        if (viaje.Planilla is null || viaje.Traslados.Count == 0)
-        {
-            throw new ReglaDeNegocioException(StatusCodes.Status422UnprocessableEntity,
-                "El viaje debe tener una planilla guardada y al menos un traslado registrado para poder aprobarse.");
-        }
-        // Solo las planillas que llegan de la app quedan en Pendiente (borrador del OCR): alguien tiene
-        // que revisarlas y guardarlas con el procesador de planillas antes de aprobar.
-        if (viaje.Planilla.EstadoRevision == EstadoRevision.Pendiente)
-        {
-            throw new ReglaDeNegocioException(StatusCodes.Status422UnprocessableEntity, MensajePlanillaSinRevisar);
-        }
-
-        var anticipoTraslados = CalculadoraLiquidacion.Redondear(viaje.Traslados.Sum(t => t.Valor));
-        // Modo Soportes (fase 3): el soporte manda. El saldo es el calculado por la conciliación y la
-        // planilla queda solo como declarado. Modo Planilla: como en la fase 1.
-        var saldoViaje = viaje.ModoLiquidacion == ModoLiquidacion.Soportes
-            ? (await _conciliacion.CalcularAsync(viaje.Id, viaje.Flete, cancellationToken)).SaldoViajeCalculado
-            : CuentaConductorCalculos.SaldoViaje(viaje.Planilla.TotalGastos, anticipoTraslados);
-        var fechaCorte = viaje.FechaFin ?? viaje.Planilla.FechaFinal;
+        var conductorId = await ConductorDelViajeAsync(viajeId, cancellationToken);
         var ahora = _reloj.GetUtcNow().UtcDateTime;
+        Viaje viaje = null!;
+        decimal saldoViaje = 0m, anticipoTraslados = 0m;
 
-        await EjecutarAsync(viaje.ConductorId, (saldoAnterior, ct) =>
-            Task.FromResult(NuevoMovimiento(viaje.ConductorId, TipoMovimientoSaldo.CierreViaje, saldoViaje, saldoAnterior.Valor,
-                fechaCorte, null, viajeId, null, usuarioId)),
+        // H36: el estado, la planilla y el saldo (la conciliación) se leen con el conductor y el viaje
+        // ya tomados. Aceptar un soporte, justificar o registrar un traslado esperan, o llegan después y
+        // encuentran el viaje aprobado.
+        await EjecutarAsync(conductorId, [viajeId], async (saldoAnterior, ct) =>
+        {
+            viaje = await _db.Viajes.Include(v => v.Planilla).Include(v => v.Traslados).FirstAsync(v => v.Id == viajeId, ct);
+            if (viaje.Estado is EstadoViaje.Aprobado or EstadoViaje.Saldado)
+            {
+                throw new ReglaDeNegocioException(StatusCodes.Status409Conflict, "El viaje ya fue aprobado.");
+            }
+            if (viaje.Planilla is null || viaje.Traslados.Count == 0)
+            {
+                throw new ReglaDeNegocioException(StatusCodes.Status422UnprocessableEntity,
+                    "El viaje debe tener una planilla guardada y al menos un traslado registrado para poder aprobarse.");
+            }
+            // Solo las planillas que llegan de la app quedan en Pendiente (borrador del OCR): alguien tiene
+            // que revisarlas y guardarlas con el procesador de planillas antes de aprobar.
+            if (viaje.Planilla.EstadoRevision == EstadoRevision.Pendiente)
+            {
+                throw new ReglaDeNegocioException(StatusCodes.Status422UnprocessableEntity, MensajePlanillaSinRevisar);
+            }
+
+            anticipoTraslados = CalculadoraLiquidacion.Redondear(viaje.Traslados.Sum(t => t.Valor));
+            // Modo Soportes (fase 3): el soporte manda. El saldo es el calculado por la conciliación y la
+            // planilla queda solo como declarado. Modo Planilla: como en la fase 1.
+            saldoViaje = viaje.ModoLiquidacion == ModoLiquidacion.Soportes
+                ? (await _conciliacion.CalcularAsync(viaje.Id, viaje.Flete, ct)).SaldoViajeCalculado
+                : CuentaConductorCalculos.SaldoViaje(viaje.Planilla.TotalGastos, anticipoTraslados);
+            return NuevoMovimiento(conductorId, TipoMovimientoSaldo.CierreViaje, saldoViaje, saldoAnterior.Valor,
+                viaje.FechaFin ?? viaje.Planilla.FechaFinal, null, viajeId, null, usuarioId);
+        },
             cancellationToken,
             antesDeGuardar: async ct =>
             {
@@ -157,12 +161,11 @@ public sealed class CuentaConductorService : ICuentaConductorService
                     viaje.ExpedientePendiente = true;
                 }
                 viaje.SaldoViaje = saldoViaje;
-                viaje.FechaFin = fechaCorte;
+                viaje.FechaFin ??= viaje.Planilla!.FechaFinal;
                 // Provisional: si la compensación deja la partida en 0, la sincronización la sube a Saldado.
                 viaje.Estado = EstadoViaje.Aprobado;
                 viaje.AprobadoPorUsuarioId = usuarioId;
                 viaje.AprobadoEn = ahora;
-                await Task.CompletedTask;
             },
             // viaje sigue siendo la misma instancia rastreada: SincronizarEstadosViajesAsync ya actualizó
             // su Estado (a Saldado) si la compensación dejó la partida en 0.
@@ -170,54 +173,51 @@ public sealed class CuentaConductorService : ICuentaConductorService
                 new { viajeId, saldoViaje, estado = viaje.Estado.ToString(), modo = viaje.ModoLiquidacion.ToString(),
                     semaforo = viaje.Semaforo.ToString(), justificacion = viaje.JustificacionAprobacion }));
 
-        return new CierreViajeResultado(saldoViaje, viaje.Estado, anticipoTraslados, viaje.Planilla.Anticipo);
+        return new CierreViajeResultado(saldoViaje, viaje.Estado, anticipoTraslados, viaje.Planilla!.Anticipo);
     }
 
     public async Task<MovimientoSaldo> ReabrirViajeAsync(int viajeId, string motivo, Guid? usuarioId, CancellationToken cancellationToken = default)
     {
-        var viaje = await _db.Viajes.FirstOrDefaultAsync(v => v.Id == viajeId, cancellationToken);
-        if (viaje is null)
-        {
-            throw new ReglaDeNegocioException(StatusCodes.Status404NotFound, "El viaje no existe.");
-        }
-        if (viaje.Estado is not (EstadoViaje.Aprobado or EstadoViaje.Saldado))
-        {
-            throw new ReglaDeNegocioException(StatusCodes.Status409Conflict, "El viaje no está aprobado; no hay nada que reabrir.");
-        }
-        if (await _db.PagosSaldo.AnyAsync(p => p.ViajeId == viajeId, cancellationToken))
-        {
-            throw new ReglaDeNegocioException(StatusCodes.Status409Conflict, "El viaje ya tiene pagos registrados; no se puede reabrir.");
-        }
+        var conductorId = await ConductorDelViajeAsync(viajeId, cancellationToken);
+        Viaje viaje = null!;
+        MovimientoSaldo cierre = null!;
 
-        var cierre = await _db.MovimientosSaldo.AsNoTracking()
-            .Where(m => m.ViajeId == viajeId && m.Tipo == TipoMovimientoSaldo.CierreViaje)
-            .OrderByDescending(m => m.Id)
-            .FirstOrDefaultAsync(cancellationToken);
-        if (cierre is null)
+        var movimiento = await EjecutarAsync(conductorId, [viajeId], async (saldoAnterior, ct) =>
         {
-            throw new ReglaDeNegocioException(StatusCodes.Status409Conflict, "No se encontró el cierre del viaje a revertir.");
-        }
+            // Con el conductor y el viaje tomados: el estado y los pagos no cambian hasta confirmar.
+            viaje = await _db.Viajes.FirstAsync(v => v.Id == viajeId, ct);
+            if (viaje.Estado is not (EstadoViaje.Aprobado or EstadoViaje.Saldado))
+            {
+                throw new ReglaDeNegocioException(StatusCodes.Status409Conflict, "El viaje no está aprobado; no hay nada que reabrir.");
+            }
+            if (await _db.PagosSaldo.AnyAsync(p => p.ViajeId == viajeId, ct))
+            {
+                throw new ReglaDeNegocioException(StatusCodes.Status409Conflict, "El viaje ya tiene pagos registrados; no se puede reabrir.");
+            }
+            cierre = await _db.MovimientosSaldo.AsNoTracking()
+                .Where(m => m.ViajeId == viajeId && m.Tipo == TipoMovimientoSaldo.CierreViaje)
+                .OrderByDescending(m => m.Id)
+                .FirstOrDefaultAsync(ct)
+                ?? throw new ReglaDeNegocioException(StatusCodes.Status409Conflict, "No se encontró el cierre del viaje a revertir.");
 
-        var justificacion = $"Reversión del cierre del viaje #{viajeId} (movimiento #{cierre.Id}): {motivo}";
-        var movimiento = await EjecutarAsync(viaje.ConductorId, async (saldoAnterior, ct) =>
-        {
             // Con la compensación FIFO el ViajeId del pago no decide a qué partida se aplica: cualquier
-            // pago posterior al cierre pudo haberlo saldado. Se revisa dentro del bloqueo del conductor.
-            var conductorId = viaje.ConductorId;
+            // pago posterior al cierre pudo haberlo saldado.
+            var idCierre = cierre.Id;
             var hayPagosPosteriores = await _db.MovimientosSaldo.AsNoTracking().AnyAsync(m =>
                 m.ConductorId == conductorId
-                && m.Id > cierre.Id
+                && m.Id > idCierre
                 && (m.Tipo == TipoMovimientoSaldo.PagoEmpresa || m.Tipo == TipoMovimientoSaldo.DescuentoNomina), ct);
             if (hayPagosPosteriores)
             {
                 throw new ReglaDeNegocioException(StatusCodes.Status409Conflict,
                     "Hay pagos registrados después de la aprobación de este viaje; no se puede reabrir. Registra un ajuste si hace falta corregir.");
             }
-            return NuevoMovimiento(viaje.ConductorId, TipoMovimientoSaldo.Ajuste, -cierre.Valor, saldoAnterior.Valor,
+            var justificacion = $"Reversión del cierre del viaje #{viajeId} (movimiento #{cierre.Id}): {motivo}";
+            return NuevoMovimiento(conductorId, TipoMovimientoSaldo.Ajuste, -cierre.Valor, saldoAnterior.Valor,
                 DateOnly.FromDateTime(_reloj.GetUtcNow().UtcDateTime), justificacion, viajeId, null, usuarioId);
         },
             cancellationToken,
-            antesDeGuardar: async ct =>
+            antesDeGuardar: ct =>
             {
                 viaje.Estado = EstadoViaje.Abierto;
                 viaje.SaldoViaje = null;
@@ -226,12 +226,17 @@ public sealed class CuentaConductorService : ICuentaConductorService
                 // La próxima aprobación decide de nuevo; los expedientes ya generados se conservan.
                 viaje.JustificacionAprobacion = null;
                 viaje.ExpedientePendiente = false;
-                await Task.CompletedTask;
+                return Task.CompletedTask;
             },
             auditar: _ => _auditoria.Registrar(AccionesAuditoria.ViajeReabierto, true, usuarioId, "Viaje", viajeId.ToString(),
                 new { viajeId, motivo, movimientoCierreId = cierre.Id }));
         return movimiento;
     }
+
+    /// <summary>El conductor de un viaje no cambia nunca: se lee sin bloqueo para tomarlo primero. 404 si el viaje no existe.</summary>
+    private async Task<int> ConductorDelViajeAsync(int viajeId, CancellationToken ct) =>
+        await _db.Viajes.AsNoTracking().Where(v => v.Id == viajeId).Select(v => (int?)v.ConductorId).FirstOrDefaultAsync(ct)
+            ?? throw new ReglaDeNegocioException(StatusCodes.Status404NotFound, "El viaje no existe.");
 
     public async Task<MovimientoSaldo> RegistrarPagoAsync(
         int conductorId, int? viajeId, TipoPago tipo, decimal valor, DateOnly fecha,
@@ -260,7 +265,7 @@ public sealed class CuentaConductorService : ICuentaConductorService
             CreadoEn = ahora,
         };
 
-        var movimiento = await EjecutarAsync(conductorId, async (saldoAnterior, ct) =>
+        var movimiento = await EjecutarAsync(conductorId, viajeId is { } v ? [v] : [], async (saldoAnterior, ct) =>
         {
             if (viajeId is { } idViaje)
             {
@@ -294,7 +299,7 @@ public sealed class CuentaConductorService : ICuentaConductorService
         }
 
         var ahora = _reloj.GetUtcNow().UtcDateTime;
-        var movimiento = await EjecutarAsync(conductorId, (saldoAnterior, ct) =>
+        var movimiento = await EjecutarAsync(conductorId, [], (saldoAnterior, ct) =>
             Task.FromResult(NuevoMovimiento(conductorId, TipoMovimientoSaldo.Ajuste, valor, saldoAnterior.Valor,
                 DateOnly.FromDateTime(ahora), justificacion, null, null, usuarioId)),
             cancellationToken,
@@ -395,7 +400,9 @@ public sealed class CuentaConductorService : ICuentaConductorService
     };
 
     /// <summary>
-    /// Transacción + bloqueo de la fila del conductor (SELECT ... FOR UPDATE): lee el último saldo,
+    /// Transacción + orden único de bloqueo (<see cref="BloqueoViaje"/>): el conductor, después los
+    /// viajes que la operación cambia y los aprobados o saldados del conductor (la compensación puede
+    /// cambiar su estado), en orden de id. Con eso tomado lee el último saldo,
     /// deja que <paramref name="construirMovimiento"/> decida el movimiento (o lance la regla de
     /// negocio que corresponda), lo inserta, sincroniza el estado de los viajes del conductor según
     /// la compensación resultante y hace commit. <paramref name="antesDeGuardar"/> permite aplicar
@@ -403,6 +410,7 @@ public sealed class CuentaConductorService : ICuentaConductorService
     /// </summary>
     private async Task<MovimientoSaldo> EjecutarAsync(
         int conductorId,
+        IReadOnlyCollection<int> viajes,
         Func<SaldoAnterior, CancellationToken, Task<MovimientoSaldo>> construirMovimiento,
         CancellationToken cancellationToken,
         Func<CancellationToken, Task>? antesDeGuardar = null,
@@ -410,14 +418,16 @@ public sealed class CuentaConductorService : ICuentaConductorService
     {
         await using var transaccion = await _db.Database.BeginTransactionAsync(cancellationToken);
 
-        var conductor = await _db.Conductores
-            .FromSqlInterpolated($"SELECT * FROM conductores WHERE id = {conductorId} FOR UPDATE")
-            .AsNoTracking()
-            .SingleOrDefaultAsync(cancellationToken);
-        if (conductor is null)
+        if (!await _bloqueo.TomarConductorAsync(conductorId, cancellationToken))
         {
             throw new ReglaDeNegocioException(StatusCodes.Status404NotFound, "El conductor no existe.");
         }
+        // Con el conductor tomado, el estado de sus viajes ya no cambia: toda operación que lo cambia
+        // toma antes al conductor. Un viaje de otro conductor no se toma (el pago responde 422).
+        var aprobados = await _db.Viajes.AsNoTracking()
+            .Where(v => v.ConductorId == conductorId && (v.Estado == EstadoViaje.Aprobado || v.Estado == EstadoViaje.Saldado))
+            .Select(v => v.Id).ToListAsync(cancellationToken);
+        await _bloqueo.TomarAsync(conductorId, aprobados.Concat(viajes), cancellationToken);
 
         var saldoAnterior = await UltimoMovimientoAsync(conductorId, cancellationToken);
         var movimiento = await construirMovimiento(saldoAnterior, cancellationToken);
@@ -437,11 +447,11 @@ public sealed class CuentaConductorService : ICuentaConductorService
 
         // Fase 3: un movimiento cambia la partida y el saldo de los viajes (A03, A13). Se reevalúan,
         // en esta misma transacción, el viaje del movimiento y los aprobados del conductor en modo Soportes.
-        var viajes = await _db.Viajes.AsNoTracking()
+        var aReevaluar = await _db.Viajes.AsNoTracking()
             .Where(v => v.ConductorId == conductorId && v.ModoLiquidacion == ModoLiquidacion.Soportes
                 && (v.Estado == EstadoViaje.Aprobado || v.Id == movimiento.ViajeId))
             .Select(v => v.Id).ToListAsync(cancellationToken);
-        foreach (var viajeId in viajes)
+        foreach (var viajeId in aReevaluar)
         {
             await _alertas.ReevaluarAsync(viajeId, cancellationToken);
         }

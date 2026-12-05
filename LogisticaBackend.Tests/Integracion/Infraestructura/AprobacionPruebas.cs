@@ -22,6 +22,7 @@ public static class AprobacionPruebas
     {
         var db = sp.GetRequiredService<AppDbContext>();
         await using var tx = await db.Database.BeginTransactionAsync();
+        await sp.GetRequiredService<BloqueoViaje>().TomarViajeAsync(viajeId);
         await sp.GetRequiredService<IReevaluadorAlertas>().ReevaluarAsync(viajeId);
         await tx.CommitAsync();
         return true;

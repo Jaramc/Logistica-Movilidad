@@ -41,7 +41,9 @@ public record SoporteDto(
     List<ArchivoSoporteDto> Archivos,
     List<MarcaSoporteDto> Marcas,
     /// <summary>Categoría corregida al aceptar (fase 3). Null si vale la del conductor.</summary>
-    string? CategoriaCorregida = null);
+    string? CategoriaCorregida = null,
+    /// <summary>Editado con el viaje ya aprobado: los archivos nuevos son solo evidencia.</summary>
+    bool EditadoTrasAprobacion = false);
 
 /// <param name="TotalAceptado">Σ valor aceptado de los soportes aceptados.</param>
 /// <param name="TotalPlanilla">Total de gastos de la planilla del viaje, si ya tiene.</param>

@@ -51,6 +51,8 @@ export interface Soporte {
   rechazadoPor: string | null;
   rechazadoEn: string | null;
   editadoDespuesDeEnviar: boolean;
+  /** Editado con el viaje ya aprobado: los archivos nuevos son solo evidencia. */
+  editadoTrasAprobacion?: boolean;
   /** xmin: se devuelve al aceptar o rechazar para detectar cambios de otra persona (409). */
   version: number;
   archivos: ArchivoSoporte[];

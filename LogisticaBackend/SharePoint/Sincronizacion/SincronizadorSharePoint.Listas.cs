@@ -169,7 +169,7 @@ public sealed partial class SincronizadorSharePoint
 
     private async Task EnviarARevisionAsync(Viaje viaje, Conductor conductor, ElementoSp e, ViajeSp sp, IDbContextTransaction tx, CancellationToken ct)
     {
-        var adjuntos = await _sitio.ListarAdjuntosAsync(ListaSitio.Viajes, e.Id, ct);
+        var adjuntos = await AdjuntosAsync(ListaSitio.Viajes, e.Id, ct);
         if (adjuntos.Count == 0)
         {
             await AvisarViajeAsync(e, "Adjunta la foto de la planilla para enviar el viaje a revisión.", ct);
@@ -224,11 +224,7 @@ public sealed partial class SincronizadorSharePoint
         PlanillaViaje? planilla = null;
         try
         {
-            PlanillaOcrResponseDto lectura;
-            await using (var foto = _almacen.Abrir(rutaFoto))
-            {
-                lectura = await _ocr.ProcesarPlanillaAsync(foto, ct);
-            }
+            var lectura = await OcrPlanillaAsync(rutaFoto, ct);
             var placa = await _db.Vehiculos.Where(v => v.Id == viaje.VehiculoId).Select(v => v.Placa).FirstAsync(ct);
             var saldoAnterior = await _cuenta.ObtenerSaldoAsync(viaje.ConductorId, ct);
             planilla = PlanillaDesdeApp.Crear(lectura.Data, viaje, placa, conductor.NombreCompleto, saldoAnterior, _reglas.MaximoRenglonesGasto, Ahora);
@@ -323,7 +319,7 @@ public sealed partial class SincronizadorSharePoint
             return;
         }
 
-        var adjuntos = await _sitio.ListarAdjuntosAsync(ListaSitio.Soportes, e.Id, ct);
+        var adjuntos = await AdjuntosAsync(ListaSitio.Soportes, e.Id, ct);
         if (adjuntos.Count == 0)
         {
             await RechazarSoporteAsync(e, "Adjunta la foto del soporte.", ct, estado: "Pendiente");
@@ -388,16 +384,12 @@ public sealed partial class SincronizadorSharePoint
     /// </summary>
     private async Task RevisarEdicionAsync(Soporte soporte, ElementoSp e, CancellationToken ct)
     {
-        var adjuntos = await _sitio.ListarAdjuntosAsync(ListaSitio.Soportes, e.Id, ct);
+        var adjuntos = await AdjuntosAsync(ListaSitio.Soportes, e.Id, ct);
         var huella = SnapshotSoporte.Huella(e.Campos, adjuntos.Select(a => a.Nombre));
         var vistaAnterior = soporte.UltimaModificacionVista;
         soporte.UltimaModificacionVista = e.ModificadoEn?.UtcDateTime ?? vistaAnterior;
 
-        if (huella == soporte.HuellaApp && e.ModificadoPor is null
-            && !await EditadoPorUsuarioDesdeAsync(e.Id, vistaAnterior, ct))
-        {
-            return;
-        }
+        if (!await EdicionPorRevisarAsync(soporte.HuellaApp, vistaAnterior, e, adjuntos, ct)) return;
         if (TieneNombresRepetidos(adjuntos))
         {
             // Ya está recibido: no se reescribe su estado en SharePoint; queda como error auditado.
@@ -428,6 +420,19 @@ public sealed partial class SincronizadorSharePoint
         if (difiereDelSnapshot && cambioNuevo)
         {
             soporte.EditadoDespuesDeEnviar = true;
+            // Con el conductor y el viaje ya tomados (orden único): si el viaje está aprobado o saldado,
+            // los archivos nuevos quedan como evidencia, sin tocar valores ni saldo, con A15 y el aviso
+            // al conductor (lo escribe la publicación en MotivoRechazo).
+            var viaje = await _db.Viajes.AsNoTracking().Where(v => v.Id == soporte.ViajeId)
+                .Select(v => new { v.Estado, v.ModoLiquidacion, v.ConductorId }).FirstAsync(ct);
+            var trasAprobacion = viaje.Estado is EstadoViaje.Aprobado or EstadoViaje.Saldado;
+            if (trasAprobacion)
+            {
+                soporte.EditadoTrasAprobacion = true;
+                if (viaje.ModoLiquidacion == ModoLiquidacion.Soportes)
+                    await _alertas.RegistrarEventoAsync(soporte.ViajeId, MotorAlertas.SoporteEditadoTrasAprobacion(e.Id, soporte.Id, huella), ct);
+                Encolar(viaje.ConductorId, "SoporteEditadoTrasAprobacion");
+            }
             using var snapshot = JsonDocument.Parse(soporte.SnapshotOriginal);
             _auditoria.Registrar(AccionesAuditoria.SoporteEditadoDespuesDeEnviar, false, null, "Soporte", soporte.Id.ToString(),
                 new
@@ -439,9 +444,19 @@ public sealed partial class SincronizadorSharePoint
                     adjuntosOriginales = originales.Order(StringComparer.Ordinal),
                     adjuntosActuales = actuales.Order(StringComparer.Ordinal),
                     archivosNuevos = nuevos.Select(n => n.Archivo.Sha256),
+                    trasAprobacion,
                 });
         }
     }
+
+    /// <summary>
+    /// ¿Hay algo que comparar con el snapshot? No, si la huella de los campos de la app no cambió, el
+    /// último cambio lo hizo la aplicación y no hay versiones de un usuario posteriores a la última vista.
+    /// </summary>
+    private async Task<bool> EdicionPorRevisarAsync(string? huellaGuardada, DateTime? vistaAnterior, ElementoSp e,
+        IReadOnlyList<AdjuntoSp> adjuntos, CancellationToken ct) =>
+        SnapshotSoporte.Huella(e.Campos, adjuntos.Select(a => a.Nombre)) != huellaGuardada || e.ModificadoPor is not null
+        || await EditadoPorUsuarioDesdeAsync(e.Id, vistaAnterior, ct);
 
     /// <summary>¿Hay alguna versión hecha por un usuario después de la última modificación procesada?</summary>
     private async Task<bool> EditadoPorUsuarioDesdeAsync(int spItemId, DateTime? vistaAnterior, CancellationToken ct)

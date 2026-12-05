@@ -56,6 +56,7 @@ public sealed partial class SincronizadorSharePoint
     private readonly LectorSoportes _lector;
     private readonly PublicadorSharePoint _publicador;
     private readonly IReevaluadorAlertas _alertas;
+    private readonly BloqueoViaje _bloqueo;
 
     /// <summary>Soportes que se leen como máximo por ciclo (cada lectura puede ir a Azure).</summary>
     public const int LecturasPorCiclo = 50;
@@ -76,8 +77,10 @@ public sealed partial class SincronizadorSharePoint
     public SincronizadorSharePoint(AppDbContext db, ISitioViajes sitio, IAlmacenArchivos almacen, IPlanillaOcrService ocr,
         ICuentaConductorService cuenta, IAuditoriaService auditoria, IValidator<AbrirViajeDto> validadorViaje,
         IOptions<LiquidacionesOptions> reglas, TimeProvider reloj, ILogger<SincronizadorSharePoint> log, LectorSoportes lector,
-        PublicadorSharePoint publicador, IReevaluadorAlertas alertas, AperturaImagenes aperturas, IOptions<ImagenesOptions> imagenes)
+        PublicadorSharePoint publicador, IReevaluadorAlertas alertas, AperturaImagenes aperturas, IOptions<ImagenesOptions> imagenes,
+        BloqueoViaje bloqueo)
     {
+        _bloqueo = bloqueo;
         _aperturas = aperturas;
         _imagenes = imagenes.Value;
         _alertas = alertas;
@@ -205,38 +208,185 @@ public sealed partial class SincronizadorSharePoint
         return new ResumenLista(lista, procesados, conError, avanzar, estado.UltimoError);
     }
 
-    /// <summary>Procesa un elemento en su propia transacción. Devuelve null si salió bien.</summary>
+    /// <summary>
+    /// Procesa un elemento en su propia transacción. Devuelve null si salió bien.
+    /// Orden único (docs/bloqueos.md): primero lo externo, sin transacción ni bloqueos (historial,
+    /// adjuntos descargados al almacén y OCR de la planilla). Después se toman el conductor y el viaje
+    /// del elemento y se comprueba que el elemento no haya cambiado desde que se leyó; si cambió, lo
+    /// hecho se descarta (los archivos se quedan en el almacén) y se reintenta en el siguiente ciclo.
+    /// Todo lo que revisa estado (viaje aprobado, viaje abierto…) corre después de tomar los bloqueos.
+    /// </summary>
     /// <param name="liberadoId">Fila de elementos_detenidos que se procesa tras liberarla; se marca en la misma transacción.</param>
     private async Task<(string Mensaje, bool Transitorio)?> ProcesarEnTransaccionAsync(ListaSitio lista, ElementoSp elemento, CancellationToken ct, long? liberadoId = null)
     {
         _hayImagenDemasiadoGrande = false;
         _versionesEnCurso = null; // el historial se vuelve a pedir para cada elemento y cada ciclo
-        await using var transaccion = await _db.Database.BeginTransactionAsync(ct);
+        _adjuntosEnCurso = null;
+        _guardadosEnCurso.Clear();
+        _ocrEnCurso.Clear();
         try
         {
+            var objetivo = await ObjetivoAsync(lista, elemento, ct);
+            if (objetivo is not null) await PrecargarAsync(lista, elemento, objetivo, ct);
+
+            await using var transaccion = await _db.Database.BeginTransactionAsync(ct);
+            if (objetivo is { } o)
+            {
+                if (o.ViajeId is { } v) await _bloqueo.TomarAsync(o.ConductorId, v, ct);
+                else await _bloqueo.TomarConductorAsync(o.ConductorId, ct);
+                await ExigirSinCambiosAsync(lista, elemento, ct);
+            }
+
             await ProcesarElementoAsync(lista, elemento, transaccion, ct, liberadoId is not null);
             if (liberadoId is { } id) (await _db.ElementosDetenidosSharePoint.SingleAsync(d => d.Id == id, ct)).ProcesadoEn = Ahora;
             await _db.SaveChangesAsync(ct);
-            // Fase 3: las alertas del viaje afectado (y su auditoría) en la misma transacción.
-            if (await ViajeDelElementoAsync(lista, elemento.Id, ct) is { } viajeId)
+            // Fase 3: las alertas del viaje afectado (y su auditoría) en la misma transacción. Si el
+            // viaje se creó en esta transacción, se toma ahora (su conductor ya está tomado).
+            if (await ViajeDelElementoAsync(lista, elemento.Id, ct) is { } viajeId && await _bloqueo.TomarViajeAsync(viajeId, ct) is not null)
                 await _alertas.ReevaluarAsync(viajeId, ct);
             await transaccion.CommitAsync(ct);
             return null;
         }
         catch (Exception ex) when (!(ex is OperationCanceledException && ct.IsCancellationRequested))
         {
-            await transaccion.RollbackAsync(CancellationToken.None);
-            var transitorio = ex is SitioViajesException s && EsTransitorio(s);
+            // La transacción ya se revirtió al salir del bloque.
+            var cambio = ex is ElementoCambiadoException;
+            var transitorio = cambio || ex is SitioViajesException s && EsTransitorio(s);
             var mensaje = $"{lista} #{elemento.Id}: {ex.Message}";
             _log.LogWarning(ex, "Error al sincronizar el elemento {Id} de {Lista}.", elemento.Id, lista);
-            await _auditoria.RegistrarAparteAsync(AccionesAuditoria.ErrorSincronizacionSharePoint, false, null, lista.ToString(), elemento.Id.ToString(),
-                new { mensaje = ex.Message, tipo = ex.GetType().Name, transitorio }, CancellationToken.None);
+            if (!cambio)
+            {
+                await _auditoria.RegistrarAparteAsync(AccionesAuditoria.ErrorSincronizacionSharePoint, false, null, lista.ToString(), elemento.Id.ToString(),
+                    new { mensaje = ex.Message, tipo = ex.GetType().Name, transitorio }, CancellationToken.None);
+            }
             return (mensaje, transitorio);
         }
         finally
         {
             _db.ChangeTracker.Clear();
         }
+    }
+
+    /// <summary>Conductor y viaje que el elemento puede cambiar (el viaje es null para un viaje nuevo).</summary>
+    private sealed record Objetivo(int ConductorId, int? ViajeId, string CodigoConductor);
+
+    /// <summary>
+    /// A quién toca el elemento, leído sin bloqueos (el conductor de un viaje y el viaje de un soporte
+    /// no cambian). Null para las listas que no cambian viajes ni la cuenta (Perfiles, Reportes).
+    /// </summary>
+    private async Task<Objetivo?> ObjetivoAsync(ListaSitio lista, ElementoSp e, CancellationToken ct)
+    {
+        if (e.Eliminado) return null;
+        switch (lista)
+        {
+            case ListaSitio.Viajes:
+            {
+                var viaje = await _db.Viajes.AsNoTracking().Where(v => v.SpItemId == e.Id)
+                    .Select(v => new { v.Id, v.ConductorId, v.Conductor!.Codigo }).FirstOrDefaultAsync(ct);
+                if (viaje is not null) return new Objetivo(viaje.ConductorId, viaje.Id, viaje.Codigo);
+                return await ConductorAsync(e.CreadoPor, ct) is { } c ? new Objetivo(c.Id, null, c.Codigo) : null;
+            }
+            case ListaSitio.Soportes:
+            {
+                var soporte = await _db.Soportes.AsNoTracking().Where(s => s.SpItemId == e.Id)
+                    .Select(s => new { s.ViajeId, s.Viaje!.ConductorId, s.Viaje.Conductor!.Codigo }).FirstOrDefaultAsync(ct);
+                if (soporte is not null) return new Objetivo(soporte.ConductorId, soporte.ViajeId, soporte.Codigo);
+                if (MapeoSharePoint.ASoporte(e).ViajeId is not { } viajeSp) return null;
+                var viaje = await _db.Viajes.AsNoTracking().Where(v => v.SpItemId == viajeSp)
+                    .Select(v => new { v.Id, v.ConductorId }).FirstOrDefaultAsync(ct);
+                // Los archivos se guardan con el código de quien envía (como en la ingesta).
+                var creador = await ConductorAsync(e.CreadoPor, ct);
+                return viaje is null ? null : new Objetivo(viaje.ConductorId, viaje.Id, creador?.Codigo ?? "");
+            }
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// Lo externo antes de los bloqueos: el historial de versiones, la lista de adjuntos y los adjuntos
+    /// (al almacén, por SHA-256; nunca se sobrescriben) y el OCR de la planilla. Lo que el
+    /// procesamiento pida después sale de aquí; lo que no se previó se pide en ese momento.
+    /// </summary>
+    private async Task PrecargarAsync(ListaSitio lista, ElementoSp e, Objetivo o, CancellationToken ct)
+    {
+        if (ListasConDueno.Contains(lista) && e.CreadoPor is not null) await VersionesAsync(lista, e.Id, ct);
+        if (o.ViajeId is not { } viajeId) return; // viaje nuevo: sus archivos van a una carpeta que aún no existe
+
+        bool descargar;
+        if (lista == ListaSitio.Soportes)
+        {
+            var recibido = await _db.Soportes.AsNoTracking().Where(x => x.SpItemId == e.Id)
+                .Select(x => new { x.HuellaApp, x.UltimaModificacionVista }).FirstOrDefaultAsync(ct);
+            // Uno ya recibido solo se descarga si hay algo que comparar con el snapshot (no en los ecos del backend).
+            descargar = recibido is null
+                ? MapeoSharePoint.ASoporte(e).Listo
+                : await EdicionPorRevisarAsync(recibido.HuellaApp, recibido.UltimaModificacionVista, e, await AdjuntosAsync(lista, e.Id, ct), ct);
+        }
+        else
+        {
+            // Solo el envío a revisión de un viaje que sigue abierto descarga la planilla.
+            descargar = lista == ListaSitio.Viajes && MapeoSharePoint.AViaje(e).EstadoApp == CamposSp.EstadoAppEnviadoARevision
+                && await _db.Viajes.AnyAsync(v => v.Id == viajeId && v.Estado == EstadoViaje.Abierto, ct);
+        }
+        if (!descargar) return;
+
+        var adjuntos = await AdjuntosAsync(lista, e.Id, ct);
+        if (TieneNombresRepetidos(adjuntos)) return;
+        (string Nombre, ArchivoAlmacenado Archivo)? primero = null;
+        foreach (var adjunto in adjuntos)
+        {
+            var guardado = await GuardarAdjuntoAsync(lista, e.Id, adjunto.Nombre, o.CodigoConductor, viajeId, ct);
+            primero ??= guardado;
+        }
+        if (lista != ListaSitio.Viajes || primero is not { } foto || await _db.Planillas.AnyAsync(p => p.ViajeId == viajeId, ct)) return;
+        try
+        {
+            await OcrPlanillaAsync(foto.Archivo.RutaRelativa, ct);
+        }
+        catch (Exception ex) when (!(ex is OperationCanceledException && ct.IsCancellationRequested))
+        {
+            // Se vuelve a intentar al procesar; si falla otra vez, el viaje pasa a revisión sin planilla.
+            _log.LogWarning(ex, "El OCR de la planilla del viaje {ViajeId} falló al precargar.", viajeId);
+        }
+    }
+
+    /// <summary>
+    /// Con el conductor y el viaje ya tomados: si antes se pidieron sus adjuntos y el elemento cambió
+    /// desde que se leyó del delta, lo hecho se descarta y se reintenta en el siguiente ciclo.
+    /// </summary>
+    private async Task ExigirSinCambiosAsync(ListaSitio lista, ElementoSp e, CancellationToken ct)
+    {
+        if (_adjuntosEnCurso is null) return; // no se pidió nada del elemento: lo que siga se lee ya con los bloqueos
+        var actual = await _sitio.LeerElementoAsync(lista, e.Id, ct);
+        if (actual is null || actual.Eliminado || actual.ModificadoEn != e.ModificadoEn)
+        {
+            throw new ElementoCambiadoException($"El elemento cambió mientras se sincronizaba; se reintenta en el siguiente ciclo.");
+        }
+    }
+
+    // Lo precargado del elemento en curso (se vacía con cada elemento).
+    private (ListaSitio Lista, int Id, IReadOnlyList<AdjuntoSp> Adjuntos)? _adjuntosEnCurso;
+    private readonly Dictionary<(ListaSitio, int, string, string, int), (string Nombre, ArchivoAlmacenado Archivo)?> _guardadosEnCurso = [];
+    private readonly Dictionary<string, PlanillaOcrResponseDto> _ocrEnCurso = [];
+
+    private async Task<IReadOnlyList<AdjuntoSp>> AdjuntosAsync(ListaSitio lista, int id, CancellationToken ct)
+    {
+        if (_adjuntosEnCurso is { } a && a.Lista == lista && a.Id == id) return a.Adjuntos;
+        var adjuntos = await _sitio.ListarAdjuntosAsync(lista, id, ct);
+        _adjuntosEnCurso = (lista, id, adjuntos);
+        return adjuntos;
+    }
+
+    private async Task<PlanillaOcrResponseDto> OcrPlanillaAsync(string rutaFoto, CancellationToken ct)
+    {
+        if (_ocrEnCurso.TryGetValue(rutaFoto, out var lectura)) return lectura;
+        await using (var foto = _almacen.Abrir(rutaFoto))
+        {
+            lectura = await _ocr.ProcesarPlanillaAsync(foto, ct);
+        }
+        _ocrEnCurso[rutaFoto] = lectura;
+        return lectura;
     }
 
     /// <summary>
@@ -519,8 +669,21 @@ public sealed partial class SincronizadorSharePoint
 
     public const string MensajeImagenDemasiadoGrande = "La imagen es demasiado grande. Toma la foto con menos resolución.";
 
-    /// <summary>Descarga un adjunto y lo guarda en el almacén. Null si el contenido no es un tipo permitido.</summary>
+    /// <summary>
+    /// Descarga un adjunto y lo guarda en el almacén. Null si el contenido no es un tipo permitido. Si
+    /// ya se descargó al precargar el elemento, devuelve lo mismo sin volver a pedirlo.
+    /// </summary>
     private async Task<(string Nombre, ArchivoAlmacenado Archivo)?> GuardarAdjuntoAsync(
+        ListaSitio lista, int spItemId, string nombre, string codigoConductor, int viajeId, CancellationToken ct)
+    {
+        var clave = (lista, spItemId, nombre, codigoConductor, viajeId);
+        if (_guardadosEnCurso.TryGetValue(clave, out var guardado)) return guardado;
+        guardado = await DescargarYGuardarAsync(lista, spItemId, nombre, codigoConductor, viajeId, ct);
+        _guardadosEnCurso[clave] = guardado;
+        return guardado;
+    }
+
+    private async Task<(string Nombre, ArchivoAlmacenado Archivo)?> DescargarYGuardarAsync(
         ListaSitio lista, int spItemId, string nombre, string codigoConductor, int viajeId, CancellationToken ct)
     {
         await using var contenido = await _sitio.DescargarAdjuntoAsync(lista, spItemId, nombre, ct);
@@ -577,3 +740,9 @@ public sealed partial class SincronizadorSharePoint
         PHash = _phashPorSha.TryGetValue(a.Sha256, out var phash) ? phash : null,
     };
 }
+
+/// <summary>
+/// El elemento cambió en SharePoint entre que se leyó y se tomaron los bloqueos: lo hecho se
+/// descarta y se reintenta en el siguiente ciclo (transitorio).
+/// </summary>
+public sealed class ElementoCambiadoException(string mensaje) : Exception(mensaje);

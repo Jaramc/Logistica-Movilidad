@@ -67,7 +67,7 @@ public class AuditoriaTransaccionalTests
         public Task<IReadOnlyList<CambioAlerta>> ReevaluarAsync(int viajeId, CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("Falla después de auditar.");
         public Task RegistrarEventoAsync(int viajeId, AlertaEvaluada alerta, CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public async Task EnTransaccionAsync(int viajeId, Func<Task> operacion, CancellationToken cancellationToken = default)
+        public async Task<bool> EnTransaccionAsync(int viajeId, Func<Task<bool>> operacion, CancellationToken cancellationToken = default)
         {
             await using var transaccion = await db.Database.BeginTransactionAsync(cancellationToken);
             await operacion(); // guarda el traslado y su auditoría
