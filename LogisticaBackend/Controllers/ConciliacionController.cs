@@ -4,6 +4,7 @@ using LogisticaBackend.Domain.Entities;
 using LogisticaBackend.Domain.Services;
 using LogisticaBackend.DTOs;
 using LogisticaBackend.Services;
+using LogisticaBackend.Services.Idempotencia;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -49,6 +50,7 @@ public class ConciliacionController : ControllerBase
     /// El valor no puede pasar de lo que la categoría tiene sin cubrir (declarado − soportado − justificado).
     /// </summary>
     [HttpPost("justificaciones")]
+    [Idempotente]
     [Authorize(Policy = Politicas.PuedeRevisar)]
     [ProducesResponseType(typeof(ConciliacionViajeDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]

@@ -8,6 +8,7 @@ using LogisticaBackend.Domain.Entities;
 using LogisticaBackend.DTOs;
 using LogisticaBackend.Middleware;
 using LogisticaBackend.Services;
+using LogisticaBackend.Services.Idempotencia;
 
 namespace LogisticaBackend.Controllers;
 
@@ -148,6 +149,7 @@ public class ViajesController : ControllerBase
     }
 
     [HttpPost("{id:int}/traslados")]
+    [Idempotente]
     [Authorize(Policy = Politicas.PuedeRevisar)]
     [ProducesResponseType(typeof(TrasladoDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]

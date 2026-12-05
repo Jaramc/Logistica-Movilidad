@@ -63,6 +63,15 @@ C = conductor, V = viaje, KS(C) = el `FOR KEY SHARE` implícito por la llave for
 | Reevaluación de alertas | `ReevaluadorAlertas.ReevaluarAsync` | V al empezar (pero quien llama la dejaba al final) | Exige C y V ya tomados |
 | Publicación | `PublicadorSharePoint` | Sin bloqueos (solo lee) | Igual |
 
+## Excepción: la clave de idempotencia (H39)
+
+En traslados, pagos, ajustes, saldo inicial y justificaciones, el filtro de idempotencia abre la transacción e
+inserta la clave del envío **antes** de que la operación tome al conductor. Es una fila propia, sin relación con el
+conductor ni con el viaje, y solo choca con otro envío de la misma clave. Ese otro envío espera en el índice único sin
+tener nada tomado, así que no puede formar un ciclo con nadie. La operación usa esa misma transacción
+(`EnTransaccionAsync` y la cuenta del conductor la reutilizan) y el filtro confirma la clave, la respuesta y la
+operación juntas.
+
 ## Ingesta: lo externo primero y la versión del elemento
 
 Cada elemento de Viajes o Soportes se procesa así:

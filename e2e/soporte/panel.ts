@@ -59,7 +59,8 @@ export class ApiPanel {
     const r = await this.pagina.request.fetch(ruta, {
       method: metodo,
       data: cuerpo ?? {},
-      headers: { 'X-XSRF-TOKEN': await this.csrf() },
+      // Como el frontend (H39): una clave de idempotencia nueva por envío.
+      headers: { 'X-XSRF-TOKEN': await this.csrf(), 'Idempotency-Key': crypto.randomUUID() },
     });
     return this.registrar(metodo, r);
   }

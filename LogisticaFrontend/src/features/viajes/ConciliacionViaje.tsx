@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '../../api/types';
+import { useClaveIdempotencia } from '../../api/idempotencia';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -184,9 +185,13 @@ function FormularioJustificacion({
   const [valor, setValor] = useState(categoria.porJustificar);
   const [texto, setTexto] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [clave, renovarClave] = useClaveIdempotencia();
   const mutacion = useMutation({
-    mutationFn: () => justificarSinSoporte(viajeId, { categoria: categoria.categoria, valor, texto: texto.trim() }),
-    onSuccess: onCreada,
+    mutationFn: () => justificarSinSoporte(viajeId, { categoria: categoria.categoria, valor, texto: texto.trim() }, clave),
+    onSuccess: () => {
+      renovarClave();
+      onCreada();
+    },
     onError: (e) => setError(textoError(e)),
   });
   const excede = valor > categoria.porJustificar;

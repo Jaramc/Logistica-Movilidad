@@ -24,6 +24,9 @@ public class AppDbContext : IdentityDbContext<Usuario, IdentityRole<Guid>, Guid>
 
     public DbSet<SesionUsuario> SesionesUsuario => Set<SesionUsuario>();
 
+    /// <summary>Envíos ya registrados (H39): la misma clave no repite la operación.</summary>
+    public DbSet<ClaveIdempotencia> ClavesIdempotencia => Set<ClaveIdempotencia>();
+
     public DbSet<Conductor> Conductores => Set<Conductor>();
     public DbSet<Vehiculo> Vehiculos => Set<Vehiculo>();
     public DbSet<Viaje> Viajes => Set<Viaje>();
@@ -58,6 +61,7 @@ public class AppDbContext : IdentityDbContext<Usuario, IdentityRole<Guid>, Guid>
     {
         base.OnModelCreating(modelBuilder);
 
+        modelBuilder.ApplyConfiguration(new ClaveIdempotenciaConfiguration());
         modelBuilder.ApplyConfiguration(new PlanillaViajeConfiguration());
         modelBuilder.ApplyConfiguration(new GastoDetalleConfiguration());
         modelBuilder.ApplyConfiguration(new UsuarioConfiguration());

@@ -189,7 +189,6 @@ test('H39 · el mismo envío dos veces a la vez (misma clave) crea un solo trasl
   const justificado = ((await json(a, `/api/viajes/${viajeId}/conciliacion`)).categorias as { categoria: string; justificado: number }[])
     .find((x) => x.categoria === categoria.categoria)!.justificado;
   await a.cerrar();
-  test.fail(marcarHallazgo, 'H39: la API no reconoce el envío repetido: con el orden único los dos entran y quedan dos registros.');
   expect([traslados - antes, justificado]).toEqual([1, 1_000]);
 });
 

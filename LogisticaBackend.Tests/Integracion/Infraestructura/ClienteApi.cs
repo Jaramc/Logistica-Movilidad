@@ -32,8 +32,15 @@ public sealed class ClienteApi : IDisposable
         r.StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }
 
-    /// <summary>POST/PUT con JSON y token CSRF (lo pide si aún no existe).</summary>
-    public async Task<HttpResponseMessage> EnviarAsync(HttpMethod metodo, string ruta, object? cuerpo = null, bool conCsrf = true)
+    /// <summary>Valor de <c>claveIdempotencia</c> para mandar una clave nueva, como el frontend en cada envío.</summary>
+    public const string ClaveNueva = "nueva";
+
+    /// <summary>
+    /// POST/PUT con JSON y token CSRF (lo pide si aún no existe). Como el frontend, manda una clave de
+    /// idempotencia nueva en cada envío (H39); con <paramref name="claveIdempotencia"/> se fija una o, con null, no se manda.
+    /// </summary>
+    public async Task<HttpResponseMessage> EnviarAsync(HttpMethod metodo, string ruta, object? cuerpo = null, bool conCsrf = true,
+        string? claveIdempotencia = ClaveNueva)
     {
         if (conCsrf && TokenCsrf is null) await PedirTokenCsrfAsync();
         var mensaje = new HttpRequestMessage(metodo, ruta)
@@ -41,11 +48,13 @@ public sealed class ClienteApi : IDisposable
             Content = cuerpo is null ? JsonContent.Create(new { }) : JsonContent.Create(cuerpo, cuerpo.GetType()),
         };
         if (conCsrf) mensaje.Headers.Add(ConfiguracionAntiforgery.NombreEncabezado, TokenCsrf);
+        if (claveIdempotencia is not null)
+            mensaje.Headers.Add("Idempotency-Key", claveIdempotencia == ClaveNueva ? Guid.NewGuid().ToString() : claveIdempotencia);
         return await Http.SendAsync(mensaje);
     }
 
-    public Task<HttpResponseMessage> PostAsync(string ruta, object? cuerpo = null, bool conCsrf = true) =>
-        EnviarAsync(HttpMethod.Post, ruta, cuerpo, conCsrf);
+    public Task<HttpResponseMessage> PostAsync(string ruta, object? cuerpo = null, bool conCsrf = true, string? claveIdempotencia = ClaveNueva) =>
+        EnviarAsync(HttpMethod.Post, ruta, cuerpo, conCsrf, claveIdempotencia);
 
     public Task<HttpResponseMessage> PutAsync(string ruta, object? cuerpo = null) => EnviarAsync(HttpMethod.Put, ruta, cuerpo);
 

@@ -59,7 +59,8 @@ export class ClienteHttp {
     const r = await this.http.fetch(ruta, {
       method: metodo,
       data: cuerpo ?? {},
-      headers: { 'X-XSRF-TOKEN': await this.csrf(), ...headers },
+      // Como el frontend (H39): una clave de idempotencia nueva por envío, salvo que la prueba fije otra.
+      headers: { 'X-XSRF-TOKEN': await this.csrf(), 'Idempotency-Key': crypto.randomUUID(), ...headers },
     });
     return this.registrar(metodo, r);
   }

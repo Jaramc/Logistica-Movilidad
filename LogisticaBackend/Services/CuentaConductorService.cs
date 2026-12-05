@@ -416,7 +416,9 @@ public sealed class CuentaConductorService : ICuentaConductorService
         Func<CancellationToken, Task>? antesDeGuardar = null,
         Action<MovimientoSaldo>? auditar = null)
     {
-        await using var transaccion = await _db.Database.BeginTransactionAsync(cancellationToken);
+        // Si ya hay una transacción (la abre el filtro de idempotencia, H39), se usa y la confirma quien la abrió.
+        var propia = _db.Database.CurrentTransaction is null;
+        await using var transaccion = propia ? await _db.Database.BeginTransactionAsync(cancellationToken) : null;
 
         if (!await _bloqueo.TomarConductorAsync(conductorId, cancellationToken))
         {
@@ -463,7 +465,7 @@ public sealed class CuentaConductorService : ICuentaConductorService
             await _db.SaveChangesAsync(cancellationToken);
         }
 
-        await transaccion.CommitAsync(cancellationToken);
+        if (transaccion is not null) await transaccion.CommitAsync(cancellationToken);
         return movimiento;
     }
 

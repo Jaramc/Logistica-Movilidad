@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '../../api/types';
+import { useClaveIdempotencia } from '../../api/idempotencia';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -686,10 +687,14 @@ function FormularioTraslado({ viajeId, onCreado }: { viajeId: number; onCreado: 
   const [medio, setMedio] = useState<MedioTraslado>('Transferencia');
   const [nota, setNota] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [clave, renovarClave] = useClaveIdempotencia();
 
   const mutacion = useMutation({
-    mutationFn: () => registrarTraslado(viajeId, { fecha, valor, medio, nota: nota.trim() || null }),
-    onSuccess: onCreado,
+    mutationFn: () => registrarTraslado(viajeId, { fecha, valor, medio, nota: nota.trim() || null }, clave),
+    onSuccess: () => {
+      renovarClave();
+      onCreado();
+    },
     onError: (e) => setError(textoError(e)),
   });
 
@@ -730,9 +735,14 @@ function FormularioPago({ conductorId, viajeId, onCreado }: { conductorId: numbe
   const [fecha, setFecha] = useState(hoyLocalISO());
   const [error, setError] = useState<string | null>(null);
 
+  const [clave, renovarClave] = useClaveIdempotencia();
+
   const mutacion = useMutation({
-    mutationFn: () => registrarPago(conductorId, { viajeId, tipo, valor, fecha }),
-    onSuccess: onCreado,
+    mutationFn: () => registrarPago(conductorId, { viajeId, tipo, valor, fecha }, clave),
+    onSuccess: () => {
+      renovarClave();
+      onCreado();
+    },
     onError: (e) => setError(textoError(e)),
   });
 

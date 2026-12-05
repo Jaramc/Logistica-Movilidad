@@ -144,6 +144,61 @@ namespace LogisticaBackend.Data.Migrations
                     b.ToTable("aperturas_imagen", (string)null);
                 });
 
+            modelBuilder.Entity("LogisticaBackend.Domain.Entities.ClaveIdempotencia", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("Clave")
+                        .HasColumnType("uuid")
+                        .HasColumnName("clave");
+
+                    b.Property<DateTime>("CreadaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creada_en");
+
+                    b.Property<int>("Estado")
+                        .HasColumnType("integer")
+                        .HasColumnName("estado");
+
+                    b.Property<string>("HashCuerpo")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .HasColumnName("hash_cuerpo")
+                        .IsFixedLength();
+
+                    b.Property<string>("Respuesta")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("respuesta");
+
+                    b.Property<string>("Ruta")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("ruta");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreadaEn")
+                        .HasDatabaseName("ix_claves_idempotencia_creada_en");
+
+                    b.HasIndex("UsuarioId", "Clave")
+                        .IsUnique()
+                        .HasDatabaseName("ux_claves_idempotencia_usuario_clave");
+
+                    b.ToTable("claves_idempotencia", (string)null);
+                });
+
             modelBuilder.Entity("LogisticaBackend.Domain.Entities.Conductor", b =>
                 {
                     b.Property<int>("Id")

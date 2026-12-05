@@ -8,6 +8,7 @@ using LogisticaBackend.Domain.Services;
 using LogisticaBackend.DTOs;
 using LogisticaBackend.Middleware;
 using LogisticaBackend.Services;
+using LogisticaBackend.Services.Idempotencia;
 
 namespace LogisticaBackend.Controllers;
 
@@ -168,6 +169,7 @@ public class ConductoresController : ControllerBase
     }
 
     [HttpPost("{id:int}/saldo-inicial")]
+    [Idempotente]
     [Authorize(Policy = Politicas.SoloAdministrador)]
     [ProducesResponseType(typeof(MovimientoSaldoDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
@@ -192,6 +194,7 @@ public class ConductoresController : ControllerBase
     }
 
     [HttpPost("{id:int}/pagos")]
+    [Idempotente]
     [Authorize(Policy = Politicas.SoloAdministrador)]
     [ProducesResponseType(typeof(MovimientoSaldoDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status422UnprocessableEntity)]
@@ -204,6 +207,7 @@ public class ConductoresController : ControllerBase
     }
 
     [HttpPost("{id:int}/ajustes")]
+    [Idempotente]
     [Authorize(Policy = Politicas.SoloAdministrador)]
     [ProducesResponseType(typeof(MovimientoSaldoDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status422UnprocessableEntity)]

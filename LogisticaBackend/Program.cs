@@ -15,6 +15,7 @@ using LogisticaBackend.E2E;
 using LogisticaBackend.Interfaces;
 using LogisticaBackend.Middleware;
 using LogisticaBackend.Services;
+using LogisticaBackend.Services.Idempotencia;
 using LogisticaBackend.SharePoint;
 using LogisticaBackend.Validators;
 
@@ -107,6 +108,13 @@ builder.Services.AddOptions<EmpresaOptions>()
     .Validate(o => !builder.Environment.IsProduction() || !string.IsNullOrWhiteSpace(o.Nit), "Empresa: Nit es obligatorio en Production.")
     .ValidateOnStart();
 builder.Services.AddScoped<BloqueoViaje>();
+// H39: un mismo envío (Idempotency-Key) no repite la operación; las claves se borran a los 7 días.
+builder.Services.AddScoped<FiltroIdempotencia>();
+builder.Services.AddScoped<LimpiezaClavesIdempotencia>();
+if (builder.Configuration.GetValue("Idempotencia:LimpiezaActiva", true))
+{
+    builder.Services.AddHostedService<LimpiezaClavesIdempotenciaWorker>();
+}
 builder.Services.AddScoped<IReevaluadorAlertas, ReevaluadorAlertas>();
 builder.Services.AddScoped<IPlanillaOcrService, PlanillaOcrService>();
 builder.Services.AddScoped<IExcelExportService, ExcelExportService>();
