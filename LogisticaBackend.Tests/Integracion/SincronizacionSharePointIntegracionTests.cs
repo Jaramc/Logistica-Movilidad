@@ -942,7 +942,8 @@ public class SincronizacionSharePointIntegracionTests
             decimo.Listas.Single(l => l.Lista == ListaSitio.Soportes).DeltaAvanzado.ShouldBeTrue();
             var detenido = await DbAsync(db => db.ElementosDetenidosSharePoint.AsNoTracking().SingleAsync(d => d.Lista == "Soportes" && d.SpItemId == item));
             detenido.Motivo.ShouldBe(MotivoDetencion.ErrorPermanente);
-            detenido.Error!.ShouldContain("503");
+            detenido.Error.ShouldNotBeNull();
+            detenido.Error.ShouldContain("503");
             detenido.Error.ShouldContain($"{SincronizadorSharePoint.MaxFallosTransitorios} ciclos seguidos");
             _sitio.Campos(ListaSitio.Soportes, item)[CamposSp.MotivoRechazo].ShouldBe(SincronizadorSharePoint.MensajeErrorPermanente);
             (await DbAsync(db => db.FallosTransitoriosSharePoint.AnyAsync(f => f.Lista == "Soportes" && f.SpItemId == item))).ShouldBeFalse();
