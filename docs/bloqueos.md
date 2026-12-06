@@ -1,6 +1,6 @@
 # Orden único de bloqueo
 
-Corrección de H36 y H37 (y la base de H38). Antes, algunas operaciones revisaban el estado del viaje **antes** de
+Corrección de H36 y H37, y de H38 (los errores transitorios de la base al sincronizar se reintentan; ver "Ingesta"). Antes, algunas operaciones revisaban el estado del viaje **antes** de
 bloquearlo, y otra operación lo cambiaba en medio. Además, el orden de los bloqueos se cruzaba: las operaciones de
 la cuenta iban conductor → viaje, y las del panel y la ingesta iban viaje → conductor. Estas últimas tomaban al
 conductor sin decirlo: el `FOR KEY SHARE` que PostgreSQL toma al insertar en `publicaciones_pendientes`, que tiene
@@ -87,6 +87,18 @@ Cada elemento de Viajes o Soportes se procesa así:
 3. Con todo tomado se revisa el estado y se procesa. Lo que no se precargó se pide a SharePoint en ese momento
    (es correcto, solo que más lento).
 
+Si el elemento falla:
+
+- **Error transitorio (H38):** un interbloqueo (40P01), una serialización (40001), un bloqueo no disponible o
+  agotado (55P03), una consulta cancelada por tiempo (57014), un error que Npgsql marca como transitorio o un
+  conflicto de versión (xmin). Se audita como transitorio, el `deltaLink` no avanza y el elemento se reintenta en
+  el siguiente ciclo. El orden único evita los interbloqueos con el panel; esto cubre los que vengan de fuera de él.
+  Tope: si el mismo elemento falla de forma transitoria en 10 ciclos seguidos (`fallos_transitorios_sharepoint`), se
+  detiene como un error permanente, con el último error. Si entra antes, la cuenta se borra.
+- **Error permanente (H24):** el elemento queda en "Elementos detenidos" con el error, y el dueño ve un aviso en el
+  propio elemento. El `deltaLink` avanza. Si el dueño lo corrige y entra, la detención se cierra sola; si no, un
+  Administrador lo libera para reintentarlo. Si la detención no se puede guardar, se trata como transitorio.
+
 ## Qué pasa ahora en los choques
 
 | Choque | Resultado |
@@ -95,3 +107,4 @@ Cada elemento de Viajes o Soportes se procesa así:
 | Dos aprobaciones | La segunda espera y recibe 409 "El viaje ya fue aprobado." (antes era el 409 del xmin) |
 | Ingesta de un soporte y aprobación | El soporte entra antes del cierre, o se rechaza como tardío con A15 y el aviso al conductor |
 | Dos traslados o dos justificaciones (H35) | Ya no se interbloquean: las dos se ordenan y pasan. Ver H35 en `e2e-hallazgos.md` |
+| Ingesta y una transacción ajena al orden único que causa un interbloqueo (H38) | PostgreSQL cancela una; si es la ingesta, el elemento se reintenta en el siguiente ciclo |

@@ -14,7 +14,7 @@ afterAll(() => servidor.close());
 
 const DETENIDO: ElementoDetenido = {
   lista: 'Viajes', itemId: 12, duenoId: 'aaaaaaaa-0000-0000-0000-000000000001', dueno: 'C01 · CONDUCTOR UNO',
-  detenidoEn: '2026-12-02T12:00:00Z', version: 77,
+  detenidoEn: '2026-12-02T12:00:00Z', version: 77, motivo: 'EdicionAjena', error: null,
   ediciones: [
     { version: '3.0', editorId: 'bbbbbbbb-0000-0000-0000-000000000002', editor: 'C02 · CONDUCTOR DOS', editadoEn: '2026-12-02T11:00:00Z' },
     { version: '4.0', editorId: 'cccccccc-0000-0000-0000-000000000003', editor: null, editadoEn: null },
@@ -60,6 +60,22 @@ describe('ElementosDetenidosPage', () => {
     await waitFor(() => expect(cuerpo).toEqual({ comentario: 'Hablado con el dueño', version: 77 }));
     expect(await screen.findByText('No hay elementos detenidos.')).toBeInTheDocument();
     expect(screen.getByText(/Viajes #12 quedó liberado/)).toBeInTheDocument();
+  });
+
+  it('un elemento que falló al guardarse (H24) muestra el error y avisa que se reintenta', async () => {
+    servidor.use(
+      http.get('/api/sharepoint/detenidos', () =>
+        HttpResponse.json([{ ...DETENIDO, lista: 'Soportes', itemId: 40, ediciones: [], motivo: 'ErrorPermanente', error: '22021: invalid byte sequence' }])
+      )
+    );
+    const user = await abrirVista();
+
+    const fila = await screen.findByTestId('detenido-Soportes-40');
+    expect(fila).toHaveTextContent('Error al guardar');
+    expect(fila).toHaveTextContent('22021: invalid byte sequence');
+    expect(fila).not.toHaveTextContent('Editado por otra persona');
+    await user.click(within(fila).getByRole('button', { name: 'Liberar' }));
+    expect(screen.getByText(/Se reintentará tal como está ahora en SharePoint/)).toBeInTheDocument();
   });
 
   it('si cambió entre tanto, muestra el error y vuelve a pedir la lista', async () => {

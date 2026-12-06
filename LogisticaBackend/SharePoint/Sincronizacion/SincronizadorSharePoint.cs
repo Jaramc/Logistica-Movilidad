@@ -224,6 +224,7 @@ public sealed partial class SincronizadorSharePoint
         _adjuntosEnCurso = null;
         _guardadosEnCurso.Clear();
         _ocrEnCurso.Clear();
+        _avisadosEnCurso.Clear();
         try
         {
             var objetivo = await ObjetivoAsync(lista, elemento, ct);
@@ -237,8 +238,16 @@ public sealed partial class SincronizadorSharePoint
                 await ExigirSinCambiosAsync(lista, elemento, ct);
             }
 
+            // H24: un elemento detenido por un error que vuelve en el delta se procesa otra vez; si entra
+            // (el dueño lo corrigió), la detención se cierra sola y se quita el aviso.
+            var detenidoPorError = liberadoId is null ? await DetenidoPorErrorAsync(lista, elemento.Id, ct) : null;
             await ProcesarElementoAsync(lista, elemento, transaccion, ct, liberadoId is not null);
             if (liberadoId is { } id) (await _db.ElementosDetenidosSharePoint.SingleAsync(d => d.Id == id, ct)).ProcesadoEn = Ahora;
+            if (detenidoPorError is { Motivo: MotivoDetencion.ErrorPermanente }) // si no, una edición ajena lo volvió a detener
+                await CerrarDetencionPorErrorAsync(lista, elemento, detenidoPorError, ct);
+            // Entró: se olvidan sus fallos transitorios (el tope cuenta ciclos seguidos).
+            var claveLista = lista.ToString();
+            await _db.FallosTransitoriosSharePoint.Where(f => f.Lista == claveLista && f.SpItemId == elemento.Id).ExecuteDeleteAsync(ct);
             await _db.SaveChangesAsync(ct);
             // Fase 3: las alertas del viaje afectado (y su auditoría) en la misma transacción. Si el
             // viaje se creó en esta transacción, se toma ahora (su conductor ya está tomado).
@@ -251,13 +260,26 @@ public sealed partial class SincronizadorSharePoint
         {
             // La transacción ya se revirtió al salir del bloque.
             var cambio = ex is ElementoCambiadoException;
-            var transitorio = cambio || ex is SitioViajesException s && EsTransitorio(s);
-            var mensaje = $"{lista} #{elemento.Id}: {ex.Message}";
+            // H38: un interbloqueo, un conflicto de versión o un bloqueo que se agotó se reintentan en el siguiente ciclo.
+            var transitorio = cambio || ex is SitioViajesException s && EsTransitorio(s) || EsTransitorioBaseDatos(ex);
+            var detalle = MensajeDeError(ex);
+            var mensaje = $"{lista} #{elemento.Id}: {detalle}";
             _log.LogWarning(ex, "Error al sincronizar el elemento {Id} de {Lista}.", elemento.Id, lista);
             if (!cambio)
             {
                 await _auditoria.RegistrarAparteAsync(AccionesAuditoria.ErrorSincronizacionSharePoint, false, null, lista.ToString(), elemento.Id.ToString(),
-                    new { mensaje = ex.Message, tipo = ex.GetType().Name, transitorio }, CancellationToken.None);
+                    new { mensaje = detalle, tipo = ex.GetType().Name, transitorio }, CancellationToken.None);
+            }
+            // H24: un error permanente no se pierde en silencio: el elemento queda detenido, con aviso al
+            // dueño. Si no se puede dejar constancia, se trata como transitorio (el delta no avanza).
+            if (!transitorio && !await DetenerPorErrorAsync(lista, elemento, detalle)) transitorio = true;
+            // Tope (H38): un elemento que falla de forma transitoria en MaxFallosTransitorios ciclos seguidos se
+            // detiene como un error permanente, con el último error.
+            else if (transitorio && await ContarFalloTransitorioAsync(lista, elemento.Id, detalle) is var seguidos && seguidos >= MaxFallosTransitorios
+                && await DetenerPorErrorAsync(lista, elemento, $"{detalle} ({seguidos} ciclos seguidos con errores transitorios)"))
+            {
+                transitorio = false;
+                mensaje = $"{lista} #{elemento.Id}: detenido tras {seguidos} ciclos seguidos con errores transitorios. Último: {detalle}";
             }
             return (mensaje, transitorio);
         }
@@ -365,6 +387,9 @@ public sealed partial class SincronizadorSharePoint
         }
     }
 
+    /// <summary>Campos del backend que se escribieron (o ya tenían ese valor) en el elemento en curso.</summary>
+    private readonly HashSet<string> _avisadosEnCurso = [];
+
     // Lo precargado del elemento en curso (se vacía con cada elemento).
     private (ListaSitio Lista, int Id, IReadOnlyList<AdjuntoSp> Adjuntos)? _adjuntosEnCurso;
     private readonly Dictionary<(ListaSitio, int, string, string, int), (string Nombre, ArchivoAlmacenado Archivo)?> _guardadosEnCurso = [];
@@ -439,6 +464,157 @@ public sealed partial class SincronizadorSharePoint
     /// <summary>429, 503, 5xx, 408 y errores de red se reintentan en el próximo ciclo; un 4xx no.</summary>
     public static bool EsTransitorio(SitioViajesException ex) =>
         ex.EsLimite || ex.CodigoHttp is null or 408 or >= 500;
+
+    /// <summary>
+    /// H38: errores de la base que se arreglan reintentando: interbloqueo (40P01), serialización (40001),
+    /// bloqueo no disponible o agotado (55P03), consulta cancelada por tiempo (57014), un conflicto de
+    /// versión (xmin) y los que Npgsql marca como transitorios (conexión, base reiniciándose…).
+    /// </summary>
+    public static bool EsTransitorioBaseDatos(Exception ex)
+    {
+        for (var e = ex; e is not null; e = e.InnerException)
+        {
+            switch (e)
+            {
+                case DbUpdateConcurrencyException:
+                    return true;
+                case Npgsql.PostgresException pg:
+                    return pg.IsTransient || pg.SqlState is Npgsql.PostgresErrorCodes.DeadlockDetected or Npgsql.PostgresErrorCodes.SerializationFailure
+                        or Npgsql.PostgresErrorCodes.LockNotAvailable or Npgsql.PostgresErrorCodes.QueryCanceled;
+                case Npgsql.NpgsqlException { IsTransient: true }:
+                case TimeoutException:
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// El mensaje que sirve: EF envuelve los errores de Postgres ("likely due to a transient failure",
+    /// "An error occurred while saving"); aquí va el de Postgres, con su código.
+    /// </summary>
+    public static string MensajeDeError(Exception ex)
+    {
+        for (var e = ex; e is not null; e = e.InnerException)
+        {
+            if (e is Npgsql.PostgresException pg) return $"{pg.SqlState}: {pg.MessageText}";
+        }
+        return ex.Message;
+    }
+
+    /// <summary>Ciclos seguidos con un error transitorio tras los que un elemento se detiene (H38).</summary>
+    public const int MaxFallosTransitorios = 10;
+
+    /// <summary>
+    /// Suma un fallo transitorio seguido del elemento y devuelve cuántos lleva, o 0 si no se pudo
+    /// guardar (la base no responde: se sigue reintentando).
+    /// </summary>
+    private async Task<int> ContarFalloTransitorioAsync(ListaSitio lista, int spItemId, string error)
+    {
+        var clave = lista.ToString();
+        var texto = PlanillaDesdeApp.Recortar(MapeoSharePoint.QuitarControles(error), 2000) ?? "";
+        var ahora = Ahora;
+        try
+        {
+            // INSERT … RETURNING no se puede componer: se lee la lista tal cual.
+            var filas = await _db.Database.SqlQuery<int>($"""
+                INSERT INTO fallos_transitorios_sharepoint (lista, sp_item_id, consecutivos, ultimo_error, actualizado_en)
+                VALUES ({clave}, {spItemId}, 1, {texto}, {ahora})
+                ON CONFLICT (lista, sp_item_id) DO UPDATE
+                SET consecutivos = fallos_transitorios_sharepoint.consecutivos + 1,
+                    ultimo_error = EXCLUDED.ultimo_error, actualizado_en = EXCLUDED.actualizado_en
+                RETURNING consecutivos AS "Value"
+                """).ToListAsync(CancellationToken.None);
+            return filas.Single();
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "No se pudo contar el fallo transitorio de {Lista} #{Id}.", lista, spItemId);
+            return 0;
+        }
+    }
+
+    public const string MensajeErrorPermanente =
+        "No pudimos registrar esto por un error del sistema. La administración ya fue avisada; si hace falta, te contactará.";
+
+    public const string ComentarioErrorCorregido = "Se corrigió en SharePoint y entró al sincronizar de nuevo.";
+
+    /// <summary>
+    /// H24: el elemento que había fallado entró. La detención se cierra y se quita el aviso, salvo que el
+    /// procesamiento haya escrito ese campo (p. ej., el motivo de un rechazo). Lo publicado se olvida para
+    /// que la publicación reescriba todos los campos del backend con su valor correcto.
+    /// </summary>
+    private async Task CerrarDetencionPorErrorAsync(ListaSitio lista, ElementoSp e, ElementoDetenidoSharePoint detenido, CancellationToken ct)
+    {
+        detenido.LiberadoEn = detenido.ProcesadoEn = Ahora;
+        detenido.ComentarioLiberacion = ComentarioErrorCorregido;
+        var campo = CampoAviso(lista);
+        if (!_avisadosEnCurso.Contains(campo)) await AvisarAsync(lista, e, new Dictionary<string, object?> { [campo] = null }, ct);
+        var clave = lista.ToString();
+        await _db.PublicacionesElementos.Where(p => p.Lista == clave && p.SpItemId == e.Id).ExecuteDeleteAsync(ct);
+        if (await ConductorIdAsync(e.CreadoPor, ct) is { } dueno) Encolar(dueno, "ElementoLiberado");
+    }
+
+    private Task<ElementoDetenidoSharePoint?> DetenidoPorErrorAsync(ListaSitio lista, int spItemId, CancellationToken ct)
+    {
+        var clave = lista.ToString();
+        return _db.ElementosDetenidosSharePoint.FirstOrDefaultAsync(d =>
+            d.Lista == clave && d.SpItemId == spItemId && d.LiberadoEn == null && d.Motivo == MotivoDetencion.ErrorPermanente, ct);
+    }
+
+    /// <summary>
+    /// H24: deja el elemento en "Elementos detenidos" con el error y le avisa al dueño en el propio
+    /// elemento. Si ya estaba detenido por un error, solo actualiza el mensaje. Devuelve false si no
+    /// se pudo guardar (la base no responde): entonces el elemento se reintenta como transitorio.
+    /// </summary>
+    private async Task<bool> DetenerPorErrorAsync(ListaSitio lista, ElementoSp e, string error)
+    {
+        var ct = CancellationToken.None;
+        var clave = lista.ToString();
+        // Un NUL (o cualquier carácter de control) del valor que falló no puede ir a Postgres.
+        var texto = PlanillaDesdeApp.Recortar(MapeoSharePoint.QuitarControles(error), 2000);
+        try
+        {
+            _db.ChangeTracker.Clear();
+            var detenido = await _db.ElementosDetenidosSharePoint.FirstOrDefaultAsync(d => d.Lista == clave && d.SpItemId == e.Id && d.LiberadoEn == null, ct);
+            if (detenido is null)
+            {
+                detenido = new ElementoDetenidoSharePoint
+                {
+                    Lista = clave, SpItemId = e.Id, CreadoPor = e.CreadoPor ?? Guid.Empty, DetenidoEn = Ahora, Motivo = MotivoDetencion.ErrorPermanente,
+                };
+                _db.ElementosDetenidosSharePoint.Add(detenido);
+                if (await ConductorIdAsync(e.CreadoPor, ct) is { } dueno) Encolar(dueno, "ElementoDetenido");
+            }
+            // Detenido por una edición ajena: sigue así (lo que falló es el cambio que nadie revisó todavía).
+            if (detenido.Motivo == MotivoDetencion.ErrorPermanente) detenido.Error = texto;
+            await _db.SaveChangesAsync(ct);
+            // Al liberarlo, los fallos transitorios se vuelven a contar desde cero.
+            await _db.FallosTransitoriosSharePoint.Where(f => f.Lista == clave && f.SpItemId == e.Id).ExecuteDeleteAsync(ct);
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "No se pudo detener {Lista} #{Id} tras un error permanente; se reintenta en el siguiente ciclo.", lista, e.Id);
+            return false;
+        }
+        finally
+        {
+            _db.ChangeTracker.Clear();
+        }
+
+        try
+        {
+            await AvisarAsync(lista, e, new Dictionary<string, object?> { [CampoAviso(lista)] = MensajeErrorPermanente }, ct);
+        }
+        catch (SitioViajesException ex)
+        {
+            // El elemento queda detenido aunque no se le pueda avisar al dueño; la publicación vuelve a intentarlo si es suyo.
+            _log.LogWarning(ex, "No se pudo avisar al dueño de {Lista} #{Id}.", lista, e.Id);
+            await _auditoria.RegistrarAparteAsync(AccionesAuditoria.ErrorPublicacionSharePoint, false, null, clave, e.Id.ToString(),
+                new { mensaje = ex.Message, codigo = ex.CodigoHttp }, ct);
+        }
+        return true;
+    }
 
     private async Task ProcesarElementoAsync(ListaSitio lista, ElementoSp e, Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction tx, CancellationToken ct, bool liberado = false)
     {
@@ -582,6 +758,8 @@ public sealed partial class SincronizadorSharePoint
                 _db.ElementosDetenidosSharePoint.Add(detenido);
                 if (conductorCreador is { } id) Encolar(id, "ElementoDetenido");
             }
+            // Si estaba detenido por un error (H24), ahora lo que hay que revisar es la edición ajena.
+            detenido.Motivo = MotivoDetencion.EdicionAjena;
             detenido.Ediciones = JsonSerializer.Serialize(ediciones);
             detenido.UltimaVersionAjena = ultima;
         }
@@ -649,6 +827,7 @@ public sealed partial class SincronizadorSharePoint
         {
             await _sitio.ActualizarCamposAsync(lista, e.Id, cambios, ct);
         }
+        _avisadosEnCurso.UnionWith(campos.Keys);
     }
 
     private static bool MismoValor(object? actual, object? nuevo) => (actual, nuevo) switch

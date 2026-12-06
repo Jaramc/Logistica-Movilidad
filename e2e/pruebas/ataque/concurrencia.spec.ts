@@ -14,8 +14,6 @@ import { Guardias } from '../../soporte/guardias';
 
 test.use({ semillaPorPrueba: true });
 
-const marcarHallazgo = !process.env.E2E_VER_HALLAZGOS;
-
 const estados = (rs: APIResponse[]) => rs.map((r) => r.status()).sort();
 const json = async (c: ClienteHttp, ruta: string) => (await c.get(ruta)).json();
 const traslado = { fecha: '2026-11-02', valor: 1_000, medio: 'Giro' };
@@ -277,6 +275,5 @@ test('H38 · un soporte que choca con el panel al sincronizarse no se pierde', {
   await sincronizando;
   await api.sincronizar();
   await api.sincronizar();
-  test.fail(marcarHallazgo, 'H38: un interbloqueo o un conflicto de versión al sincronizar se trata como error permanente: el delta avanza y el soporte no entra nunca.');
   expect((await api.elemento('Soportes', nuevo)).campos.EstadoSistema).toBe('Leido');
 });

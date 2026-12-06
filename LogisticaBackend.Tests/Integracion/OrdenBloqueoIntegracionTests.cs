@@ -175,6 +175,46 @@ public partial class OrdenBloqueoIntegracionTests
         }
     }
 
+    /// <summary>
+    /// H38: un interbloqueo forzado (otra transacción tiene el viaje en KEY SHARE y después pide al
+    /// conductor, que la sincronización ya tomó) cancela la sincronización del soporte. Es transitorio:
+    /// el delta no avanza, no se detiene el elemento y el soporte entra en el siguiente ciclo.
+    /// </summary>
+    [Fact]
+    public async Task H38_InterbloqueoAlSincronizar_EsTransitorio_YElSoporteEntraEnElSiguienteCiclo()
+    {
+        var e = await ViajeListoParaAprobarAsync();
+        await CicloAsync(); // consume los ecos de lo publicado
+        var item = SoporteDeLaApp(e, 40_000m);
+
+        await using var conexion = new NpgsqlConnection(_fabrica.CadenaConexion);
+        await conexion.OpenAsync();
+        await using var transaccion = await conexion.BeginTransactionAsync();
+        async Task Ejecutar(string sql)
+        {
+            await using var cmd = new NpgsqlCommand(sql, conexion, transaccion);
+            await cmd.ExecuteNonQueryAsync();
+        }
+        // Que la víctima sea siempre la sincronización: esta conexión tarda más en revisar el interbloqueo.
+        await Ejecutar("SET LOCAL deadlock_timeout = '10s'");
+        await Ejecutar($"SELECT 1 FROM viajes WHERE id = {e.ViajeId} FOR KEY SHARE");
+        var ciclo = CicloAsync();
+        await EsperarDetenidasAsync(1, ciclo);
+        await Ejecutar($"SELECT 1 FROM conductores WHERE id = {e.ConductorId} FOR UPDATE"); // espera hasta que cancelan a la otra
+        await transaccion.CommitAsync();
+        var primero = await ciclo;
+
+        var soportes = primero.Listas.Single(l => l.Lista == ListaSitio.Soportes);
+        soportes.UltimoError.ShouldNotBeNull();
+        soportes.UltimoError!.ShouldContain("40P01");
+        soportes.DeltaAvanzado.ShouldBeFalse();
+        (await DbAsync(db => db.Soportes.AnyAsync(s => s.SpItemId == item))).ShouldBeFalse();
+        (await DbAsync(db => db.ElementosDetenidosSharePoint.AnyAsync(d => d.SpItemId == item && d.Lista == "Soportes"))).ShouldBeFalse();
+
+        await CicloAsync();
+        (await DbAsync(db => db.Soportes.AnyAsync(s => s.SpItemId == item))).ShouldBeTrue();
+    }
+
     [Fact]
     public async Task H37_ElementoQueCambiaMientrasEsperaElBloqueo_NoSeGuardaYEntraEnElSiguienteCiclo()
     {

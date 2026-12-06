@@ -7,7 +7,10 @@ export interface EdicionAjena {
   editadoEn: string | null;
 }
 
-/** Elemento de SharePoint que no se procesa porque lo editó alguien distinto de su dueño. */
+/**
+ * Elemento de SharePoint detenido: lo editó alguien distinto de su dueño, o falló al guardarse con un
+ * error que no se arregla reintentando (H24).
+ */
 export interface ElementoDetenido {
   lista: 'Viajes' | 'Soportes' | 'Reportes' | 'Perfiles';
   itemId: number;
@@ -16,6 +19,9 @@ export interface ElementoDetenido {
   detenidoEn: string;
   ediciones: EdicionAjena[];
   version: number;
+  motivo: 'EdicionAjena' | 'ErrorPermanente';
+  /** Con ErrorPermanente: el último error al guardarlo. */
+  error: string | null;
 }
 
 export const listarDetenidos = () => apiClient<ElementoDetenido[]>('/api/sharepoint/detenidos');

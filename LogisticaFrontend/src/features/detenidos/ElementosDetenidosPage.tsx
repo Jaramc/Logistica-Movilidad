@@ -20,7 +20,7 @@ function textoError(error: unknown): string {
 const fechaHora = (valor: string | null) =>
   valor ? new Date(valor).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' }) : 'sin fecha';
 
-/** Solo Administrador: elementos de SharePoint detenidos por una edición que no hizo su dueño. */
+/** Solo Administrador: elementos de SharePoint detenidos por una edición que no hizo su dueño o por un error al guardarlos (H24). */
 export function ElementosDetenidosPage({ onVerAuditoria }: { onVerAuditoria: (filtro: FiltroEntidad) => void }) {
   const queryClient = useQueryClient();
   const [liberando, setLiberando] = useState<ElementoDetenido | null>(null);
@@ -32,7 +32,9 @@ export function ElementosDetenidosPage({ onVerAuditoria }: { onVerAuditoria: (fi
       <div>
         <h2 className="text-2xl font-bold text-slate-900">Elementos detenidos</h2>
         <p className="text-sm text-slate-500">
-          Alguien distinto del dueño editó estos elementos en SharePoint. No se procesan hasta que los liberes.
+          Elementos de SharePoint que alguien distinto del dueño editó, o que no se pudieron guardar. Los editados no se
+          procesan hasta que los liberes; los que fallaron entran solos si el dueño los corrige, o puedes liberarlos para
+          reintentarlos.
         </p>
       </div>
 
@@ -63,7 +65,7 @@ export function ElementosDetenidosPage({ onVerAuditoria }: { onVerAuditoria: (fi
               <th className="px-4 py-2">Lista</th>
               <th className="px-4 py-2">Elemento</th>
               <th className="px-4 py-2">Dueño</th>
-              <th className="px-4 py-2">Quién editó y cuándo</th>
+              <th className="px-4 py-2">Motivo</th>
               <th className="px-4 py-2">Acciones</th>
             </tr>
           </thead>
@@ -81,13 +83,21 @@ export function ElementosDetenidosPage({ onVerAuditoria }: { onVerAuditoria: (fi
                 <td className="px-4 py-2 font-mono">#{d.itemId}</td>
                 <td className="px-4 py-2">{d.dueno ?? `Cuenta sin vincular (${d.duenoId})`}</td>
                 <td className="px-4 py-2">
-                  <ul className="space-y-1">
-                    {d.ediciones.map((e) => (
-                      <li key={e.version}>
-                        {e.editor ?? `Cuenta sin vincular (${e.editorId})`} · {fechaHora(e.editadoEn)}
-                      </li>
-                    ))}
-                  </ul>
+                  {d.motivo === 'ErrorPermanente' ? (
+                    <div className="space-y-1">
+                      <p className="font-medium text-red-700">Error al guardar · {fechaHora(d.detenidoEn)}</p>
+                      {d.error && <p className="text-xs text-slate-600 break-words max-w-md">{d.error}</p>}
+                    </div>
+                  ) : (
+                    <ul className="space-y-1">
+                      <li className="font-medium text-amber-800">Editado por otra persona</li>
+                      {d.ediciones.map((e) => (
+                        <li key={e.version}>
+                          {e.editor ?? `Cuenta sin vincular (${e.editorId})`} · {fechaHora(e.editadoEn)}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </td>
                 <td className="px-4 py-2 space-x-2 whitespace-nowrap">
                   <Button size="sm" variant="outline" onClick={() => onVerAuditoria({ entidad: d.lista, entidadId: String(d.itemId) })}>
@@ -125,7 +135,9 @@ function FormularioLiberar({ elemento, onCerrar, onLiberado, onError }: {
         Liberar {elemento.lista} #{elemento.itemId}
       </h3>
       <p className="text-sm text-amber-900">
-        Se procesará tal como está ahora en SharePoint, con el cambio ajeno incluido. Si hay que deshacerlo, corrígelo allá antes de liberar.
+        {elemento.motivo === 'ErrorPermanente'
+          ? 'Se reintentará tal como está ahora en SharePoint. Si el error viene de los datos, volverá a fallar: pide al conductor que lo corrija (al corregirlo entra solo).'
+          : 'Se procesará tal como está ahora en SharePoint, con el cambio ajeno incluido. Si hay que deshacerlo, corrígelo allá antes de liberar.'}
       </p>
       {liberar.isError && <Alert variant="error">{textoError(liberar.error)}</Alert>}
       <Input label="Comentario" value={comentario} onChange={(e) => setComentario(e.target.value)} maxLength={500} required />

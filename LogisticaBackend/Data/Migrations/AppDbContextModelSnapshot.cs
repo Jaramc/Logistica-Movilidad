@@ -295,6 +295,11 @@ namespace LogisticaBackend.Data.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("ediciones");
 
+                    b.Property<string>("Error")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("error");
+
                     b.Property<DateTime?>("LiberadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("liberado_en");
@@ -308,6 +313,12 @@ namespace LogisticaBackend.Data.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)")
                         .HasColumnName("lista");
+
+                    b.Property<string>("Motivo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("motivo");
 
                     b.Property<DateTime?>("ProcesadoEn")
                         .HasColumnType("timestamp with time zone")
@@ -402,6 +413,36 @@ namespace LogisticaBackend.Data.Migrations
 
                             t.HasCheckConstraint("ck_expedientes_sha256_pdf", "sha256_pdf ~ '^[0-9a-f]{64}$'");
                         });
+                });
+
+            modelBuilder.Entity("LogisticaBackend.Domain.Entities.FalloTransitorioSharePoint", b =>
+                {
+                    b.Property<string>("Lista")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("lista");
+
+                    b.Property<int>("SpItemId")
+                        .HasColumnType("integer")
+                        .HasColumnName("sp_item_id");
+
+                    b.Property<DateTime>("ActualizadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizado_en");
+
+                    b.Property<int>("Consecutivos")
+                        .HasColumnType("integer")
+                        .HasColumnName("consecutivos");
+
+                    b.Property<string>("UltimoError")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("ultimo_error");
+
+                    b.HasKey("Lista", "SpItemId");
+
+                    b.ToTable("fallos_transitorios_sharepoint", (string)null);
                 });
 
             modelBuilder.Entity("LogisticaBackend.Domain.Entities.GastoDetalle", b =>
