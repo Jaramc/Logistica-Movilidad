@@ -1,4 +1,5 @@
 import { apiClient } from '../../api/client';
+import { conClave } from '../../api/idempotencia';
 
 export interface PartidaPendiente {
   movimientoOrigenId: number;
@@ -69,16 +70,17 @@ export const actualizarConductor = (id: number, datos: { nombreCompleto: string 
 export const desactivarConductor = (id: number) =>
   apiClient<Conductor>(`/api/conductores/${id}/desactivar`, { method: 'POST' });
 
-export const registrarSaldoInicial = (id: number, datos: { valor: number; fechaCorte: string; justificacion: string }) =>
-  apiClient<MovimientoSaldo>(`/api/conductores/${id}/saldo-inicial`, { method: 'POST', body: datos });
+export const registrarSaldoInicial = (id: number, datos: { valor: number; fechaCorte: string; justificacion: string }, clave: string) =>
+  apiClient<MovimientoSaldo>(`/api/conductores/${id}/saldo-inicial`, { method: 'POST', body: datos, headers: conClave(clave) });
 
 export const obtenerMovimientos = (id: number, pagina = 1, tamano = 20) =>
   apiClient<Pagina<MovimientoSaldo>>(`/api/conductores/${id}/movimientos?pagina=${pagina}&tamano=${tamano}`);
 
 export const registrarPago = (
   id: number,
-  datos: { viajeId?: number | null; tipo: 'DescuentoNomina' | 'PagoEmpresa'; valor: number; fecha: string; quincena?: string | null; medio?: string | null; nota?: string | null }
-) => apiClient<MovimientoSaldo>(`/api/conductores/${id}/pagos`, { method: 'POST', body: datos });
+  datos: { viajeId?: number | null; tipo: 'DescuentoNomina' | 'PagoEmpresa'; valor: number; fecha: string; quincena?: string | null; medio?: string | null; nota?: string | null },
+  clave: string
+) => apiClient<MovimientoSaldo>(`/api/conductores/${id}/pagos`, { method: 'POST', body: datos, headers: conClave(clave) });
 
-export const registrarAjuste = (id: number, datos: { valor: number; justificacion: string }) =>
-  apiClient<MovimientoSaldo>(`/api/conductores/${id}/ajustes`, { method: 'POST', body: datos });
+export const registrarAjuste = (id: number, datos: { valor: number; justificacion: string }, clave: string) =>
+  apiClient<MovimientoSaldo>(`/api/conductores/${id}/ajustes`, { method: 'POST', body: datos, headers: conClave(clave) });

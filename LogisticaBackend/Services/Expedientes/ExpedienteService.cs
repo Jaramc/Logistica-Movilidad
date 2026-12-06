@@ -23,6 +23,7 @@ public interface IExpedienteService
 
 public sealed class ExpedienteService(
     AppDbContext db,
+    BloqueoViaje bloqueo,
     IAlmacenArchivos almacen,
     IConciliacionService conciliacion,
     IAuditoriaService auditoria,
@@ -37,8 +38,9 @@ public sealed class ExpedienteService(
     public async Task<ExpedienteViaje?> GenerarAsync(int viajeId, CancellationToken cancellationToken = default)
     {
         await using var transaccion = await db.Database.BeginTransactionAsync(cancellationToken);
-        // Bloquea el viaje: la aprobación y la tarea de reintentos no generan dos veces el mismo número.
-        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM viajes WHERE id = {viajeId} FOR UPDATE", cancellationToken);
+        // Orden único: el conductor y después el viaje. La aprobación y la tarea de reintentos no generan
+        // dos veces el mismo número, y el estado que se revisa abajo es el final.
+        await bloqueo.TomarViajeAsync(viajeId, cancellationToken);
 
         var viaje = await db.Viajes.Include(v => v.Conductor).Include(v => v.Vehiculo).Include(v => v.Traslados)
             .FirstOrDefaultAsync(v => v.Id == viajeId, cancellationToken);

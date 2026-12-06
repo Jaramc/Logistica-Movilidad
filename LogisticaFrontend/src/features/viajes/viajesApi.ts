@@ -1,4 +1,5 @@
 import { apiClient } from '../../api/client';
+import { conClave } from '../../api/idempotencia';
 
 export type EstadoViaje = 'Abierto' | 'EnRevision' | 'Aprobado' | 'Saldado';
 export type MedioTraslado = 'Transferencia' | 'Efectivo' | 'Giro';
@@ -112,8 +113,8 @@ export const abrirViaje = (datos: {
   fechaInicio: string;
 }) => apiClient<ViajeDetalle>('/api/viajes', { method: 'POST', body: datos });
 
-export const registrarTraslado = (viajeId: number, datos: { fecha: string; valor: number; medio: MedioTraslado; nota?: string | null }) =>
-  apiClient<Traslado>(`/api/viajes/${viajeId}/traslados`, { method: 'POST', body: datos });
+export const registrarTraslado = (viajeId: number, datos: { fecha: string; valor: number; medio: MedioTraslado; nota?: string | null }, clave: string) =>
+  apiClient<Traslado>(`/api/viajes/${viajeId}/traslados`, { method: 'POST', body: datos, headers: conClave(clave) });
 
 export interface AprobarViajeRespuesta {
   viaje: ViajeDetalle;

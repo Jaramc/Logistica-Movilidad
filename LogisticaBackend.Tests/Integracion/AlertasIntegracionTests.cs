@@ -77,11 +77,12 @@ public class AlertasIntegracionTests
     private Task<T> DbAsync<T>(Func<AppDbContext, Task<T>> consulta) =>
         Sembrador.EnScopeAsync(_fabrica, sp => consulta(sp.GetRequiredService<AppDbContext>()));
 
-    /// <summary>Reevalúa en una transacción propia, como lo hacen los enganches.</summary>
+    /// <summary>Reevalúa en una transacción propia, como lo hacen los enganches (con el conductor y el viaje tomados).</summary>
     private Task<IReadOnlyList<CambioAlerta>> ReevaluarAsync(int viajeId, bool confirmar = true) => Sembrador.EnScopeAsync(_fabrica, async sp =>
     {
         var db = sp.GetRequiredService<AppDbContext>();
         await using var tx = await db.Database.BeginTransactionAsync();
+        await sp.GetRequiredService<BloqueoViaje>().TomarViajeAsync(viajeId);
         var cambios = await sp.GetRequiredService<IReevaluadorAlertas>().ReevaluarAsync(viajeId);
         if (confirmar) await tx.CommitAsync();
         return cambios;
@@ -449,11 +450,11 @@ public class AlertasIntegracionTests
         {
             var reloj = new LogisticaBackend.Tests.Soporte.RelojFijo(DateTimeOffset.UtcNow + adelante);
             var db = sp.GetRequiredService<AppDbContext>();
-            var reevaluador = new ReevaluadorAlertas(db, sp.GetRequiredService<IConciliacionService>(), sp.GetRequiredService<IAuditoriaService>(),
+            var reevaluador = new ReevaluadorAlertas(db, sp.GetRequiredService<BloqueoViaje>(), sp.GetRequiredService<IConciliacionService>(), sp.GetRequiredService<IAuditoriaService>(),
                 sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<LogisticaBackend.Configuration.AlertasOptions>>(),
                 sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<LogisticaBackend.Configuration.EmpresaOptions>>(), reloj);
-            var tarea = new TareaAlertasDiaria(db, reevaluador, Microsoft.Extensions.Logging.Abstractions.NullLogger<TareaAlertasDiaria>.Instance);
-            var cuenta = new CuentaConductorService(db, reloj, sp.GetRequiredService<IAuditoriaService>(), sp.GetRequiredService<IConciliacionService>(), reevaluador);
+            var tarea = new TareaAlertasDiaria(db, sp.GetRequiredService<BloqueoViaje>(), reevaluador, Microsoft.Extensions.Logging.Abstractions.NullLogger<TareaAlertasDiaria>.Instance);
+            var cuenta = new CuentaConductorService(db, reloj, sp.GetRequiredService<IAuditoriaService>(), sp.GetRequiredService<IConciliacionService>(), reevaluador, sp.GetRequiredService<BloqueoViaje>());
             return await accion(db, tarea, cuenta);
         });
 

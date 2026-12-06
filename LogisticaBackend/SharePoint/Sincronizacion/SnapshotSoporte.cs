@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using static LogisticaBackend.SharePoint.MapeoSharePoint;
 
 namespace LogisticaBackend.SharePoint.Sincronizacion;
 
@@ -32,7 +33,7 @@ public static class SnapshotSoporte
             campos.TryGetValue(nombre, out var valor);
             resultado[nombre] = valor switch
             {
-                string s => string.IsNullOrWhiteSpace(s) ? null : s.Trim(),
+                string s => QuitarControles(s) is var t && string.IsNullOrWhiteSpace(t) ? null : t.Trim(),
                 // Misma escala siempre: 18700, 18700.0 y 18700.00 no deben contar como una edición.
                 decimal d => d / 1.0000000000000000000000000000m,
                 _ => valor,

@@ -61,6 +61,7 @@ public class SoporteConfiguration : IEntityTypeConfiguration<Soporte>
         builder.HasOne<Usuario>().WithMany().HasForeignKey(x => x.AceptadoPorUsuarioId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Usuario>().WithMany().HasForeignKey(x => x.RechazadoPorUsuarioId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(x => x.EditadoDespuesDeEnviar).HasColumnName("editado_despues_de_enviar").HasDefaultValue(false).IsRequired();
+        builder.Property(x => x.EditadoTrasAprobacion).HasColumnName("editado_tras_aprobacion").HasDefaultValue(false).IsRequired();
         builder.Property(x => x.SnapshotOriginal).HasColumnName("snapshot_original").HasColumnType("jsonb").IsRequired();
         builder.Property(x => x.HuellaApp).HasColumnName("huella_app").HasMaxLength(64).IsFixedLength();
         builder.Property(x => x.UltimaModificacionVista).HasColumnName("ultima_modificacion_vista").HasColumnType("timestamp with time zone");
@@ -207,6 +208,22 @@ public class VersionSharePointProcesadaConfiguration : IEntityTypeConfiguration<
     }
 }
 
+public class FalloTransitorioSharePointConfiguration : IEntityTypeConfiguration<FalloTransitorioSharePoint>
+{
+    public const string Tabla = "fallos_transitorios_sharepoint";
+
+    public void Configure(EntityTypeBuilder<FalloTransitorioSharePoint> builder)
+    {
+        builder.ToTable(Tabla);
+        builder.HasKey(x => new { x.Lista, x.SpItemId });
+        builder.Property(x => x.Lista).HasColumnName("lista").HasMaxLength(30);
+        builder.Property(x => x.SpItemId).HasColumnName("sp_item_id");
+        builder.Property(x => x.Consecutivos).HasColumnName("consecutivos").IsRequired();
+        builder.Property(x => x.UltimoError).HasColumnName("ultimo_error").HasMaxLength(2000).IsRequired();
+        builder.Property(x => x.ActualizadoEn).HasColumnName("actualizado_en").HasColumnType("timestamp with time zone").IsRequired();
+    }
+}
+
 public class ElementoDetenidoSharePointConfiguration : IEntityTypeConfiguration<ElementoDetenidoSharePoint>
 {
     public void Configure(EntityTypeBuilder<ElementoDetenidoSharePoint> builder)
@@ -216,6 +233,9 @@ public class ElementoDetenidoSharePointConfiguration : IEntityTypeConfiguration<
         builder.Property(x => x.Id).HasColumnName("id");
         builder.Property(x => x.Lista).HasColumnName("lista").HasMaxLength(30);
         builder.Property(x => x.SpItemId).HasColumnName("sp_item_id");
+        builder.Property(x => x.Motivo).HasColumnName("motivo").HasConversion<string>().HasMaxLength(20)
+            .IsRequired();
+        builder.Property(x => x.Error).HasColumnName("error").HasMaxLength(2000);
         builder.Property(x => x.CreadoPor).HasColumnName("creado_por");
         builder.Property(x => x.Ediciones).HasColumnName("ediciones").HasColumnType("jsonb");
         builder.Property(x => x.UltimaVersionAjena).HasColumnName("ultima_version_ajena").HasPrecision(10, 1);

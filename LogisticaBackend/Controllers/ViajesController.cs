@@ -8,6 +8,7 @@ using LogisticaBackend.Domain.Entities;
 using LogisticaBackend.DTOs;
 using LogisticaBackend.Middleware;
 using LogisticaBackend.Services;
+using LogisticaBackend.Services.Idempotencia;
 
 namespace LogisticaBackend.Controllers;
 
@@ -148,6 +149,7 @@ public class ViajesController : ControllerBase
     }
 
     [HttpPost("{id:int}/traslados")]
+    [Idempotente]
     [Authorize(Policy = Politicas.PuedeRevisar)]
     [ProducesResponseType(typeof(TrasladoDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
@@ -155,41 +157,50 @@ public class ViajesController : ControllerBase
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status422UnprocessableEntity)]
     public async Task<IActionResult> RegistrarTraslado(int id, [FromBody] RegistrarTrasladoDto dto, CancellationToken cancellationToken)
     {
-        var viaje = await _db.Viajes.FirstOrDefaultAsync(v => v.Id == id, cancellationToken);
-        if (viaje is null) return NoEncontradoViaje();
-        if (viaje.Estado is not (EstadoViaje.Abierto or EstadoViaje.EnRevision))
-        {
-            return Problem(statusCode: StatusCodes.Status409Conflict, title: "Viaje ya aprobado",
-                detail: "El viaje ya fue aprobado; no se pueden registrar más traslados.");
-        }
-
-        var ahora = _reloj.GetUtcNow().UtcDateTime;
-        var traslado = new Traslado
-        {
-            ViajeId = id,
-            Fecha = dto.Fecha,
-            Valor = CalculadoraLiquidacionRedondear(dto.Valor),
-            Medio = Enum.Parse<MedioTraslado>(dto.Medio),
-            Nota = string.IsNullOrWhiteSpace(dto.Nota) ? null : dto.Nota.Trim(),
-            RegistradoPorUsuarioId = IdActual(),
-            CreadoEn = ahora,
-        };
-        _db.Traslados.Add(traslado);
-        // Reescribe la fila del viaje en el mismo SaveChanges: si alguien lo aprobó entre la lectura y
-        // este guardado, el xmin no coincide y EF lanza DbUpdateConcurrencyException (409), sin traslado.
-        viaje.ActualizadoEn = ahora;
-        Outbox.Encolar(_db, viaje.ConductorId, "TrasladoRegistrado", ahora);
-        // Fase 3, bloque 7: la operación, su auditoría y las alertas, en una sola transacción.
+        Traslado? traslado = null;
+        IActionResult? problema = null;
+        // H36: el estado se revisa con el conductor y el viaje ya tomados (orden único). Si la
+        // aprobación llegó antes, aquí se ve el viaje aprobado y se responde 409.
         await _alertas.EnTransaccionAsync(id, async () =>
         {
+            var viaje = await _db.Viajes.FirstOrDefaultAsync(v => v.Id == id, cancellationToken);
+            if (viaje is null)
+            {
+                problema = NoEncontradoViaje();
+                return false;
+            }
+            if (viaje.Estado is not (EstadoViaje.Abierto or EstadoViaje.EnRevision))
+            {
+                problema = Problem(statusCode: StatusCodes.Status409Conflict, title: "Viaje ya aprobado",
+                    detail: "El viaje ya fue aprobado; no se pueden registrar más traslados.");
+                return false;
+            }
+
+            var ahora = _reloj.GetUtcNow().UtcDateTime;
+            traslado = new Traslado
+            {
+                ViajeId = id,
+                Fecha = dto.Fecha,
+                Valor = CalculadoraLiquidacionRedondear(dto.Valor),
+                Medio = Enum.Parse<MedioTraslado>(dto.Medio),
+                Nota = string.IsNullOrWhiteSpace(dto.Nota) ? null : dto.Nota.Trim(),
+                RegistradoPorUsuarioId = IdActual(),
+                CreadoEn = ahora,
+            };
+            _db.Traslados.Add(traslado);
+            viaje.ActualizadoEn = ahora;
+            Outbox.Encolar(_db, viaje.ConductorId, "TrasladoRegistrado", ahora);
+            // La operación, su auditoría y las alertas, en una sola transacción (la auditoría necesita el id).
             await _db.SaveChangesAsync(cancellationToken);
             _auditoria.Registrar(AccionesAuditoria.TrasladoRegistrado, true, IdActual(), "Traslado", traslado.Id.ToString(),
                 new { viajeId = id, traslado.Valor });
             await _db.SaveChangesAsync(cancellationToken);
+            return true;
         }, cancellationToken);
+        if (problema is not null) return problema;
 
         return StatusCode(StatusCodes.Status201Created,
-            new TrasladoDto(traslado.Id, traslado.Fecha, traslado.Valor, traslado.Medio.ToString(), traslado.Nota, traslado.CreadoEn));
+            new TrasladoDto(traslado!.Id, traslado.Fecha, traslado.Valor, traslado.Medio.ToString(), traslado.Nota, traslado.CreadoEn));
     }
 
     /// <summary>

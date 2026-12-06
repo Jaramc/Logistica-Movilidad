@@ -335,6 +335,16 @@ public static class MotorAlertas
                 : $"Llegó un soporte después de aprobado el viaje (elemento {spItemId} de SharePoint). Se rechazó en la ingesta.",
             null, $"{spItemId}|{valor?.ToString("0.00", CultureInfo.InvariantCulture)}");
 
+    /// <summary>
+    /// A15: el conductor editó un soporte cuando el viaje ya estaba aprobado. Los archivos nuevos quedan
+    /// como evidencia y no cambian el saldo. Una alerta por cada edición distinta (la huella de la app).
+    /// </summary>
+    public static AlertaEvaluada SoporteEditadoTrasAprobacion(int spItemId, int soporteId, string huella) =>
+        new(A15, $"{A15}:ed:{spItemId}:{huella[..Math.Min(12, huella.Length)]}", NivelAlerta.Amarilla,
+            $"El conductor cambió un soporte después de aprobado el viaje (elemento {spItemId} de SharePoint). " +
+            "Los archivos nuevos quedaron como evidencia; no cambian los valores ni el saldo.",
+            soporteId, $"{spItemId}|{huella}");
+
     private static string Valores(params decimal[] valores) =>
         string.Join('|', valores.Select(v => v.ToString("0.00", CultureInfo.InvariantCulture)));
 

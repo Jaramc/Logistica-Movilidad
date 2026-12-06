@@ -87,6 +87,12 @@ public class Soporte
 
     public bool EditadoDespuesDeEnviar { get; set; }
 
+    /// <summary>
+    /// El conductor lo editó cuando el viaje ya estaba aprobado o saldado: los archivos nuevos se
+    /// guardaron solo como evidencia (no cambian valores ni saldo), con la alerta A15 y un aviso al conductor.
+    /// </summary>
+    public bool EditadoTrasAprobacion { get; set; }
+
     /// <summary>JSON (jsonb) con los campos y los SHA-256 de los adjuntos tal como llegaron la primera vez.</summary>
     public string SnapshotOriginal { get; set; } = "{}";
 

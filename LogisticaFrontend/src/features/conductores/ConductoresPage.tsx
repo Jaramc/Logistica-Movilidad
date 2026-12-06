@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '../../api/types';
+import { useClaveIdempotencia } from '../../api/idempotencia';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -329,14 +330,23 @@ function DialogoSaldoInicial({ conductor, onCerrar, onGuardado }: { conductor: C
   const [justificacion, setJustificacion] = useState('');
   const [error, setError] = useState<string | null>(null);
 
+  const [clave, renovarClave] = useClaveIdempotencia();
+
   const mutacion = useMutation({
     mutationFn: () =>
-      registrarSaldoInicial(conductor.id, {
-        valor: direccion === 'EmpresaDebe' ? magnitud : -magnitud,
-        fechaCorte,
-        justificacion: justificacion.trim(),
-      }),
-    onSuccess: onGuardado,
+      registrarSaldoInicial(
+        conductor.id,
+        {
+          valor: direccion === 'EmpresaDebe' ? magnitud : -magnitud,
+          fechaCorte,
+          justificacion: justificacion.trim(),
+        },
+        clave
+      ),
+    onSuccess: () => {
+      renovarClave();
+      onGuardado();
+    },
     onError: (e) => setError(textoError(e)),
   });
 

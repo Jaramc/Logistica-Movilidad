@@ -6,6 +6,10 @@ namespace LogisticaBackend.SharePoint.Sincronizacion;
 /// <summary>Textos que el backend publica en los elementos del conductor. Pesos colombianos, sin decimales.</summary>
 public static class TextosConductor
 {
+    /// <summary>Aviso en el soporte que el conductor editó con el viaje ya aprobado (va en MotivoRechazo).</summary>
+    public const string AvisoEdicionTrasAprobacion =
+        "El viaje ya estaba aprobado: guardamos tus cambios como evidencia, pero no cambian lo aprobado. Si hace falta, la administración te contactará.";
+
     private static readonly CultureInfo Colombia = CultureInfo.GetCultureInfo("es-CO");
 
     public static string Pesos(decimal valor) => "$" + Math.Abs(valor).ToString("N0", Colombia);

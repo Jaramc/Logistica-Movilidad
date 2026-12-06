@@ -55,7 +55,8 @@ test('dos personas aprueban el mismo viaje: una lo logra, la otra ve el aviso y 
   } finally {
     await soltar();
   }
-  const aviso = (p: Page) => p.getByText(/modificado por otra persona/);
+  // Orden único (docs/bloqueos.md): la segunda espera al conductor y revisa el estado después; ve el viaje aprobado.
+  const aviso = (p: Page) => p.getByText('El viaje ya fue aprobado.');
   await expect.poll(async () => (await aviso(page).count() > 0 ? 1 : 0) + (await aviso(otra).count() > 0 ? 1 : 0)).toBe(1);
   const movimientos = (await panel.json(`/api/conductores/${c.datos.id}/movimientos?pagina=1&tamano=50`)).items as { tipo: string }[];
   expect(movimientos.filter((m) => m.tipo === 'CierreViaje')).toHaveLength(1);
@@ -150,6 +151,5 @@ test('H39 · dos clics casi en el mismo instante no registran el pago dos veces'
   await expect(page.getByRole('heading', { name: 'Registrar pago o descuento' })).toBeHidden();
   await page.waitForTimeout(1_000);
   const pagos = ((await panel.json(`/api/conductores/${c.datos.id}/movimientos?pagina=1&tamano=50`)).items as { tipo: string }[]).filter((m) => m.tipo === 'PagoEmpresa');
-  test.fail(!process.env.E2E_VER_HALLAZGOS, 'H39: el botón se deshabilita al redibujar; un segundo clic antes de eso envía otro pago y la API no reconoce el repetido.');
   expect(pagos).toHaveLength(1);
 });

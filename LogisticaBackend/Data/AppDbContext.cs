@@ -24,6 +24,9 @@ public class AppDbContext : IdentityDbContext<Usuario, IdentityRole<Guid>, Guid>
 
     public DbSet<SesionUsuario> SesionesUsuario => Set<SesionUsuario>();
 
+    /// <summary>Envíos ya registrados (H39): la misma clave no repite la operación.</summary>
+    public DbSet<ClaveIdempotencia> ClavesIdempotencia => Set<ClaveIdempotencia>();
+
     public DbSet<Conductor> Conductores => Set<Conductor>();
     public DbSet<Vehiculo> Vehiculos => Set<Vehiculo>();
     public DbSet<Viaje> Viajes => Set<Viaje>();
@@ -43,6 +46,7 @@ public class AppDbContext : IdentityDbContext<Usuario, IdentityRole<Guid>, Guid>
     public DbSet<SyncEstado> SyncEstados => Set<SyncEstado>();
     public DbSet<VersionSharePointProcesada> VersionesSharePointProcesadas => Set<VersionSharePointProcesada>();
     public DbSet<ElementoDetenidoSharePoint> ElementosDetenidosSharePoint => Set<ElementoDetenidoSharePoint>();
+    public DbSet<FalloTransitorioSharePoint> FallosTransitoriosSharePoint => Set<FalloTransitorioSharePoint>();
     public DbSet<PublicacionElemento> PublicacionesElementos => Set<PublicacionElemento>();
     public DbSet<PublicacionPendiente> PublicacionesPendientes => Set<PublicacionPendiente>();
 
@@ -58,6 +62,7 @@ public class AppDbContext : IdentityDbContext<Usuario, IdentityRole<Guid>, Guid>
     {
         base.OnModelCreating(modelBuilder);
 
+        modelBuilder.ApplyConfiguration(new ClaveIdempotenciaConfiguration());
         modelBuilder.ApplyConfiguration(new PlanillaViajeConfiguration());
         modelBuilder.ApplyConfiguration(new GastoDetalleConfiguration());
         modelBuilder.ApplyConfiguration(new UsuarioConfiguration());
@@ -80,6 +85,7 @@ public class AppDbContext : IdentityDbContext<Usuario, IdentityRole<Guid>, Guid>
         modelBuilder.ApplyConfiguration(new SyncEstadoConfiguration());
         modelBuilder.ApplyConfiguration(new VersionSharePointProcesadaConfiguration());
         modelBuilder.ApplyConfiguration(new ElementoDetenidoSharePointConfiguration());
+        modelBuilder.ApplyConfiguration(new FalloTransitorioSharePointConfiguration());
         modelBuilder.ApplyConfiguration(new PublicacionElementoConfiguration());
         modelBuilder.ApplyConfiguration(new PublicacionPendienteConfiguration());
 

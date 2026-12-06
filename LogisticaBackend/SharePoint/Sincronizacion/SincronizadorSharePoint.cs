@@ -56,6 +56,7 @@ public sealed partial class SincronizadorSharePoint
     private readonly LectorSoportes _lector;
     private readonly PublicadorSharePoint _publicador;
     private readonly IReevaluadorAlertas _alertas;
+    private readonly BloqueoViaje _bloqueo;
 
     /// <summary>Soportes que se leen como máximo por ciclo (cada lectura puede ir a Azure).</summary>
     public const int LecturasPorCiclo = 50;
@@ -76,8 +77,10 @@ public sealed partial class SincronizadorSharePoint
     public SincronizadorSharePoint(AppDbContext db, ISitioViajes sitio, IAlmacenArchivos almacen, IPlanillaOcrService ocr,
         ICuentaConductorService cuenta, IAuditoriaService auditoria, IValidator<AbrirViajeDto> validadorViaje,
         IOptions<LiquidacionesOptions> reglas, TimeProvider reloj, ILogger<SincronizadorSharePoint> log, LectorSoportes lector,
-        PublicadorSharePoint publicador, IReevaluadorAlertas alertas, AperturaImagenes aperturas, IOptions<ImagenesOptions> imagenes)
+        PublicadorSharePoint publicador, IReevaluadorAlertas alertas, AperturaImagenes aperturas, IOptions<ImagenesOptions> imagenes,
+        BloqueoViaje bloqueo)
     {
+        _bloqueo = bloqueo;
         _aperturas = aperturas;
         _imagenes = imagenes.Value;
         _alertas = alertas;
@@ -205,38 +208,210 @@ public sealed partial class SincronizadorSharePoint
         return new ResumenLista(lista, procesados, conError, avanzar, estado.UltimoError);
     }
 
-    /// <summary>Procesa un elemento en su propia transacción. Devuelve null si salió bien.</summary>
+    /// <summary>
+    /// Procesa un elemento en su propia transacción. Devuelve null si salió bien.
+    /// Orden único (docs/bloqueos.md): primero lo externo, sin transacción ni bloqueos (historial,
+    /// adjuntos descargados al almacén y OCR de la planilla). Después se toman el conductor y el viaje
+    /// del elemento y se comprueba que el elemento no haya cambiado desde que se leyó; si cambió, lo
+    /// hecho se descarta (los archivos se quedan en el almacén) y se reintenta en el siguiente ciclo.
+    /// Todo lo que revisa estado (viaje aprobado, viaje abierto…) corre después de tomar los bloqueos.
+    /// </summary>
     /// <param name="liberadoId">Fila de elementos_detenidos que se procesa tras liberarla; se marca en la misma transacción.</param>
     private async Task<(string Mensaje, bool Transitorio)?> ProcesarEnTransaccionAsync(ListaSitio lista, ElementoSp elemento, CancellationToken ct, long? liberadoId = null)
     {
         _hayImagenDemasiadoGrande = false;
         _versionesEnCurso = null; // el historial se vuelve a pedir para cada elemento y cada ciclo
-        await using var transaccion = await _db.Database.BeginTransactionAsync(ct);
+        _adjuntosEnCurso = null;
+        _guardadosEnCurso.Clear();
+        _ocrEnCurso.Clear();
+        _avisadosEnCurso.Clear();
         try
         {
+            var objetivo = await ObjetivoAsync(lista, elemento, ct);
+            if (objetivo is not null) await PrecargarAsync(lista, elemento, objetivo, ct);
+
+            await using var transaccion = await _db.Database.BeginTransactionAsync(ct);
+            if (objetivo is { } o)
+            {
+                if (o.ViajeId is { } v) await _bloqueo.TomarAsync(o.ConductorId, v, ct);
+                else await _bloqueo.TomarConductorAsync(o.ConductorId, ct);
+                await ExigirSinCambiosAsync(lista, elemento, ct);
+            }
+
+            // H24: un elemento detenido por un error que vuelve en el delta se procesa otra vez; si entra
+            // (el dueño lo corrigió), la detención se cierra sola y se quita el aviso.
+            var detenidoPorError = liberadoId is null ? await DetenidoPorErrorAsync(lista, elemento.Id, ct) : null;
             await ProcesarElementoAsync(lista, elemento, transaccion, ct, liberadoId is not null);
             if (liberadoId is { } id) (await _db.ElementosDetenidosSharePoint.SingleAsync(d => d.Id == id, ct)).ProcesadoEn = Ahora;
+            if (detenidoPorError is { Motivo: MotivoDetencion.ErrorPermanente }) // si no, una edición ajena lo volvió a detener
+                await CerrarDetencionPorErrorAsync(lista, elemento, detenidoPorError, ct);
+            // Entró: se olvidan sus fallos transitorios (el tope cuenta ciclos seguidos).
+            var claveLista = lista.ToString();
+            await _db.FallosTransitoriosSharePoint.Where(f => f.Lista == claveLista && f.SpItemId == elemento.Id).ExecuteDeleteAsync(ct);
             await _db.SaveChangesAsync(ct);
-            // Fase 3: las alertas del viaje afectado (y su auditoría) en la misma transacción.
-            if (await ViajeDelElementoAsync(lista, elemento.Id, ct) is { } viajeId)
+            // Fase 3: las alertas del viaje afectado (y su auditoría) en la misma transacción. Si el
+            // viaje se creó en esta transacción, se toma ahora (su conductor ya está tomado).
+            if (await ViajeDelElementoAsync(lista, elemento.Id, ct) is { } viajeId && await _bloqueo.TomarViajeAsync(viajeId, ct) is not null)
                 await _alertas.ReevaluarAsync(viajeId, ct);
             await transaccion.CommitAsync(ct);
             return null;
         }
         catch (Exception ex) when (!(ex is OperationCanceledException && ct.IsCancellationRequested))
         {
-            await transaccion.RollbackAsync(CancellationToken.None);
-            var transitorio = ex is SitioViajesException s && EsTransitorio(s);
-            var mensaje = $"{lista} #{elemento.Id}: {ex.Message}";
+            // La transacción ya se revirtió al salir del bloque.
+            var cambio = ex is ElementoCambiadoException;
+            // H38: un interbloqueo, un conflicto de versión o un bloqueo que se agotó se reintentan en el siguiente ciclo.
+            var transitorio = cambio || ex is SitioViajesException s && EsTransitorio(s) || EsTransitorioBaseDatos(ex);
+            var detalle = MensajeDeError(ex);
+            var mensaje = $"{lista} #{elemento.Id}: {detalle}";
             _log.LogWarning(ex, "Error al sincronizar el elemento {Id} de {Lista}.", elemento.Id, lista);
-            await _auditoria.RegistrarAparteAsync(AccionesAuditoria.ErrorSincronizacionSharePoint, false, null, lista.ToString(), elemento.Id.ToString(),
-                new { mensaje = ex.Message, tipo = ex.GetType().Name, transitorio }, CancellationToken.None);
+            if (!cambio)
+            {
+                await _auditoria.RegistrarAparteAsync(AccionesAuditoria.ErrorSincronizacionSharePoint, false, null, lista.ToString(), elemento.Id.ToString(),
+                    new { mensaje = detalle, tipo = ex.GetType().Name, transitorio }, CancellationToken.None);
+            }
+            // H24: un error permanente no se pierde en silencio: el elemento queda detenido, con aviso al
+            // dueño. Si no se puede dejar constancia, se trata como transitorio (el delta no avanza).
+            if (!transitorio && !await DetenerPorErrorAsync(lista, elemento, detalle)) transitorio = true;
+            // Tope (H38): un elemento que falla de forma transitoria en MaxFallosTransitorios ciclos seguidos se
+            // detiene como un error permanente, con el último error.
+            else if (transitorio && await ContarFalloTransitorioAsync(lista, elemento.Id, detalle) is var seguidos && seguidos >= MaxFallosTransitorios
+                && await DetenerPorErrorAsync(lista, elemento, $"{detalle} ({seguidos} ciclos seguidos con errores transitorios)"))
+            {
+                transitorio = false;
+                mensaje = $"{lista} #{elemento.Id}: detenido tras {seguidos} ciclos seguidos con errores transitorios. Último: {detalle}";
+            }
             return (mensaje, transitorio);
         }
         finally
         {
             _db.ChangeTracker.Clear();
         }
+    }
+
+    /// <summary>Conductor y viaje que el elemento puede cambiar (el viaje es null para un viaje nuevo).</summary>
+    private sealed record Objetivo(int ConductorId, int? ViajeId, string CodigoConductor);
+
+    /// <summary>
+    /// A quién toca el elemento, leído sin bloqueos (el conductor de un viaje y el viaje de un soporte
+    /// no cambian). Null para las listas que no cambian viajes ni la cuenta (Perfiles, Reportes).
+    /// </summary>
+    private async Task<Objetivo?> ObjetivoAsync(ListaSitio lista, ElementoSp e, CancellationToken ct)
+    {
+        if (e.Eliminado) return null;
+        switch (lista)
+        {
+            case ListaSitio.Viajes:
+            {
+                var viaje = await _db.Viajes.AsNoTracking().Where(v => v.SpItemId == e.Id)
+                    .Select(v => new { v.Id, v.ConductorId, v.Conductor!.Codigo }).FirstOrDefaultAsync(ct);
+                if (viaje is not null) return new Objetivo(viaje.ConductorId, viaje.Id, viaje.Codigo);
+                return await ConductorAsync(e.CreadoPor, ct) is { } c ? new Objetivo(c.Id, null, c.Codigo) : null;
+            }
+            case ListaSitio.Soportes:
+            {
+                var soporte = await _db.Soportes.AsNoTracking().Where(s => s.SpItemId == e.Id)
+                    .Select(s => new { s.ViajeId, s.Viaje!.ConductorId, s.Viaje.Conductor!.Codigo }).FirstOrDefaultAsync(ct);
+                if (soporte is not null) return new Objetivo(soporte.ConductorId, soporte.ViajeId, soporte.Codigo);
+                if (MapeoSharePoint.ASoporte(e).ViajeId is not { } viajeSp) return null;
+                var viaje = await _db.Viajes.AsNoTracking().Where(v => v.SpItemId == viajeSp)
+                    .Select(v => new { v.Id, v.ConductorId }).FirstOrDefaultAsync(ct);
+                // Los archivos se guardan con el código de quien envía (como en la ingesta).
+                var creador = await ConductorAsync(e.CreadoPor, ct);
+                return viaje is null ? null : new Objetivo(viaje.ConductorId, viaje.Id, creador?.Codigo ?? "");
+            }
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// Lo externo antes de los bloqueos: el historial de versiones, la lista de adjuntos y los adjuntos
+    /// (al almacén, por SHA-256; nunca se sobrescriben) y el OCR de la planilla. Lo que el
+    /// procesamiento pida después sale de aquí; lo que no se previó se pide en ese momento.
+    /// </summary>
+    private async Task PrecargarAsync(ListaSitio lista, ElementoSp e, Objetivo o, CancellationToken ct)
+    {
+        if (ListasConDueno.Contains(lista) && e.CreadoPor is not null) await VersionesAsync(lista, e.Id, ct);
+        if (o.ViajeId is not { } viajeId) return; // viaje nuevo: sus archivos van a una carpeta que aún no existe
+
+        bool descargar;
+        if (lista == ListaSitio.Soportes)
+        {
+            var recibido = await _db.Soportes.AsNoTracking().Where(x => x.SpItemId == e.Id)
+                .Select(x => new { x.HuellaApp, x.UltimaModificacionVista }).FirstOrDefaultAsync(ct);
+            // Uno ya recibido solo se descarga si hay algo que comparar con el snapshot (no en los ecos del backend).
+            descargar = recibido is null
+                ? MapeoSharePoint.ASoporte(e).Listo
+                : await EdicionPorRevisarAsync(recibido.HuellaApp, recibido.UltimaModificacionVista, e, await AdjuntosAsync(lista, e.Id, ct), ct);
+        }
+        else
+        {
+            // Solo el envío a revisión de un viaje que sigue abierto descarga la planilla.
+            descargar = lista == ListaSitio.Viajes && MapeoSharePoint.AViaje(e).EstadoApp == CamposSp.EstadoAppEnviadoARevision
+                && await _db.Viajes.AnyAsync(v => v.Id == viajeId && v.Estado == EstadoViaje.Abierto, ct);
+        }
+        if (!descargar) return;
+
+        var adjuntos = await AdjuntosAsync(lista, e.Id, ct);
+        if (TieneNombresRepetidos(adjuntos)) return;
+        (string Nombre, ArchivoAlmacenado Archivo)? primero = null;
+        foreach (var adjunto in adjuntos)
+        {
+            var guardado = await GuardarAdjuntoAsync(lista, e.Id, adjunto.Nombre, o.CodigoConductor, viajeId, ct);
+            primero ??= guardado;
+        }
+        if (lista != ListaSitio.Viajes || primero is not { } foto || await _db.Planillas.AnyAsync(p => p.ViajeId == viajeId, ct)) return;
+        try
+        {
+            await OcrPlanillaAsync(foto.Archivo.RutaRelativa, ct);
+        }
+        catch (Exception ex) when (!(ex is OperationCanceledException && ct.IsCancellationRequested))
+        {
+            // Se vuelve a intentar al procesar; si falla otra vez, el viaje pasa a revisión sin planilla.
+            _log.LogWarning(ex, "El OCR de la planilla del viaje {ViajeId} falló al precargar.", viajeId);
+        }
+    }
+
+    /// <summary>
+    /// Con el conductor y el viaje ya tomados: si antes se pidieron sus adjuntos y el elemento cambió
+    /// desde que se leyó del delta, lo hecho se descarta y se reintenta en el siguiente ciclo.
+    /// </summary>
+    private async Task ExigirSinCambiosAsync(ListaSitio lista, ElementoSp e, CancellationToken ct)
+    {
+        if (_adjuntosEnCurso is null) return; // no se pidió nada del elemento: lo que siga se lee ya con los bloqueos
+        var actual = await _sitio.LeerElementoAsync(lista, e.Id, ct);
+        if (actual is null || actual.Eliminado || actual.ModificadoEn != e.ModificadoEn)
+        {
+            throw new ElementoCambiadoException($"El elemento cambió mientras se sincronizaba; se reintenta en el siguiente ciclo.");
+        }
+    }
+
+    /// <summary>Campos del backend que se escribieron (o ya tenían ese valor) en el elemento en curso.</summary>
+    private readonly HashSet<string> _avisadosEnCurso = [];
+
+    // Lo precargado del elemento en curso (se vacía con cada elemento).
+    private (ListaSitio Lista, int Id, IReadOnlyList<AdjuntoSp> Adjuntos)? _adjuntosEnCurso;
+    private readonly Dictionary<(ListaSitio, int, string, string, int), (string Nombre, ArchivoAlmacenado Archivo)?> _guardadosEnCurso = [];
+    private readonly Dictionary<string, PlanillaOcrResponseDto> _ocrEnCurso = [];
+
+    private async Task<IReadOnlyList<AdjuntoSp>> AdjuntosAsync(ListaSitio lista, int id, CancellationToken ct)
+    {
+        if (_adjuntosEnCurso is { } a && a.Lista == lista && a.Id == id) return a.Adjuntos;
+        var adjuntos = await _sitio.ListarAdjuntosAsync(lista, id, ct);
+        _adjuntosEnCurso = (lista, id, adjuntos);
+        return adjuntos;
+    }
+
+    private async Task<PlanillaOcrResponseDto> OcrPlanillaAsync(string rutaFoto, CancellationToken ct)
+    {
+        if (_ocrEnCurso.TryGetValue(rutaFoto, out var lectura)) return lectura;
+        await using (var foto = _almacen.Abrir(rutaFoto))
+        {
+            lectura = await _ocr.ProcesarPlanillaAsync(foto, ct);
+        }
+        _ocrEnCurso[rutaFoto] = lectura;
+        return lectura;
     }
 
     /// <summary>
@@ -289,6 +464,157 @@ public sealed partial class SincronizadorSharePoint
     /// <summary>429, 503, 5xx, 408 y errores de red se reintentan en el próximo ciclo; un 4xx no.</summary>
     public static bool EsTransitorio(SitioViajesException ex) =>
         ex.EsLimite || ex.CodigoHttp is null or 408 or >= 500;
+
+    /// <summary>
+    /// H38: errores de la base que se arreglan reintentando: interbloqueo (40P01), serialización (40001),
+    /// bloqueo no disponible o agotado (55P03), consulta cancelada por tiempo (57014), un conflicto de
+    /// versión (xmin) y los que Npgsql marca como transitorios (conexión, base reiniciándose…).
+    /// </summary>
+    public static bool EsTransitorioBaseDatos(Exception ex)
+    {
+        for (var e = ex; e is not null; e = e.InnerException)
+        {
+            switch (e)
+            {
+                case DbUpdateConcurrencyException:
+                    return true;
+                case Npgsql.PostgresException pg:
+                    return pg.IsTransient || pg.SqlState is Npgsql.PostgresErrorCodes.DeadlockDetected or Npgsql.PostgresErrorCodes.SerializationFailure
+                        or Npgsql.PostgresErrorCodes.LockNotAvailable or Npgsql.PostgresErrorCodes.QueryCanceled;
+                case Npgsql.NpgsqlException { IsTransient: true }:
+                case TimeoutException:
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// El mensaje que sirve: EF envuelve los errores de Postgres ("likely due to a transient failure",
+    /// "An error occurred while saving"); aquí va el de Postgres, con su código.
+    /// </summary>
+    public static string MensajeDeError(Exception ex)
+    {
+        for (var e = ex; e is not null; e = e.InnerException)
+        {
+            if (e is Npgsql.PostgresException pg) return $"{pg.SqlState}: {pg.MessageText}";
+        }
+        return ex.Message;
+    }
+
+    /// <summary>Ciclos seguidos con un error transitorio tras los que un elemento se detiene (H38).</summary>
+    public const int MaxFallosTransitorios = 10;
+
+    /// <summary>
+    /// Suma un fallo transitorio seguido del elemento y devuelve cuántos lleva, o 0 si no se pudo
+    /// guardar (la base no responde: se sigue reintentando).
+    /// </summary>
+    private async Task<int> ContarFalloTransitorioAsync(ListaSitio lista, int spItemId, string error)
+    {
+        var clave = lista.ToString();
+        var texto = PlanillaDesdeApp.Recortar(MapeoSharePoint.QuitarControles(error), 2000) ?? "";
+        var ahora = Ahora;
+        try
+        {
+            // INSERT … RETURNING no se puede componer: se lee la lista tal cual.
+            var filas = await _db.Database.SqlQuery<int>($"""
+                INSERT INTO fallos_transitorios_sharepoint (lista, sp_item_id, consecutivos, ultimo_error, actualizado_en)
+                VALUES ({clave}, {spItemId}, 1, {texto}, {ahora})
+                ON CONFLICT (lista, sp_item_id) DO UPDATE
+                SET consecutivos = fallos_transitorios_sharepoint.consecutivos + 1,
+                    ultimo_error = EXCLUDED.ultimo_error, actualizado_en = EXCLUDED.actualizado_en
+                RETURNING consecutivos AS "Value"
+                """).ToListAsync(CancellationToken.None);
+            return filas.Single();
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "No se pudo contar el fallo transitorio de {Lista} #{Id}.", lista, spItemId);
+            return 0;
+        }
+    }
+
+    public const string MensajeErrorPermanente =
+        "No pudimos registrar esto por un error del sistema. La administración ya fue avisada; si hace falta, te contactará.";
+
+    public const string ComentarioErrorCorregido = "Se corrigió en SharePoint y entró al sincronizar de nuevo.";
+
+    /// <summary>
+    /// H24: el elemento que había fallado entró. La detención se cierra y se quita el aviso, salvo que el
+    /// procesamiento haya escrito ese campo (p. ej., el motivo de un rechazo). Lo publicado se olvida para
+    /// que la publicación reescriba todos los campos del backend con su valor correcto.
+    /// </summary>
+    private async Task CerrarDetencionPorErrorAsync(ListaSitio lista, ElementoSp e, ElementoDetenidoSharePoint detenido, CancellationToken ct)
+    {
+        detenido.LiberadoEn = detenido.ProcesadoEn = Ahora;
+        detenido.ComentarioLiberacion = ComentarioErrorCorregido;
+        var campo = CampoAviso(lista);
+        if (!_avisadosEnCurso.Contains(campo)) await AvisarAsync(lista, e, new Dictionary<string, object?> { [campo] = null }, ct);
+        var clave = lista.ToString();
+        await _db.PublicacionesElementos.Where(p => p.Lista == clave && p.SpItemId == e.Id).ExecuteDeleteAsync(ct);
+        if (await ConductorIdAsync(e.CreadoPor, ct) is { } dueno) Encolar(dueno, "ElementoLiberado");
+    }
+
+    private Task<ElementoDetenidoSharePoint?> DetenidoPorErrorAsync(ListaSitio lista, int spItemId, CancellationToken ct)
+    {
+        var clave = lista.ToString();
+        return _db.ElementosDetenidosSharePoint.FirstOrDefaultAsync(d =>
+            d.Lista == clave && d.SpItemId == spItemId && d.LiberadoEn == null && d.Motivo == MotivoDetencion.ErrorPermanente, ct);
+    }
+
+    /// <summary>
+    /// H24: deja el elemento en "Elementos detenidos" con el error y le avisa al dueño en el propio
+    /// elemento. Si ya estaba detenido por un error, solo actualiza el mensaje. Devuelve false si no
+    /// se pudo guardar (la base no responde): entonces el elemento se reintenta como transitorio.
+    /// </summary>
+    private async Task<bool> DetenerPorErrorAsync(ListaSitio lista, ElementoSp e, string error)
+    {
+        var ct = CancellationToken.None;
+        var clave = lista.ToString();
+        // Un NUL (o cualquier carácter de control) del valor que falló no puede ir a Postgres.
+        var texto = PlanillaDesdeApp.Recortar(MapeoSharePoint.QuitarControles(error), 2000);
+        try
+        {
+            _db.ChangeTracker.Clear();
+            var detenido = await _db.ElementosDetenidosSharePoint.FirstOrDefaultAsync(d => d.Lista == clave && d.SpItemId == e.Id && d.LiberadoEn == null, ct);
+            if (detenido is null)
+            {
+                detenido = new ElementoDetenidoSharePoint
+                {
+                    Lista = clave, SpItemId = e.Id, CreadoPor = e.CreadoPor ?? Guid.Empty, DetenidoEn = Ahora, Motivo = MotivoDetencion.ErrorPermanente,
+                };
+                _db.ElementosDetenidosSharePoint.Add(detenido);
+                if (await ConductorIdAsync(e.CreadoPor, ct) is { } dueno) Encolar(dueno, "ElementoDetenido");
+            }
+            // Detenido por una edición ajena: sigue así (lo que falló es el cambio que nadie revisó todavía).
+            if (detenido.Motivo == MotivoDetencion.ErrorPermanente) detenido.Error = texto;
+            await _db.SaveChangesAsync(ct);
+            // Al liberarlo, los fallos transitorios se vuelven a contar desde cero.
+            await _db.FallosTransitoriosSharePoint.Where(f => f.Lista == clave && f.SpItemId == e.Id).ExecuteDeleteAsync(ct);
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "No se pudo detener {Lista} #{Id} tras un error permanente; se reintenta en el siguiente ciclo.", lista, e.Id);
+            return false;
+        }
+        finally
+        {
+            _db.ChangeTracker.Clear();
+        }
+
+        try
+        {
+            await AvisarAsync(lista, e, new Dictionary<string, object?> { [CampoAviso(lista)] = MensajeErrorPermanente }, ct);
+        }
+        catch (SitioViajesException ex)
+        {
+            // El elemento queda detenido aunque no se le pueda avisar al dueño; la publicación vuelve a intentarlo si es suyo.
+            _log.LogWarning(ex, "No se pudo avisar al dueño de {Lista} #{Id}.", lista, e.Id);
+            await _auditoria.RegistrarAparteAsync(AccionesAuditoria.ErrorPublicacionSharePoint, false, null, clave, e.Id.ToString(),
+                new { mensaje = ex.Message, codigo = ex.CodigoHttp }, ct);
+        }
+        return true;
+    }
 
     private async Task ProcesarElementoAsync(ListaSitio lista, ElementoSp e, Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction tx, CancellationToken ct, bool liberado = false)
     {
@@ -432,6 +758,8 @@ public sealed partial class SincronizadorSharePoint
                 _db.ElementosDetenidosSharePoint.Add(detenido);
                 if (conductorCreador is { } id) Encolar(id, "ElementoDetenido");
             }
+            // Si estaba detenido por un error (H24), ahora lo que hay que revisar es la edición ajena.
+            detenido.Motivo = MotivoDetencion.EdicionAjena;
             detenido.Ediciones = JsonSerializer.Serialize(ediciones);
             detenido.UltimaVersionAjena = ultima;
         }
@@ -499,6 +827,7 @@ public sealed partial class SincronizadorSharePoint
         {
             await _sitio.ActualizarCamposAsync(lista, e.Id, cambios, ct);
         }
+        _avisadosEnCurso.UnionWith(campos.Keys);
     }
 
     private static bool MismoValor(object? actual, object? nuevo) => (actual, nuevo) switch
@@ -519,8 +848,21 @@ public sealed partial class SincronizadorSharePoint
 
     public const string MensajeImagenDemasiadoGrande = "La imagen es demasiado grande. Toma la foto con menos resolución.";
 
-    /// <summary>Descarga un adjunto y lo guarda en el almacén. Null si el contenido no es un tipo permitido.</summary>
+    /// <summary>
+    /// Descarga un adjunto y lo guarda en el almacén. Null si el contenido no es un tipo permitido. Si
+    /// ya se descargó al precargar el elemento, devuelve lo mismo sin volver a pedirlo.
+    /// </summary>
     private async Task<(string Nombre, ArchivoAlmacenado Archivo)?> GuardarAdjuntoAsync(
+        ListaSitio lista, int spItemId, string nombre, string codigoConductor, int viajeId, CancellationToken ct)
+    {
+        var clave = (lista, spItemId, nombre, codigoConductor, viajeId);
+        if (_guardadosEnCurso.TryGetValue(clave, out var guardado)) return guardado;
+        guardado = await DescargarYGuardarAsync(lista, spItemId, nombre, codigoConductor, viajeId, ct);
+        _guardadosEnCurso[clave] = guardado;
+        return guardado;
+    }
+
+    private async Task<(string Nombre, ArchivoAlmacenado Archivo)?> DescargarYGuardarAsync(
         ListaSitio lista, int spItemId, string nombre, string codigoConductor, int viajeId, CancellationToken ct)
     {
         await using var contenido = await _sitio.DescargarAdjuntoAsync(lista, spItemId, nombre, ct);
@@ -577,3 +919,9 @@ public sealed partial class SincronizadorSharePoint
         PHash = _phashPorSha.TryGetValue(a.Sha256, out var phash) ? phash : null,
     };
 }
+
+/// <summary>
+/// El elemento cambió en SharePoint entre que se leyó y se tomaron los bloqueos: lo hecho se
+/// descarta y se reintenta en el siguiente ciclo (transitorio).
+/// </summary>
+public sealed class ElementoCambiadoException(string mensaje) : Exception(mensaje);

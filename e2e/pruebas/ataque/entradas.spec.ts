@@ -212,7 +212,6 @@ test('H24 · un soporte que falla al sincronizar no se pierde en silencio', { ta
   const detenidos = (await (await admin.get('/api/sharepoint/detenidos')).json()).length as number;
   const error = (await (await admin.get('/api/sharepoint/estado')).json()).ultimoError;
   await admin.cerrar();
-  test.fail(marcarHallazgo, 'H24: un error permanente avanza el delta: el soporte no entra, no se reintenta, el conductor no ve nada y el estado vuelve a decir que todo está bien.');
   expect(recibidos > 0 || !!aviso || detenidos > 0 || !!error, 'el soporte entró, o alguien se entera de que no entró').toBe(true);
 });
 

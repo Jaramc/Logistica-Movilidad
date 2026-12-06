@@ -242,7 +242,7 @@ public class ViajesIntegracionTests
             await revisor.PedirTokenCsrfAsync();
             await otroRevisor.PedirTokenCsrfAsync();
 
-            // Ambas leen el viaje antes de que cualquiera tome el bloqueo del conductor y escriba.
+            // Las dos llegan al bloqueo del conductor antes de que cualquiera lea el viaje.
             HttpResponseMessage[] respuestas;
             _fabrica.BarreraBloqueo.Armar(solicitudes: 2);
             try
@@ -261,10 +261,10 @@ public class ViajesIntegracionTests
             estados.ShouldBe(new[] { HttpStatusCode.OK, HttpStatusCode.Conflict },
                 string.Join(" | ", await Task.WhenAll(respuestas.Select(x => x.Content.ReadAsStringAsync()))));
 
-            // El perdedor debe chocar por xmin (no por "El viaje ya fue aprobado").
+            // Orden único (H36): el perdedor espera al conductor y revisa el estado después de tomarlo, así
+            // que ve el viaje ya aprobado (antes chocaba por xmin con lo que había leído sin bloqueo).
             var conflicto = respuestas.Single(x => x.StatusCode == HttpStatusCode.Conflict);
-            (await conflicto.JsonAsync()).GetProperty("detail").GetString()
-                .ShouldBe("El registro fue modificado por otra persona. Recarga e intenta de nuevo.");
+            (await conflicto.JsonAsync()).GetProperty("detail").GetString().ShouldBe("El viaje ya fue aprobado.");
 
             var cierres = await Sembrador.EnScopeAsync(_fabrica, sp =>
                 sp.GetRequiredService<AppDbContext>().MovimientosSaldo

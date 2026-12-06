@@ -1,4 +1,5 @@
 import { apiClient } from '../../api/client';
+import { conClave } from '../../api/idempotencia';
 
 export interface CategoriaConciliacion {
   categoria: string;
@@ -42,8 +43,8 @@ export interface Conciliacion {
 
 export const obtenerConciliacion = (viajeId: number) => apiClient<Conciliacion>(`/api/viajes/${viajeId}/conciliacion`);
 
-export const justificarSinSoporte = (viajeId: number, datos: { categoria: string; valor: number; texto: string }) =>
-  apiClient<Conciliacion>(`/api/viajes/${viajeId}/justificaciones`, { method: 'POST', body: datos });
+export const justificarSinSoporte = (viajeId: number, datos: { categoria: string; valor: number; texto: string }, clave: string) =>
+  apiClient<Conciliacion>(`/api/viajes/${viajeId}/justificaciones`, { method: 'POST', body: datos, headers: conClave(clave) });
 
 export const anularJustificacion = (viajeId: number, justificacionId: number, motivo: string) =>
   apiClient<Conciliacion>(`/api/viajes/${viajeId}/justificaciones/${justificacionId}/anular`, { method: 'POST', body: { motivo } });

@@ -188,6 +188,11 @@ export function SoportesViaje({ viajeId, puedeRevisar, bloqueado }: Props) {
                         <AlertTriangle className="h-3 w-3" /> Editado después de enviar
                       </li>
                     )}
+                    {s.editadoTrasAprobacion && (
+                      <li className="flex items-center gap-1 text-amber-700" title="El viaje ya estaba aprobado: los archivos nuevos son solo evidencia y no cambian el saldo.">
+                        <AlertTriangle className="h-3 w-3" /> Editado con el viaje aprobado
+                      </li>
+                    )}
                     {s.marcas.map((m, i) => (
                       <li key={`${m.tipo}-${i}`} className="text-amber-700" title={m.detalle}>
                         {NOMBRE_MARCA[m.tipo] ?? m.tipo}

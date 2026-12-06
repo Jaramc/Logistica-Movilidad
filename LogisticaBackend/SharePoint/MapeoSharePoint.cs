@@ -116,9 +116,19 @@ public static class MapeoSharePoint
 
     // ---- Lectura de un campo ya normalizado ----
 
-    /// <summary>Texto sin espacios en los extremos; null si está vacío.</summary>
+    /// <summary>Texto sin caracteres de control ni espacios en los extremos; null si está vacío.</summary>
     public static string? Texto(IReadOnlyDictionary<string, object?> campos, string nombre) =>
-        campos.TryGetValue(nombre, out var v) && v is not null && Convert.ToString(v, CultureInfo.InvariantCulture)?.Trim() is { Length: > 0 } t ? t : null;
+        campos.TryGetValue(nombre, out var v) && v is not null && Convert.ToString(v, CultureInfo.InvariantCulture) is { } s
+            && QuitarControles(s).Trim() is { Length: > 0 } t ? t : null;
+
+    /// <summary>
+    /// Quita los caracteres de control (un NUL, un escape…) salvo la tabulación y los saltos de línea.
+    /// PostgreSQL no acepta U+0000 en un texto: antes, un soporte con un NUL fallaba al guardarse (H18, H24).
+    /// </summary>
+    public static string QuitarControles(string texto) =>
+        texto.Any(EsControlNoPermitido) ? string.Concat(texto.Where(c => !EsControlNoPermitido(c))) : texto;
+
+    private static bool EsControlNoPermitido(char c) => char.IsControl(c) && c is not ('\t' or '\n' or '\r');
 
     public static decimal? Decimal(IReadOnlyDictionary<string, object?> campos, string nombre) =>
         campos.TryGetValue(nombre, out var v) ? v switch

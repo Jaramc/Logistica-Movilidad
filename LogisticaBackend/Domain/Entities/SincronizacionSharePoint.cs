@@ -66,15 +66,48 @@ public class VersionSharePointProcesada
 public sealed record EdicionAjena(string Version, Guid EditadoPor, DateTimeOffset? EditadoEn);
 
 /// <summary>
-/// Un elemento de SharePoint detenido por una edición ajena. Mientras LiberadoEn sea null no se
-/// procesa. Al liberarlo, las versiones hasta UltimaVersionAjena quedan revisadas y el siguiente
-/// ciclo procesa el estado actual del elemento (ProcesadoEn). Las filas no se borran.
+/// Fallos transitorios seguidos de un elemento de SharePoint (H38). Se borra cuando el elemento entra;
+/// al llegar al tope (<c>SincronizadorSharePoint.MaxFallosTransitorios</c>) el elemento se detiene
+/// como un error permanente (H24), para que no se reintente para siempre sin que nadie se entere.
+/// </summary>
+public class FalloTransitorioSharePoint
+{
+    public string Lista { get; set; } = string.Empty;
+    public int SpItemId { get; set; }
+    public int Consecutivos { get; set; }
+    public string UltimoError { get; set; } = string.Empty;
+    public DateTime ActualizadoEn { get; set; }
+}
+
+/// <summary>Por qué se detuvo un elemento de SharePoint.</summary>
+public enum MotivoDetencion
+{
+    /// <summary>Lo editó alguien distinto de su creador: no se procesa hasta que un Administrador lo libere.</summary>
+    EdicionAjena,
+
+    /// <summary>
+    /// Falló al guardarse con un error que no se arregla reintentando (H24). Si el dueño lo corrige y
+    /// entra, la detención se cierra sola; si no, un Administrador lo libera para reintentarlo.
+    /// </summary>
+    ErrorPermanente,
+}
+
+/// <summary>
+/// Un elemento de SharePoint detenido por una edición ajena o por un error permanente (H24). Mientras
+/// LiberadoEn sea null, el dueño ve el aviso y la administración lo ve en "Elementos detenidos". Al
+/// liberarlo, las versiones hasta UltimaVersionAjena quedan revisadas y el siguiente ciclo procesa el
+/// estado actual del elemento (ProcesadoEn). Las filas no se borran.
 /// </summary>
 public class ElementoDetenidoSharePoint
 {
     public long Id { get; set; }
     public string Lista { get; set; } = string.Empty;
     public int SpItemId { get; set; }
+
+    public MotivoDetencion Motivo { get; set; } = MotivoDetencion.EdicionAjena;
+
+    /// <summary>Con <see cref="MotivoDetencion.ErrorPermanente"/>: el último error al guardarlo.</summary>
+    public string? Error { get; set; }
 
     /// <summary>Id de objeto de Entra del dueño (createdBy).</summary>
     public Guid CreadoPor { get; set; }

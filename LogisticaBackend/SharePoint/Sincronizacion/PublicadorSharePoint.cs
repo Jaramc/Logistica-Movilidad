@@ -122,7 +122,8 @@ public sealed class PublicadorSharePoint(
                 [CamposSp.EstadoSistema] = soporte.Estado.ToString(),
                 [CamposSp.ValorLeido] = soporte.ValorLeido,
                 [CamposSp.ProveedorLeido] = TextosConductor.ProveedorLeido(soporte),
-                [CamposSp.MotivoRechazo] = soporte.MotivoRechazo,
+                [CamposSp.MotivoRechazo] = soporte.MotivoRechazo
+                    ?? (soporte.EditadoTrasAprobacion ? TextosConductor.AvisoEdicionTrasAprobacion : null),
             }));
         }
         foreach (var reporte in await db.ReportesConductor.AsNoTracking().Where(r => r.ConductorId == conductorId).ToListAsync(ct))
@@ -156,13 +157,16 @@ public sealed class PublicadorSharePoint(
         var todos = new List<Destino>(destinos);
         if (destinoPerfil is not null) todos.Add(destinoPerfil);
 
-        // Un elemento detenido por una edición ajena conserva el aviso al dueño hasta que se libere;
-        // al liberarlo cambia el valor (y su hash) y se publica el que corresponde.
+        // Un elemento detenido (por una edición ajena o por un error, H24) conserva el aviso al dueño
+        // hasta que se libere; al liberarlo cambia el valor (y su hash) y se publica el que corresponde.
         var detenidos = (await db.ElementosDetenidosSharePoint.AsNoTracking().Where(d => d.LiberadoEn == null)
-            .Select(d => new { d.Lista, d.SpItemId }).ToListAsync(ct)).Select(d => (d.Lista, d.SpItemId)).ToHashSet();
-        foreach (var d in todos.Where(d => detenidos.Contains((d.Lista.ToString(), d.SpItemId))))
+            .Select(d => new { d.Lista, d.SpItemId, d.Motivo }).ToListAsync(ct)).ToDictionary(d => (d.Lista, d.SpItemId), d => d.Motivo);
+        foreach (var d in todos)
         {
-            d.Campos[SincronizadorSharePoint.CampoAviso(d.Lista)] = SincronizadorSharePoint.MensajeDetenido;
+            if (!detenidos.TryGetValue((d.Lista.ToString(), d.SpItemId), out var motivo)) continue;
+            d.Campos[SincronizadorSharePoint.CampoAviso(d.Lista)] = motivo == MotivoDetencion.ErrorPermanente
+                ? SincronizadorSharePoint.MensajeErrorPermanente
+                : SincronizadorSharePoint.MensajeDetenido;
         }
 
         // Lo último publicado de esos elementos.

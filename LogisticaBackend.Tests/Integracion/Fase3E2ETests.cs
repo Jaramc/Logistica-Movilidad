@@ -117,10 +117,10 @@ public partial class Fase3E2ETests
         {
             var reloj = new LogisticaBackend.Tests.Soporte.RelojFijo(DateTimeOffset.UtcNow + adelante);
             var db = sp.GetRequiredService<AppDbContext>();
-            var reevaluador = new ReevaluadorAlertas(db, sp.GetRequiredService<IConciliacionService>(), sp.GetRequiredService<IAuditoriaService>(),
+            var reevaluador = new ReevaluadorAlertas(db, sp.GetRequiredService<BloqueoViaje>(), sp.GetRequiredService<IConciliacionService>(), sp.GetRequiredService<IAuditoriaService>(),
                 sp.GetRequiredService<IOptions<AlertasOptions>>(), sp.GetRequiredService<IOptions<EmpresaOptions>>(), reloj);
-            var tarea = new TareaAlertasDiaria(db, reevaluador, NullLogger<TareaAlertasDiaria>.Instance);
-            var cuenta = new CuentaConductorService(db, reloj, sp.GetRequiredService<IAuditoriaService>(), sp.GetRequiredService<IConciliacionService>(), reevaluador);
+            var tarea = new TareaAlertasDiaria(db, sp.GetRequiredService<BloqueoViaje>(), reevaluador, NullLogger<TareaAlertasDiaria>.Instance);
+            var cuenta = new CuentaConductorService(db, reloj, sp.GetRequiredService<IAuditoriaService>(), sp.GetRequiredService<IConciliacionService>(), reevaluador, sp.GetRequiredService<BloqueoViaje>());
             return await accion(tarea, cuenta);
         });
 

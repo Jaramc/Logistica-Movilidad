@@ -59,7 +59,8 @@ public class PlanillasControllerTests
             Microsoft.Extensions.Options.Options.Create(new LiquidacionesOptions()),
             _loggerMock.Object,
             new Mock<IReevaluadorAlertas>().Object,
-            Microsoft.Extensions.Options.Options.Create(new ImagenesOptions())
+            Microsoft.Extensions.Options.Options.Create(new ImagenesOptions()),
+            new BloqueoViaje(context)
         )
         {
             ControllerContext = new ControllerContext

@@ -144,6 +144,61 @@ namespace LogisticaBackend.Data.Migrations
                     b.ToTable("aperturas_imagen", (string)null);
                 });
 
+            modelBuilder.Entity("LogisticaBackend.Domain.Entities.ClaveIdempotencia", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("Clave")
+                        .HasColumnType("uuid")
+                        .HasColumnName("clave");
+
+                    b.Property<DateTime>("CreadaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creada_en");
+
+                    b.Property<int>("Estado")
+                        .HasColumnType("integer")
+                        .HasColumnName("estado");
+
+                    b.Property<string>("HashCuerpo")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .HasColumnName("hash_cuerpo")
+                        .IsFixedLength();
+
+                    b.Property<string>("Respuesta")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("respuesta");
+
+                    b.Property<string>("Ruta")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("ruta");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreadaEn")
+                        .HasDatabaseName("ix_claves_idempotencia_creada_en");
+
+                    b.HasIndex("UsuarioId", "Clave")
+                        .IsUnique()
+                        .HasDatabaseName("ux_claves_idempotencia_usuario_clave");
+
+                    b.ToTable("claves_idempotencia", (string)null);
+                });
+
             modelBuilder.Entity("LogisticaBackend.Domain.Entities.Conductor", b =>
                 {
                     b.Property<int>("Id")
@@ -240,6 +295,11 @@ namespace LogisticaBackend.Data.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("ediciones");
 
+                    b.Property<string>("Error")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("error");
+
                     b.Property<DateTime?>("LiberadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("liberado_en");
@@ -253,6 +313,12 @@ namespace LogisticaBackend.Data.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)")
                         .HasColumnName("lista");
+
+                    b.Property<string>("Motivo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("motivo");
 
                     b.Property<DateTime?>("ProcesadoEn")
                         .HasColumnType("timestamp with time zone")
@@ -347,6 +413,36 @@ namespace LogisticaBackend.Data.Migrations
 
                             t.HasCheckConstraint("ck_expedientes_sha256_pdf", "sha256_pdf ~ '^[0-9a-f]{64}$'");
                         });
+                });
+
+            modelBuilder.Entity("LogisticaBackend.Domain.Entities.FalloTransitorioSharePoint", b =>
+                {
+                    b.Property<string>("Lista")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("lista");
+
+                    b.Property<int>("SpItemId")
+                        .HasColumnType("integer")
+                        .HasColumnName("sp_item_id");
+
+                    b.Property<DateTime>("ActualizadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizado_en");
+
+                    b.Property<int>("Consecutivos")
+                        .HasColumnType("integer")
+                        .HasColumnName("consecutivos");
+
+                    b.Property<string>("UltimoError")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("ultimo_error");
+
+                    b.HasKey("Lista", "SpItemId");
+
+                    b.ToTable("fallos_transitorios_sharepoint", (string)null);
                 });
 
             modelBuilder.Entity("LogisticaBackend.Domain.Entities.GastoDetalle", b =>
@@ -1175,6 +1271,12 @@ namespace LogisticaBackend.Data.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(false)
                         .HasColumnName("editado_despues_de_enviar");
+
+                    b.Property<bool>("EditadoTrasAprobacion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("editado_tras_aprobacion");
 
                     b.Property<string>("Estado")
                         .IsRequired()

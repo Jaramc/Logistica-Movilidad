@@ -175,4 +175,16 @@ public class MapeoSharePointTests
     [Fact]
     public void AIso_FormatoUtc() =>
         MapeoSharePoint.AIso(new DateTime(2026, 11, 28, 22, 5, 9, DateTimeKind.Utc)).ShouldBe("2026-11-28T22:05:09Z");
+
+    [Theory]
+    [InlineData("a\0b", "ab")]
+    [InlineData("a\u0001\u001b\u007f\u0085b", "ab")]
+    [InlineData("línea 1\r\nlínea 2\tfin", "línea 1\r\nlínea 2\tfin")]
+    [InlineData("sin controles", "sin controles")]
+    public void QuitarControles_DejaTabulacionYSaltosDeLinea(string entrada, string esperado) =>
+        MapeoSharePoint.QuitarControles(entrada).ShouldBe(esperado);
+
+    [Fact]
+    public void Texto_SoloControles_EsNull() =>
+        MapeoSharePoint.Texto(new Dictionary<string, object?> { ["Nota"] = " \0\u0001 " }, "Nota").ShouldBeNull();
 }

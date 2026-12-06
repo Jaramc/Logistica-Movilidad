@@ -839,6 +839,167 @@ public class SincronizacionSharePointIntegracionTests
         soportes.DeltaAvanzado.ShouldBeTrue(); // un 404 no se arregla reintentando
         (await DbAsync(db => db.Auditoria.CountAsync(a => a.Accion == AccionesAuditoria.ErrorSincronizacionSharePoint && a.EntidadId == conError.ToString())))
             .ShouldBe(1);
+        // H24: no se pierde en silencio.
+        (await DbAsync(db => db.ElementosDetenidosSharePoint.CountAsync(d => d.SpItemId == conError && d.LiberadoEn == null && d.Motivo == MotivoDetencion.ErrorPermanente)))
+            .ShouldBe(1);
+    }
+
+    /// <summary>H24: un soporte que falla con un error permanente queda detenido, con aviso al conductor; al corregirlo, entra solo.</summary>
+    [Fact]
+    public async Task H24_ErrorPermanente_DetieneYAvisa_YAlCorregirloEntraSolo()
+    {
+        var (c, viajeItem, _) = await ViajeAbiertoAsync();
+        var item = _sitio.CrearComo(c.Oid, ListaSitio.Soportes, CamposSoporte(viajeItem));
+        _sitio.Adjuntar(ListaSitio.Soportes, item, "foto.jpg", Jpeg());
+        try
+        {
+            _sitio.FallarProximas(100, "DescargarAdjunto", codigoHttp: 404); // falla siempre igual
+            var primero = await CicloAsync();
+            var segundo = await CicloAsync();
+
+            (await DbAsync(db => db.Soportes.AnyAsync(s => s.SpItemId == item))).ShouldBeFalse();
+            primero.Listas.Single(l => l.Lista == ListaSitio.Soportes).DeltaAvanzado.ShouldBeTrue();
+            var detenido = await DbAsync(db => db.ElementosDetenidosSharePoint.AsNoTracking().SingleAsync(d => d.Lista == "Soportes" && d.SpItemId == item));
+            detenido.Motivo.ShouldBe(MotivoDetencion.ErrorPermanente);
+            detenido.LiberadoEn.ShouldBeNull();
+            detenido.CreadoPor.ShouldBe(c.Oid);
+            detenido.Error.ShouldNotBeNullOrWhiteSpace();
+            _sitio.Campos(ListaSitio.Soportes, item)[CamposSp.MotivoRechazo].ShouldBe(SincronizadorSharePoint.MensajeErrorPermanente);
+            (await DbAsync(db => db.PublicacionesPendientes.AnyAsync(p => p.ConductorId == c.Id && p.Motivo == "ElementoDetenido"))).ShouldBeTrue();
+            segundo.Listas.Single(l => l.Lista == ListaSitio.Soportes).ConError.ShouldBeLessThanOrEqualTo(1);
+        }
+        finally
+        {
+            _sitio.FallarProximas(0);
+        }
+
+        // El conductor lo corrige (vuelve a guardar): entra y la detención se cierra sola, sin aviso.
+        _sitio.EditarComo(ListaSitio.Soportes, item, new Dictionary<string, object?> { [CamposSp.Nota] = "Corregido" }, c.Oid);
+        await CicloAsync();
+
+        (await DbAsync(db => db.Soportes.Where(s => s.SpItemId == item).Select(s => s.Nota).SingleAsync())).ShouldBe("Corregido");
+        var cerrado = await DbAsync(db => db.ElementosDetenidosSharePoint.AsNoTracking().SingleAsync(d => d.Lista == "Soportes" && d.SpItemId == item));
+        cerrado.LiberadoEn.ShouldNotBeNull();
+        cerrado.ProcesadoEn.ShouldNotBeNull();
+        cerrado.ComentarioLiberacion.ShouldBe(SincronizadorSharePoint.ComentarioErrorCorregido);
+        (_sitio.Campos(ListaSitio.Soportes, item).GetValueOrDefault(CamposSp.MotivoRechazo) as string).ShouldBeNullOrEmpty();
+    }
+
+    /// <summary>H24: liberado sin corregirlo, se reintenta y, si vuelve a fallar, queda detenido otra vez.</summary>
+    [Fact]
+    public async Task H24_LiberadoQueVuelveAFallar_QuedaDetenidoOtraVez()
+    {
+        var (c, viajeItem, _) = await ViajeAbiertoAsync();
+        var item = _sitio.CrearComo(c.Oid, ListaSitio.Soportes, CamposSoporte(viajeItem));
+        _sitio.Adjuntar(ListaSitio.Soportes, item, "foto.jpg", Jpeg());
+        try
+        {
+            _sitio.FallarProximas(100, "DescargarAdjunto", codigoHttp: 404);
+            await CicloAsync();
+            await DbAsync(db => db.ElementosDetenidosSharePoint.Where(d => d.SpItemId == item && d.Lista == "Soportes")
+                .ExecuteUpdateAsync(u => u.SetProperty(d => d.LiberadoEn, DateTime.UtcNow).SetProperty(d => d.ComentarioLiberacion, "Reintentar")));
+
+            await CicloAsync();
+        }
+        finally
+        {
+            _sitio.FallarProximas(0);
+        }
+
+        var filas = await DbAsync(db => db.ElementosDetenidosSharePoint.AsNoTracking().Where(d => d.Lista == "Soportes" && d.SpItemId == item).OrderBy(d => d.Id).ToListAsync());
+        filas.Count.ShouldBe(2);
+        filas[0].ProcesadoEn.ShouldNotBeNull();
+        filas[1].LiberadoEn.ShouldBeNull();
+        filas[1].Motivo.ShouldBe(MotivoDetencion.ErrorPermanente);
+        (await DbAsync(db => db.Soportes.AnyAsync(s => s.SpItemId == item))).ShouldBeFalse();
+    }
+
+    /// <summary>
+    /// H38 (tope): un elemento que falla de forma transitoria en 10 ciclos seguidos se detiene con el motivo
+    /// "Error al guardar" y el último error; mientras tanto el delta no avanza y no se detiene.
+    /// </summary>
+    [Fact]
+    public async Task H38_DiezCiclosSeguidosConErrorTransitorio_SeDetieneConElUltimoError()
+    {
+        var (c, viajeItem, _) = await ViajeAbiertoAsync();
+        await CicloAsync(); // consume los ecos de lo publicado
+        var item = _sitio.CrearComo(c.Oid, ListaSitio.Soportes, CamposSoporte(viajeItem));
+        _sitio.Adjuntar(ListaSitio.Soportes, item, "foto.jpg", Jpeg());
+        try
+        {
+            _sitio.FallarProximas(100, "DescargarAdjunto", codigoHttp: 503);
+            for (var ciclo = 1; ciclo < SincronizadorSharePoint.MaxFallosTransitorios; ciclo++)
+            {
+                var r = await CicloAsync();
+                r.Listas.Single(l => l.Lista == ListaSitio.Soportes).DeltaAvanzado.ShouldBeFalse($"ciclo {ciclo}");
+                (await DbAsync(db => db.ElementosDetenidosSharePoint.AnyAsync(d => d.SpItemId == item && d.Lista == "Soportes"))).ShouldBeFalse($"ciclo {ciclo}");
+                (await DbAsync(db => db.FallosTransitoriosSharePoint.Where(f => f.Lista == "Soportes" && f.SpItemId == item).Select(f => f.Consecutivos).SingleAsync()))
+                    .ShouldBe(ciclo);
+            }
+
+            var decimo = await CicloAsync();
+
+            decimo.Listas.Single(l => l.Lista == ListaSitio.Soportes).DeltaAvanzado.ShouldBeTrue();
+            var detenido = await DbAsync(db => db.ElementosDetenidosSharePoint.AsNoTracking().SingleAsync(d => d.Lista == "Soportes" && d.SpItemId == item));
+            detenido.Motivo.ShouldBe(MotivoDetencion.ErrorPermanente);
+            detenido.Error.ShouldNotBeNull();
+            detenido.Error.ShouldContain("503");
+            detenido.Error.ShouldContain($"{SincronizadorSharePoint.MaxFallosTransitorios} ciclos seguidos");
+            _sitio.Campos(ListaSitio.Soportes, item)[CamposSp.MotivoRechazo].ShouldBe(SincronizadorSharePoint.MensajeErrorPermanente);
+            (await DbAsync(db => db.FallosTransitoriosSharePoint.AnyAsync(f => f.Lista == "Soportes" && f.SpItemId == item))).ShouldBeFalse();
+        }
+        finally
+        {
+            _sitio.FallarProximas(0);
+        }
+    }
+
+    /// <summary>H38 (tope): los ciclos tienen que ser seguidos: si el elemento entra, la cuenta se borra.</summary>
+    [Fact]
+    public async Task H38_FallosTransitoriosQueLuegoEntran_NoSeDetieneYLaCuentaSeBorra()
+    {
+        var (c, viajeItem, _) = await ViajeAbiertoAsync();
+        await CicloAsync();
+        var item = _sitio.CrearComo(c.Oid, ListaSitio.Soportes, CamposSoporte(viajeItem));
+        _sitio.Adjuntar(ListaSitio.Soportes, item, "foto.jpg", Jpeg());
+        try
+        {
+            _sitio.FallarProximas(100, "DescargarAdjunto", codigoHttp: 503);
+            for (var ciclo = 1; ciclo < SincronizadorSharePoint.MaxFallosTransitorios; ciclo++) await CicloAsync();
+        }
+        finally
+        {
+            _sitio.FallarProximas(0);
+        }
+        await CicloAsync();
+
+        (await DbAsync(db => db.Soportes.AnyAsync(s => s.SpItemId == item))).ShouldBeTrue();
+        (await DbAsync(db => db.FallosTransitoriosSharePoint.AnyAsync(f => f.Lista == "Soportes" && f.SpItemId == item))).ShouldBeFalse();
+        (await DbAsync(db => db.ElementosDetenidosSharePoint.AnyAsync(d => d.Lista == "Soportes" && d.SpItemId == item))).ShouldBeFalse();
+    }
+
+    /// <summary>
+    /// H18 (sincronización) y H24: los caracteres de control de los textos de SharePoint se quitan antes de
+    /// guardar (salvo tabulación y saltos de línea). Antes, un NUL hacía fallar el soporte para siempre.
+    /// </summary>
+    [Fact]
+    public async Task H18_TextoConNulYCaracteresDeControl_SeGuardaSinEllos()
+    {
+        var (c, viajeItem, _) = await ViajeAbiertoAsync();
+        var campos = CamposSoporte(viajeItem);
+        campos[CamposSp.Nota] = "a\0b\u0001c\td\r\ne\u007f";
+        campos[CamposSp.NombreVendedor] = "\0\0";
+        var item = _sitio.CrearComo(c.Oid, ListaSitio.Soportes, campos);
+        _sitio.Adjuntar(ListaSitio.Soportes, item, "foto.jpg", Jpeg());
+
+        var resultado = await CicloAsync();
+
+        resultado.Listas.Single(l => l.Lista == ListaSitio.Soportes).ConError.ShouldBe(0);
+        var soporte = await DbAsync(db => db.Soportes.AsNoTracking().SingleAsync(s => s.SpItemId == item));
+        soporte.Nota.ShouldBe("abc\td\r\ne");
+        soporte.NombreVendedor.ShouldBeNull(); // solo controles: vacío
+        soporte.SnapshotOriginal.ShouldNotContain("\\u0000");
+        (await DbAsync(db => db.ElementosDetenidosSharePoint.AnyAsync(d => d.Lista == "Soportes" && d.SpItemId == item))).ShouldBeFalse();
     }
 
     [Fact]

@@ -11,7 +11,7 @@ namespace LogisticaBackend.Services;
 /// en su propia transacción. Lo que depende del paso del tiempo (una partida que cumple el plazo
 /// sin pago) solo cambia aquí; lo demás ya se reevalúa con cada cambio.
 /// </summary>
-public sealed class TareaAlertasDiaria(AppDbContext db, IReevaluadorAlertas reevaluador, ILogger<TareaAlertasDiaria> log)
+public sealed class TareaAlertasDiaria(AppDbContext db, BloqueoViaje bloqueo, IReevaluadorAlertas reevaluador, ILogger<TareaAlertasDiaria> log)
 {
     /// <summary>Devuelve cuántos viajes se reevaluaron sin error.</summary>
     public async Task<int> EjecutarAsync(CancellationToken cancellationToken = default)
@@ -27,6 +27,9 @@ public sealed class TareaAlertasDiaria(AppDbContext db, IReevaluadorAlertas reev
             try
             {
                 await using var transaccion = await db.Database.BeginTransactionAsync(cancellationToken);
+                // Orden único: el conductor y el viaje antes de leer la partida y las alertas. Si mientras
+                // tanto lo reabrieron, se reevalúa igual: el motor ve el estado final.
+                if (await bloqueo.TomarViajeAsync(id, cancellationToken) is null) continue;
                 await reevaluador.ReevaluarAsync(id, cancellationToken);
                 await transaccion.CommitAsync(cancellationToken);
                 hechos++;

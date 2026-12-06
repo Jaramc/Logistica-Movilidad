@@ -25,6 +25,7 @@ namespace LogisticaBackend.Services.LecturaSoportes;
 /// </summary>
 public sealed class LectorSoportes(
     AppDbContext db,
+    BloqueoViaje bloqueo,
     IAlmacenArchivos almacen,
     ILectorDocumentosAzure azure,
     TimeProvider reloj,
@@ -41,9 +42,11 @@ public sealed class LectorSoportes(
     /// <summary>Lee hasta <paramref name="maximo"/> soportes en estado Recibido. Devuelve cuántos pasaron a Leido.</summary>
     public async Task<int> LeerPendientesAsync(int maximo, CancellationToken cancellationToken = default)
     {
-        // Los de menos intentos primero: un soporte atascado no frena a los nuevos.
+        // Los de menos intentos primero: un soporte atascado no frena a los nuevos. Los de un viaje ya
+        // aprobado o saldado no se leen (quedan como están); si el viaje se reabre, vuelven a la cola.
         var ids = await db.Soportes.AsNoTracking()
-            .Where(s => s.Estado == EstadoSoporte.Recibido)
+            .Where(s => s.Estado == EstadoSoporte.Recibido
+                && s.Viaje!.Estado != EstadoViaje.Aprobado && s.Viaje.Estado != EstadoViaje.Saldado)
             .OrderBy(s => s.IntentosLectura).ThenBy(s => s.Id)
             .Select(s => s.Id).Take(maximo)
             .ToListAsync(cancellationToken);
@@ -64,28 +67,29 @@ public sealed class LectorSoportes(
                 continue;
             }
 
-            await using (var transaccion = await db.Database.BeginTransactionAsync(cancellationToken))
+            try
             {
-                try
+                // Lo externo (Azure) va primero, sin transacción ni bloqueos: LeerAsync solo cambia el
+                // soporte en memoria. Después se toman el conductor y el viaje y se revisa otra vez el estado.
+                if (!await LeerAsync(id, qr, cancellationToken)) continue;
+                await using var transaccion = await db.Database.BeginTransactionAsync(cancellationToken);
+                if (await TomarParaGuardarAsync(id, cancellationToken) is { } viajeId)
                 {
-                    if (await LeerAsync(id, qr, cancellationToken))
-                    {
-                        await db.SaveChangesAsync(cancellationToken);
-                        await ReevaluarAsync(id, cancellationToken);
-                        await transaccion.CommitAsync(cancellationToken);
-                        leidos++;
-                    }
-                    continue;
+                    // Si el soporte cambió desde que se cargó, el xmin lo detecta y no se guarda.
+                    await db.SaveChangesAsync(cancellationToken);
+                    await alertas.ReevaluarAsync(viajeId, cancellationToken);
+                    await transaccion.CommitAsync(cancellationToken);
+                    leidos++;
                 }
-                catch (Exception ex) when (!(ex is OperationCanceledException && cancellationToken.IsCancellationRequested))
-                {
-                    await transaccion.RollbackAsync(CancellationToken.None);
-                    log.LogWarning(ex, "No se pudo leer el soporte {SoporteId}; se reintenta en el próximo ciclo.", id);
-                }
-                finally
-                {
-                    db.ChangeTracker.Clear();
-                }
+                continue;
+            }
+            catch (Exception ex) when (!(ex is OperationCanceledException && cancellationToken.IsCancellationRequested))
+            {
+                log.LogWarning(ex, "No se pudo leer el soporte {SoporteId}; se reintenta en el próximo ciclo.", id);
+            }
+            finally
+            {
+                db.ChangeTracker.Clear();
             }
 
             if (await RegistrarFalloAsync(id, qr, cancellationToken)) leidos++;
@@ -122,8 +126,8 @@ public sealed class LectorSoportes(
         try
         {
             await using var transaccion = await db.Database.BeginTransactionAsync(ct);
+            if (await TomarParaGuardarAsync(soporteId, ct) is null) return false;
             var soporte = await CargarAsync(soporteId, ct);
-            if (soporte.Estado != EstadoSoporte.Recibido) return false;
 
             soporte.IntentosLectura++;
             var agotado = soporte.IntentosLectura >= MaximoIntentos;
@@ -165,6 +169,25 @@ public sealed class LectorSoportes(
     {
         var viajeId = await db.Soportes.Where(s => s.Id == soporteId).Select(s => s.ViajeId).FirstAsync(ct);
         return await alertas.ReevaluarAsync(viajeId, ct);
+    }
+
+    /// <summary>
+    /// Orden único: toma el conductor y el viaje del soporte y, ya con eso tomado, revisa que el soporte
+    /// siga en Recibido y que el viaje no esté aprobado ni saldado. Devuelve el viaje, o null si no se guarda.
+    /// </summary>
+    private async Task<int?> TomarParaGuardarAsync(int soporteId, CancellationToken ct)
+    {
+        var viajeId = await db.Soportes.AsNoTracking().Where(s => s.Id == soporteId).Select(s => s.ViajeId).FirstAsync(ct);
+        await bloqueo.TomarViajeAsync(viajeId, ct);
+        var actual = await db.Soportes.AsNoTracking().Where(s => s.Id == soporteId)
+            .Select(s => new { s.Estado, EstadoViaje = s.Viaje!.Estado }).FirstAsync(ct);
+        if (actual.Estado != EstadoSoporte.Recibido) return null;
+        if (actual.EstadoViaje is EstadoViaje.Aprobado or EstadoViaje.Saldado)
+        {
+            log.LogInformation("El soporte {SoporteId} no se lee: su viaje ya está aprobado o saldado.", soporteId);
+            return null;
+        }
+        return viajeId;
     }
 
     private Task<Soporte> CargarAsync(int soporteId, CancellationToken ct) =>
@@ -235,10 +258,10 @@ public sealed class LectorSoportes(
         try
         {
             await using var transaccion = await db.Database.BeginTransactionAsync(ct);
+            if (await TomarParaGuardarAsync(soporteId, ct) is null) return false;
             var soporte = await CargarAsync(soporteId, ct);
             var hashes = soporte.Archivos.Select(a => a.Sha256).ToList();
-            if (soporte.Estado != EstadoSoporte.Recibido
-                || !await db.AperturasImagen.AnyAsync(a => hashes.Contains(a.Sha256) && a.Intentos >= AperturaImagen.MaximoIntentos, ct))
+            if (!await db.AperturasImagen.AnyAsync(a => hashes.Contains(a.Sha256) && a.Intentos >= AperturaImagen.MaximoIntentos, ct))
             {
                 return false;
             }
