@@ -154,7 +154,7 @@ jobs:
       # Nunca e2e/.estado: tiene el secreto y las sesiones de la corrida.
       - name: Trazas, capturas y videos de lo que falló
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-${{ matrix.proyecto }}
           path: |
