@@ -242,6 +242,74 @@ public class SincronizacionSharePointIntegracionTests
     }
 
     [Fact]
+    public async Task Viaje_BorradorDeLaAppConFechasImposibles_SeGuardaAvisaYNoSeApruebaHastaCorregirla()
+    {
+        // H04: el OCR leyó junio en un viaje que empezó en noviembre. El borrador se guarda (no se pierde
+        // la foto), el detalle del viaje avisa qué corregir, guardar con esas fechas da 422 y aprobar
+        // nunca da 500. Corregida, solo queda la advertencia por la fecha de la app (no bloquea).
+        var (_, item, viajeId) = await ViajeAbiertoAsync();
+        _sitio.Adjuntar(ListaSitio.Viajes, item, "planilla.jpg", Jpeg());
+        _sitio.EditarComo(ListaSitio.Viajes, item, new Dictionary<string, object?>
+        {
+            [CamposSp.EstadoApp] = CamposSp.EstadoAppEnviadoARevision,
+            [CamposSp.FechaFin] = "2026-11-04T05:00:00Z",
+        });
+        _fabrica.Ocr.Fechas = (new DateOnly(2026, 6, 13), new DateOnly(2026, 6, 19));
+        try
+        {
+            await CicloAsync();
+        }
+        finally
+        {
+            _fabrica.Ocr.Fechas = null;
+        }
+
+        var borrador = await DbAsync(db => db.Planillas.AsNoTracking().SingleAsync(p => p.ViajeId == viajeId));
+        borrador.EstadoRevision.ShouldBe(EstadoRevision.Pendiente);
+        borrador.FechaFinal.ShouldBe(new DateOnly(2026, 6, 19));
+        (await DbAsync(db => db.SoporteArchivos.CountAsync(a => a.ViajeId == viajeId))).ShouldBe(1);
+
+        var (revisor, _) = await Sembrador.SesionAsync(_fabrica, LogisticaBackend.Auth.Roles.Revisor);
+        using (revisor)
+        {
+            var detalle = await (await revisor.GetAsync($"/api/viajes/{viajeId}")).JsonAsync();
+            var avisos = detalle.GetProperty("avisosPlanilla").EnumerateArray().Select(a => a.GetString()).ToList();
+            avisos.ShouldContain("La fecha final de la planilla (19/06/2026) es anterior al inicio del viaje (01/11/2026). Corrígela antes de aprobar.");
+            avisos.ShouldContain("El conductor puso en la app que el viaje terminó el 04/11/2026, pero la planilla dice 19/06/2026. " +
+                "El viaje se cierra con la fecha de la planilla.");
+
+            (await revisor.PostAsync($"/api/viajes/{viajeId}/traslados",
+                new { fecha = "2026-11-02", valor = 500_000m, medio = "Transferencia", nota = (string?)null })).StatusCode
+                .ShouldBe(System.Net.HttpStatusCode.Created);
+            (await revisor.PostAsync($"/api/viajes/{viajeId}/aprobar")).StatusCode.ShouldBe(System.Net.HttpStatusCode.UnprocessableEntity);
+
+            object Planilla(string inicial, string final) => new
+            {
+                viajeId, origen = "BOGOTA", destino = "MEDELLIN", fechaInicial = inicial, fechaFinal = final, flete = 1_500_000m, anticipo = 500_000m,
+                gastos = new[] { new { concepto = "PEAJES", valor = 45_000m } },
+            };
+            var conJunio = await revisor.PostAsync("/api/planillas", Planilla("2026-06-13", "2026-06-19"));
+            conJunio.StatusCode.ShouldBe(System.Net.HttpStatusCode.UnprocessableEntity);
+            (await conJunio.JsonAsync()).GetProperty("detail").GetString()
+                .ShouldBe("La fecha final de la planilla (19/06/2026) es anterior al inicio del viaje (01/11/2026). Corrígela antes de guardar.");
+
+            // Corregida: 08/11 difiere en más de un día de la fecha de la app (04/11). Advierte, no bloquea.
+            var corregida = await revisor.PostAsync("/api/planillas", Planilla("2026-11-01", "2026-11-08"));
+            corregida.StatusCode.ShouldBe(System.Net.HttpStatusCode.Created, await corregida.Content.ReadAsStringAsync());
+            (await corregida.JsonAsync()).GetProperty("advertencias").EnumerateArray().Select(a => a.GetString())
+                .ShouldContain("El conductor puso en la app que el viaje terminó el 04/11/2026, pero la planilla dice 08/11/2026. " +
+                    "El viaje se cierra con la fecha de la planilla.");
+
+            // Aprobarlo (viaje por soportes) exige decidir sus alertas; el cierre con la fecha de la
+            // planilla lo prueba PlanillasIntegracionTests.Aprobar_CierraElViajeConLaFechaFinalDeLaPlanillaRevisada.
+            var detalleCorregido = await (await revisor.GetAsync($"/api/viajes/{viajeId}")).JsonAsync();
+            detalleCorregido.GetProperty("avisosPlanilla").EnumerateArray().Select(a => a.GetString()).ShouldBe(
+                ["El conductor puso en la app que el viaje terminó el 04/11/2026, pero la planilla dice 08/11/2026. " +
+                    "El viaje se cierra con la fecha de la planilla."]);
+        }
+    }
+
+    [Fact]
     public async Task Viaje_EnviadoARevisionConPlanilla_GuardaFotoCreaBorradorYPasaAEnRevision()
     {
         var (c, item, viajeId) = await ViajeAbiertoAsync();

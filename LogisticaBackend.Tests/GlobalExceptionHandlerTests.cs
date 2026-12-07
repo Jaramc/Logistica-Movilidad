@@ -11,7 +11,8 @@ namespace LogisticaBackend.Tests;
 
 public class GlobalExceptionHandlerTests
 {
-    private static async Task<(int Status, string Cuerpo)> ManejarAsync(Exception ex)
+    private static async Task<(int Status, string Cuerpo)> ManejarAsync(Exception ex,
+        Microsoft.Extensions.Logging.ILogger<GlobalExceptionHandler>? logger = null)
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -23,7 +24,7 @@ public class GlobalExceptionHandlerTests
         var cuerpo = new MemoryStream();
         http.Response.Body = cuerpo;
 
-        var handler = new GlobalExceptionHandler(sp.GetRequiredService<IProblemDetailsService>(), NullLogger<GlobalExceptionHandler>.Instance);
+        var handler = new GlobalExceptionHandler(sp.GetRequiredService<IProblemDetailsService>(), logger ?? NullLogger<GlobalExceptionHandler>.Instance);
         (await handler.TryHandleAsync(http, ex, CancellationToken.None)).ShouldBeTrue();
 
         return (http.Response.StatusCode, System.Text.Encoding.UTF8.GetString(cuerpo.ToArray()));
@@ -73,5 +74,42 @@ public class GlobalExceptionHandlerTests
 
         status.ShouldBe(400);
         cuerpo.ShouldNotContain("Unexpected end");
+    }
+
+    [Fact]
+    public async Task ViolacionDeCheck_Devuelve422GenericoSinNombresInternos()
+    {
+        // H04: red de seguridad. Lo que se escape a las validaciones y choque con un CHECK es un 422, no un 500.
+        var pg = new Npgsql.PostgresException("new row for relation \"viajes\" violates check constraint \"ck_viajes_fechas_en_orden\"",
+            "ERROR", "ERROR", Npgsql.PostgresErrorCodes.CheckViolation, tableName: "viajes", constraintName: "ck_viajes_fechas_en_orden");
+        var logger = new LoggerDePrueba();
+        var (status, cuerpo) = await ManejarAsync(new Microsoft.EntityFrameworkCore.DbUpdateException("An error occurred while saving", pg), logger);
+
+        status.ShouldBe(422);
+        cuerpo.ShouldNotContain("ck_viajes");
+        cuerpo.ShouldNotContain("viajes");
+        using var json = JsonDocument.Parse(cuerpo);
+        json.RootElement.GetProperty("detail").GetString()
+            .ShouldBe("Los datos no cumplen una regla del sistema. Revisa las fechas y los valores.");
+        // El error completo queda en el registro.
+        var registro = logger.Entradas.ShouldHaveSingleItem();
+        registro.Nivel.ShouldBe(Microsoft.Extensions.Logging.LogLevel.Error);
+        registro.Excepcion.ShouldNotBeNull().InnerException.ShouldBeSameAs(pg);
+    }
+
+    [Fact]
+    public async Task ViolacionDeCheckSinEnvolver_TambienDevuelve422()
+    {
+        var pg = new Npgsql.PostgresException("violates check constraint", "ERROR", "ERROR", Npgsql.PostgresErrorCodes.CheckViolation);
+        (await ManejarAsync(pg)).Status.ShouldBe(422);
+    }
+
+    private sealed class LoggerDePrueba : Microsoft.Extensions.Logging.ILogger<GlobalExceptionHandler>
+    {
+        public List<(Microsoft.Extensions.Logging.LogLevel Nivel, Exception? Excepcion)> Entradas { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state,
+            Exception? exception, Func<TState, Exception?, string> formatter) => Entradas.Add((logLevel, exception));
     }
 }

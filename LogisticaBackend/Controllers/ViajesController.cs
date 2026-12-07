@@ -5,6 +5,7 @@ using LogisticaBackend.Auth;
 using LogisticaBackend.Data;
 using LogisticaBackend.Data.Configurations;
 using LogisticaBackend.Domain.Entities;
+using LogisticaBackend.Domain.Services;
 using LogisticaBackend.DTOs;
 using LogisticaBackend.Middleware;
 using LogisticaBackend.Services;
@@ -285,7 +286,20 @@ public class ViajesController : ControllerBase
             v.ModoLiquidacion.ToString(), v.Semaforo.ToString(),
             await _db.AlertasViaje.CountAsync(a => a.ViajeId == v.Id && a.Estado == EstadoAlerta.Abierta, cancellationToken),
             v.JustificacionAprobacion, v.ExpedientePendiente,
-            await _db.ExpedientesViaje.CountAsync(e => e.ViajeId == v.Id, cancellationToken));
+            await _db.ExpedientesViaje.CountAsync(e => e.ViajeId == v.Id, cancellationToken),
+            AvisosPlanilla(v));
+    }
+
+    // H04: lo que hay que corregir en las fechas de la planilla antes de aprobar. Un borrador de la app se
+    // guarda aunque sus fechas no quepan (para no perder la foto); el aviso lo muestra en "Revisar planilla".
+    private List<string>? AvisosPlanilla(Viaje v)
+    {
+        if (v.Planilla is not { } p || v.Estado is EstadoViaje.Aprobado or EstadoViaje.Saldado) return null;
+        var avisos = FechasPlanilla.Validar(p.FechaInicial, p.FechaFinal, v.FechaInicio, FechaNegocio.Hoy(_reloj), "aprobar")
+            .Select(e => e.Mensaje).ToList();
+        // Antes de aprobar, la fecha de fin del viaje es la que puso el conductor en la app.
+        if (v.SpItemId is not null && FechasPlanilla.AdvertenciaFechaApp(v.FechaFin, p.FechaFinal) is { } aviso) avisos.Add(aviso);
+        return avisos.Count > 0 ? avisos : null;
     }
 
     private Guid? IdActual()

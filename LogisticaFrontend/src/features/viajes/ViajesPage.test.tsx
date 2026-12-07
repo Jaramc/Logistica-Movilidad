@@ -144,6 +144,20 @@ describe('ViajesPage: viaje que llegó de la app', () => {
     ];
   }
 
+  it('avisa en la planilla las fechas que hay que corregir antes de aprobar (H04)', async () => {
+    const aviso = 'La fecha final de la planilla (19/06/2026) es anterior al inicio del viaje (01/11/2026). Corrígela antes de aprobar.';
+    servidor.use(
+      http.get('/api/viajes', () => HttpResponse.json({ items: [VIAJE_APP], totalCount: 1, page: 1, pageSize: 20, totalPages: 1 })),
+      http.get('/api/viajes/1', () => HttpResponse.json({ ...VIAJE_APP, avisosPlanilla: [aviso] }))
+    );
+    const user = userEvent.setup();
+    montar();
+    await user.click(await screen.findByRole('button', { name: 'Ver' }));
+
+    expect(await screen.findByText(aviso)).toBeInTheDocument();
+    expect(screen.getByText('Revisa las fechas de la planilla')).toBeInTheDocument();
+  });
+
   it('la pestaña Soportes carga los soportes del viaje', async () => {
     servidor.use(...handlersBase());
     const user = userEvent.setup();

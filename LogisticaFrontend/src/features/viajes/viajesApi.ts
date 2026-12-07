@@ -73,6 +73,8 @@ export interface ViajeDetalle {
   expedientePendiente?: boolean;
   /** Expedientes generados (uno por cada aprobación). */
   expedientes?: number;
+  /** H04: fechas de la planilla a corregir antes de aprobar y diferencia con la fecha de la app. */
+  avisosPlanilla?: string[] | null;
 }
 
 export interface Pagina<T> {

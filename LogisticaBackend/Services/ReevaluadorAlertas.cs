@@ -153,7 +153,10 @@ public sealed class ReevaluadorAlertas(
     {
         var viaje = await db.Viajes.AsNoTracking()
             .Where(v => v.Id == viajeId)
-            .Select(v => new { v.Id, v.ConductorId, v.ModoLiquidacion, v.Estado, v.FechaInicio, v.FechaFin, v.Flete })
+            // H04 (A06): el viaje se cierra con la fecha final de la planilla revisada, que prevalece sobre la
+            // que puso el conductor en la app. Mientras la planilla sea un borrador, cuenta la de la app.
+            .Select(v => new { v.Id, v.ConductorId, v.ModoLiquidacion, v.Estado, v.FechaInicio, v.Flete,
+                FechaFin = v.Planilla != null && v.Planilla.EstadoRevision != EstadoRevision.Pendiente ? v.Planilla.FechaFinal : v.FechaFin })
             .FirstOrDefaultAsync(ct);
         if (viaje is null) return null;
         if (viaje.ModoLiquidacion != ModoLiquidacion.Soportes)

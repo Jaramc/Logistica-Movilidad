@@ -117,14 +117,17 @@ test('H16 · los errores de los controladores usan application/problem+json', { 
 test('H17 · un monto que se redondea a 0 es 422, no 500', { tag: '@api' }, async ({ api, usuario, conductor, semilla }) => {
   const admin = await sesion(usuario, api);
   const { viajeId } = await viajeDeApp(conductor(1), api, admin, { placa: 'EEA101', conPlanilla: true });
-  const estados = [
+  const respuestas = [
     await admin.enviar('POST', `/api/viajes/${viajeId}/traslados`, { fecha: '2026-11-02', valor: 0.001, medio: 'Giro' }),
     await admin.enviar('POST', `/api/viajes/${viajeId}/justificaciones`, { categoria: 'PARQUEO', valor: 0.001, texto: 'x' }),
     await admin.enviar('POST', `/api/conductores/${semilla.conductores[0]!.id}/pagos`, { viajeId: null, tipo: 'PagoEmpresa', valor: 0.001, fecha: '2026-11-02' }),
-  ].map((r) => r.status());
+  ];
+  // Desde H04, la violación del CHECK ya no es 500 sino un 422 genérico ("Los datos no cumplen una
+  // regla del sistema"). Lo esperado es el 422 de la validación, que dice que el valor debe ser mayor que 0.
+  const resultados = await Promise.all(respuestas.map(async (r) => ({ estado: r.status(), mayorQueCero: /mayor que (0|cero)/.test(await r.text()) })));
   await admin.cerrar();
-  test.fail(marcarHallazgo, 'H17: 0,001 pasa "mayor que 0", se redondea a 0,00 y la restricción de la base responde 500.');
-  expect(estados).toEqual([422, 422, 422]);
+  test.fail(marcarHallazgo, 'H17: 0,001 pasa "mayor que 0", se redondea a 0,00 y la restricción de la base lo rechaza (422 genérico; antes de H04, 500).');
+  expect(resultados).toEqual(Array(3).fill({ estado: 422, mayorQueCero: true }));
 });
 
 test('H18 · un carácter NUL en un texto es 4xx, no 500 ni 503', { tag: '@api' }, async ({ api, usuario, conductor }) => {

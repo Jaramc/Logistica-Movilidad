@@ -292,6 +292,48 @@ public class LecturaSoportesIntegracionTests
     }
 
     [Fact]
+    public async Task A06_UsaLaFechaFinalDeLaPlanillaRevisada_NoLaDeLaApp()
+    {
+        // H04: el viaje se cierra con la fecha final de la planilla revisada. Mientras la planilla sea un
+        // borrador cuenta la fecha que puso el conductor en la app; revisada, manda la de la planilla.
+        var (oid, _, viajeItem) = await ViajeAsync(); // FechaInicio 2026-11-01
+        var item = Soporte_(oid, viajeItem, "FacturaElectronica", 10_000m,
+            ImagenesQr.FotoConQr(ImagenesQr.TextoConClaves(total: 10_000m, cufe: ImagenesQr.Cufe("a06-planilla"), numero: "FE900", fecha: "2026-11-09")));
+        await CicloAsync();
+        (await CodigosAsync(item)).ShouldNotContain("A06");
+
+        var viajeId = await DbAsync(db => db.Viajes.Where(v => v.SpItemId == viajeItem).Select(v => v.Id).SingleAsync());
+        async Task FijarYReevaluarAsync(Func<AppDbContext, Task> cambio) => await Sembrador.EnScopeAsync(_fabrica, sp =>
+        {
+            var db = sp.GetRequiredService<AppDbContext>();
+            return sp.GetRequiredService<LogisticaBackend.Services.IReevaluadorAlertas>().EnTransaccionAsync(viajeId, async () =>
+            {
+                await cambio(db);
+                await db.SaveChangesAsync();
+                return true;
+            });
+        });
+
+        // La app dice que el viaje terminó el 04/11: la factura del 09/11 queda fuera.
+        await FijarYReevaluarAsync(async db => (await db.Viajes.SingleAsync(v => v.Id == viajeId)).FechaFin = new DateOnly(2026, 11, 4));
+        var soporte = await SoporteAsync(item);
+        (await AlertasAsync(item)).Single(a => a.Codigo == "A06").Detalle
+            .ShouldBe($"Soporte #{soporte.Id}: la factura es del 09/11/2026 y el viaje va del 01/11/2026 a 04/11/2026.");
+
+        // La planilla revisada dice 10/11: esa es la fecha de cierre y la factura cabe.
+        await FijarYReevaluarAsync(async db =>
+        {
+            var viaje = await db.Viajes.Include(v => v.Vehiculo).SingleAsync(v => v.Id == viajeId);
+            db.Planillas.Add(new PlanillaViaje
+            {
+                ViajeId = viajeId, Placa = viaje.Vehiculo!.Placa, Conductor = "CONDUCTOR LECTURA", Origen = "BOGOTA", Destino = "CALI",
+                FechaInicial = new DateOnly(2026, 11, 1), FechaFinal = new DateOnly(2026, 11, 10), EstadoRevision = EstadoRevision.Aprobado,
+            });
+        });
+        (await CodigosAsync(item)).ShouldNotContain("A06");
+    }
+
+    [Fact]
     public async Task LecturaDoble_AzureRechazaLoImpreso_QuedaLeidaPorQrYAlertaSinComparar()
     {
         var (oid, _, viajeItem) = await ViajeAsync();

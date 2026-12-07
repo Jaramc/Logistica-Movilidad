@@ -1,6 +1,7 @@
 import type { ApiE2E } from '../../soporte/apiE2E';
 import type { Conductor } from '../../soporte/conductor';
 import { test, expect } from '../../soporte/fixtures';
+import { viajeDeApp } from '../../soporte/escenarios';
 import { ApiPanel, abrirDetalleViaje, fila, irA, llenarMonto, pestana } from '../../soporte/panel';
 
 /**
@@ -61,10 +62,10 @@ test('H03 · el filtro de Auditoría ofrece todas las acciones que se auditan', 
   }
 });
 
-test('H04 · aprobar con la fecha final de la planilla anterior al inicio del viaje no responde 500', async ({ page, semilla, guardias }) => {
-  // H04: al aprobar, si el viaje no tiene FechaFin se usa la FechaFinal de la planilla como fecha de
-  // corte; si es anterior a FechaInicio, la restricción ck_viajes_fechas_en_orden revienta en la base
-  // y la API responde 500. Nada valida antes esa combinación. Esperado: un 422 que explique la fecha.
+test('H04 · guardar una planilla cuya fecha final es anterior al inicio del viaje da 422 con las fechas', async ({ page, semilla, guardias }) => {
+  // H04 (corregido): el viaje se cierra con la fecha final de la planilla revisada. Si no cabe en el
+  // viaje, guardar la planilla responde 422 con un mensaje que nombra las fechas (antes, aprobar
+  // respondía 500 por ck_viajes_fechas_en_orden).
   await page.goto('/');
   const panel = new ApiPanel(page, guardias);
   const conductor = semilla.conductores[1]!;
@@ -76,15 +77,31 @@ test('H04 · aprobar con la fecha final de la planilla anterior al inicio del vi
   });
   expect(r.status(), await r.text()).toBe(201);
   const viajeId = (await r.json()).id as number;
-  expect((await panel.enviar('POST', `/api/viajes/${viajeId}/traslados`, { fecha: '2026-11-02', valor: 500_000, medio: 'Transferencia', nota: null })).status()).toBe(201);
   const planilla = await panel.enviar('POST', '/api/planillas', {
     viajeId, origen: 'CALI', destino: 'PASTO', fechaInicial: '2026-06-13', fechaFinal: '2026-06-19', flete: 2_000_000, anticipo: 500_000,
     placa: vehiculo.placa, gastos: [{ concepto: 'PEAJES', valor: 50_000, etiqueta: 'PEAJES', categoria: 'PEAJES' }],
   });
-  expect([200, 201], await planilla.text()).toContain(planilla.status());
+  expect(planilla.status(), await planilla.text()).toBe(422);
+  expect((await planilla.json()).detail).toBe(
+    'La fecha final de la planilla (19/06/2026) es anterior al inicio del viaje (01/11/2026). Corrígela antes de guardar.',
+  );
+});
+
+test('H04 · el borrador de la app con fechas imposibles se guarda, avisa y aprobar da 422, nunca 500', async ({ page, api, conductor, guardias }) => {
+  // H04 (corregido): la planilla del fixture es de junio y el viaje de noviembre. El borrador se guarda
+  // (para no perder la foto) y el detalle del viaje avisa qué fechas corregir.
+  await page.goto('/');
+  const panel = new ApiPanel(page, guardias);
+  const { viajeId } = await viajeDeApp(conductor(1), api, panel, { placa: 'EEA101', conPlanilla: true });
+
+  const viaje = await (await panel.get(`/api/viajes/${viajeId}`)).json();
+  expect(viaje.planillaPendiente).toBe(true);
+  expect(viaje.avisosPlanilla).toEqual(
+    expect.arrayContaining([expect.stringMatching(/^La fecha final de la planilla \(\d{2}\/06\/2026\) es anterior al inicio del viaje/)]),
+  );
+  expect((await panel.enviar('POST', `/api/viajes/${viajeId}/traslados`, { fecha: '2026-11-02', valor: 500_000, medio: 'Transferencia', nota: null })).status()).toBe(201);
 
   const aprobar = await panel.enviar('POST', `/api/viajes/${viajeId}/aprobar`);
-  test.fail(marcarHallazgo, 'H04: aprobar responde 500 (ck_viajes_fechas_en_orden).');
   expect(aprobar.status(), await aprobar.text()).toBe(422);
 });
 
