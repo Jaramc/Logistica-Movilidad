@@ -1,4 +1,4 @@
-import React, { useState, forwardRef, useId } from 'react';
+import React, { useState, useRef, forwardRef, useId } from 'react';
 import { cn } from '../../lib/utils';
 import { parseCOP, formatCOP } from '../../features/planillas/utils/money';
 
@@ -39,11 +39,30 @@ export const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(
     const valorFormateado = bigValActual.eq(0) ? '' : formatCOP(bigValActual);
     const valorAMostrar = estaEnFoco ? textoLocal : valorFormateado;
 
+    // H05: el foco no puede depender del ritmo de la máquina. Al enfocar, el número plano se pone en el
+    // campo y se selecciona todo en el mismo evento (sin setTimeout): la primera tecla siempre reemplaza
+    // el valor. React encuentra el mismo texto al redibujar y no mueve la selección. Mientras se escribe,
+    // el texto no se reformatea; los puntos de miles vuelven al salir del campo.
+    const clicSinFoco = useRef(false);
+
+    const handleMouseDown = (e: React.MouseEvent<HTMLInputElement>) => {
+      clicSinFoco.current = document.activeElement !== e.currentTarget;
+    };
+
     const handleFocus = (e: React.FocusEvent<HTMLInputElement>) => {
-      setEstaEnFoco(true);
       const val = bigValActual.eq(0) ? '' : bigValActual.toString();
+      e.target.value = val;
+      e.target.select();
       setTextoLocal(val);
-      setTimeout(() => e.target.select(), 0);
+      setEstaEnFoco(true);
+    };
+
+    // Con clic, el navegador pone el cursor al soltar el botón y deshace la selección: se evita solo en
+    // el clic que dio el foco.
+    const handleMouseUp = (e: React.MouseEvent<HTMLInputElement>) => {
+      if (!clicSinFoco.current) return;
+      clicSinFoco.current = false;
+      e.preventDefault();
     };
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -59,6 +78,7 @@ export const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(
     };
 
     const handleBlur = (e: React.FocusEvent<HTMLInputElement>) => {
+      clicSinFoco.current = false;
       setEstaEnFoco(false);
       const bigVal = parseCOP(e.target.value);
       if (bigVal.eq(0)) {
@@ -96,6 +116,8 @@ export const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(
             disabled={disabled}
             value={valorAMostrar}
             placeholder="0"
+            onMouseDown={handleMouseDown}
+            onMouseUp={handleMouseUp}
             onFocus={handleFocus}
             onChange={handleChange}
             onBlur={handleBlur}

@@ -105,10 +105,10 @@ test('H04 · el borrador de la app con fechas imposibles se guarda, avisa y apro
   expect(aprobar.status(), await aprobar.text()).toBe(422);
 });
 
-test('H05 · el campo de dinero no pega lo escrito al valor anterior al entrar con Tab o con clic', async ({ page, api, conductor, browserName }) => {
-  // H05: al recibir el foco, MoneyInput cambia el texto ("$ 120.000" → "120000") y selecciona todo en
-  // un setTimeout. En Chromium, si la primera tecla llega antes de esa selección (equipo lento,
-  // teclas en cola), el valor queda pegado al anterior o se pierde. En WebKit no se reprodujo.
+test('H05 · el campo de dinero no pega lo escrito al valor anterior al entrar con Tab o con clic', async ({ page, api, conductor }) => {
+  // H05 (corregido): al recibir el foco, MoneyInput pone el número plano y selecciona todo en el mismo
+  // evento (antes, en un setTimeout que perdía contra la primera tecla en un equipo lento). Lo escrito
+  // reemplaza el valor; los puntos de miles vuelven al salir del campo.
   await viajeConFactura(conductor(1), api);
   await page.goto('/');
   await abrirDetalleViaje(page, 'EEA101');
@@ -127,7 +127,6 @@ test('H05 · el campo de dinero no pega lo escrito al valor anterior al entrar c
   await expect(form.getByLabel('Valor aceptado')).toBeFocused();
   await page.keyboard.type('100000');
   await form.getByLabel('Valor aceptado').blur();
-  test.fail(marcarHallazgo && browserName === 'chromium', 'H05: el valor queda pegado al anterior o en 0.');
   await expect(form.getByLabel('Valor aceptado')).toHaveValue(/^\$\s100\.000$/, { timeout: 2_000 });
   await form.getByRole('button', { name: 'Cancelar' }).click();
 
