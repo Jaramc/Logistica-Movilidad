@@ -12,9 +12,6 @@ import { test, expect } from '../../soporte/fixtures';
 
 test.use({ semillaPorPrueba: true });
 
-/** E2E_VER_HALLAZGOS=1 quita los test.fail() para ver por qué falla cada hallazgo. */
-const marcarHallazgo = !process.env.E2E_VER_HALLAZGOS;
-
 async function dosCasetas(conductor: Conductor, api: ApiE2E, lector: ClienteHttp) {
   await conductor.crearPerfil();
   const viaje = await conductor.abrirViaje({ placa: 'EEA101' });
@@ -29,20 +26,19 @@ async function dosCasetas(conductor: Conductor, api: ApiE2E, lector: ClienteHttp
   const soportes = (await (await lector.get(`/api/viajes/${viajeId}/soportes`)).json()).soportes as {
     id: number; valorLeido: number | null; fechaFactura: string | null; estado: string;
   }[];
-  const alertas = (await (await lector.get(`/api/viajes/${viajeId}/alertas`)).json()).alertas as { codigo: string; nivel: string; detalle: string }[];
+  const alertas = (await (await lector.get(`/api/viajes/${viajeId}/alertas`)).json()).alertas as { codigo: string; nivel: string; detalle: string; estado: string }[];
   return { soportes, a05: alertas.filter((a) => a.codigo === 'A05') };
 }
 
-test('H15 · dos tiquetes de la misma caseta con distinto valor y fecha no dan A05 roja @api', async ({ api, conductor, guardias, usuario }) => {
-  // H15: A05 solo compara las fotos reducidas a 9×8: dos tiquetes legítimos con el mismo formato quedan
-  // a 6 bits o menos. Corrección propuesta: roja solo si las lecturas no se contradicen; si los dos
-  // tienen valor y fecha leídos y difieren en alguno, sin alerta o amarilla.
+test('H15 · dos tiquetes de la misma caseta con distinto valor y fecha no dan A05 @api', async ({ api, conductor, guardias, usuario }) => {
+  // H15 (corregido): las fotos de dos tiquetes con el mismo formato quedan a 6 bits o menos en el dHash,
+  // pero deciden las lecturas: si los dos tienen valor y fecha leídos y difieren en alguno, no hay alerta.
+  // Ninguna A05 en ningún estado: mientras el segundo espera al lector, A05 no se evalúa.
   const admin = await sesionApi(guardias, usuario('administrador'), api);
   const { soportes, a05 } = await dosCasetas(conductor(1), api, admin);
   await admin.cerrar();
   expect(soportes).toHaveLength(2);
-  test.fail(marcarHallazgo, 'H15: A05 roja entre dos tiquetes distintos de la misma caseta.');
-  expect(a05.filter((a) => a.nivel === 'Roja').map((a) => a.detalle)).toEqual([]);
+  expect(a05.map((a) => `${a.estado} ${a.nivel}: ${a.detalle}`)).toEqual([]);
 });
 
 test('H15 · las lecturas de los dos tiquetes sí se contradicen @api', async ({ api, conductor, guardias, usuario }) => {

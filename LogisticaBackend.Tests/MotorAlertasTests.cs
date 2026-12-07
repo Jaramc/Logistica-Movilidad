@@ -272,8 +272,10 @@ public class MotorAlertasTests
 
     private static SoporteParaAlertas Factura(int id, string? comprador = null, decimal? leido = null, decimal? impreso = null,
         string? nit = null, string? nitImpreso = null, DateOnly? fecha = null, DateOnly? fechaImpresa = null,
-        TipoSoporte tipo = TipoSoporte.FacturaElectronica, Coincidencia[]? duplicados = null, Coincidencia[]? similares = null) =>
-        new(id, tipo, EstadoSoporte.Leido, fecha, nit, null, true, true, leido, comprador, impreso, nitImpreso, fechaImpresa, duplicados, similares);
+        TipoSoporte tipo = TipoSoporte.FacturaElectronica, Coincidencia[]? duplicados = null, FotoParecida[]? similares = null,
+        string? numero = null, decimal? aceptado = null) =>
+        new(id, tipo, EstadoSoporte.Leido, fecha, nit, null, true, true, leido, comprador, impreso, nitImpreso, fechaImpresa, duplicados, similares,
+            ValorAceptado: aceptado, NumeroFactura: numero);
 
     private static ContextoAlertas ConEmpresa(params SoporteParaAlertas[] soportes) =>
         Contexto(soportes: soportes) with { EmpresaNit = "900123456", CedulaConductor = "1020304050" };
@@ -292,14 +294,78 @@ public class MotorAlertasTests
     public void A04_SinDuplicados_NoDispara() =>
         De(ConEmpresa(Factura(20, duplicados: []), Factura(21)), "A04").ShouldBeEmpty();
 
+    private static readonly DateOnly Dia = new(2026, 11, 2);
+
+    private static AlertaEvaluada? A05(SoporteParaAlertas s) => De(ConEmpresa(s), "A05").SingleOrDefault();
+
     [Fact]
-    public void A05_FotoCasiIdentica_Roja()
+    public void A05_MismasLecturas_Roja()
     {
-        var a = De(ConEmpresa(Factura(20, similares: [new("foto", 9, 2)])), "A05").Single();
+        var a = A05(Factura(20, leido: 18_700m, fecha: Dia, numero: "T-1001", similares: [new(9, 2, 18_650m, Dia, "t 1001")]))!;
         a.Clave.ShouldBe("A05:soporte:20");
         a.Nivel.ShouldBe(NivelAlerta.Roja);
-        a.Detalle.ShouldContain("soporte #9 (viaje #2)");
-        De(ConEmpresa(Factura(21, similares: [])), "A05").ShouldBeEmpty();
+        a.SoporteId.ShouldBe(20);
+        a.Detalle.ShouldBe("Foto casi idéntica a la del soporte #9, con el mismo valor y fecha.");
+        A05(Factura(21, similares: [])).ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(23_900, "2026-11-02", "T-2002", "T-1001")] // misma caseta: otro número y otro valor
+    [InlineData(18_801, "2026-11-02", null, null)]         // más de $100 de diferencia
+    [InlineData(18_700, "2026-11-03", null, null)]         // otra fecha
+    [InlineData(18_700, "2026-11-02", "T-2002", "T-1001")] // mismo valor y fecha, otro número
+    [InlineData(null, null, "T-2002", "T-1001")]           // sin valor ni fecha, pero otro número
+    public void A05_LecturasDistintas_SinAlerta(int? valor, string? fecha, string? numero, string? otroNumero) =>
+        A05(Factura(20, leido: valor, fecha: fecha is null ? null : DateOnly.Parse(fecha), numero: numero,
+            similares: [new(9, 2, 18_700m, Dia, otroNumero)])).ShouldBeNull();
+
+    [Theory]
+    [InlineData(null, "2026-11-02")]
+    [InlineData(18_700, null)]
+    public void A05_FaltaValorOFecha_Amarilla(int? valor, string? fecha)
+    {
+        var a = A05(Factura(20, leido: valor, fecha: fecha is null ? null : DateOnly.Parse(fecha), similares: [new(9, 2, 18_700m, Dia)]))!;
+        a.Nivel.ShouldBe(NivelAlerta.Amarilla);
+        a.Detalle.ShouldBe("Foto parecida a la del soporte #9; no se pudo comparar el valor o la fecha.");
+        // También si al otro le falta.
+        A05(Factura(20, leido: 18_700m, fecha: Dia, similares: [new(9, 2, null, Dia)]))!.Nivel.ShouldBe(NivelAlerta.Amarilla);
+    }
+
+    [Fact]
+    public void A05_MientrasAlgunoSigaSinLeer_NoSeEvalua()
+    {
+        // El nuevo todavía en Recibido: sin alerta, aunque no tenga lecturas.
+        A05(Factura(20, similares: [new(9, 2, 18_700m, Dia)]) with { Estado = EstadoSoporte.Recibido }).ShouldBeNull();
+        // El anterior todavía en Recibido: ese par no cuenta.
+        A05(Factura(20, leido: 18_700m, fecha: Dia, similares: [new(9, 2, null, null, SinLeer: true)])).ShouldBeNull();
+        // Si hay otro par ya leído, ese sí cuenta.
+        A05(Factura(20, leido: 18_700m, fecha: Dia, similares: [new(9, 2, null, null, SinLeer: true), new(12, 2, 18_700m, Dia)]))!
+            .Detalle.ShouldBe("Foto casi idéntica a la del soporte #12, con el mismo valor y fecha.");
+    }
+
+    [Fact]
+    public void A05_ElValorAceptadoPrevaleceSobreElLeido()
+    {
+        A05(Factura(20, leido: 18_700m, aceptado: 23_900m, fecha: Dia, similares: [new(9, 2, 18_700m, Dia)])).ShouldBeNull();
+        A05(Factura(20, leido: 23_900m, aceptado: 18_700m, fecha: Dia, similares: [new(9, 2, 18_700m, Dia)]))!.Nivel.ShouldBe(NivelAlerta.Roja);
+    }
+
+    [Fact]
+    public void A05_VariosParecidos_ManaElMasGraveYNombraSoloEsos()
+    {
+        var a = A05(Factura(20, leido: 18_700m, fecha: Dia, similares:
+            [new(12, 2, 18_700m, Dia), new(9, 2, 18_700m, Dia), new(15, 3, null, null), new(11, 3, 50_000m, Dia)]))!;
+        a.Nivel.ShouldBe(NivelAlerta.Roja);
+        a.Detalle.ShouldBe("Foto casi idéntica a las de los soportes #9 y #12, con el mismo valor y fecha.");
+    }
+
+    [Fact]
+    public void A05_CambiaUnaLectura_CambiaElHash()
+    {
+        var antes = A05(Factura(20, leido: 18_700m, fecha: Dia, similares: [new(9, 2, null, Dia)]))!;
+        var despues = A05(Factura(20, leido: 18_700m, fecha: Dia, similares: [new(9, 2, null, Dia.AddDays(1))]))!;
+        antes.Nivel.ShouldBe(despues.Nivel);
+        antes.ValoresHash.ShouldNotBe(despues.ValoresHash);
     }
 
     [Theory]
@@ -379,7 +445,7 @@ public class MotorAlertasTests
     {
         MotorAlertas.A10.ShouldBe("A10");
         MotorAlertas.A11.ShouldBe("A11");
-        var todo = ConEmpresa(Factura(20, comprador: "800111222", leido: 1m, impreso: 999m, duplicados: [new("CUFE", 1, 1)], similares: [new("foto", 2, 1)]));
+        var todo = ConEmpresa(Factura(20, comprador: "800111222", leido: 1m, impreso: 999m, duplicados: [new("CUFE", 1, 1)], similares: [new(2, 1)]));
         MotorAlertas.Evaluar(todo).ShouldNotContain(a => a.Codigo == "A10" || a.Codigo == "A11");
     }
 

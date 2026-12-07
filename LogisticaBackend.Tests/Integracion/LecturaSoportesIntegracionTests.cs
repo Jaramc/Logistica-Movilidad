@@ -237,7 +237,7 @@ public class LecturaSoportesIntegracionTests
 
         await CicloAsync();
 
-        // Aquí solo se miran A04 y A16: las facturas con QR comparten formato y entre ellas puede salir A05 (H15).
+        // Aquí solo se miran A04 y A16: las facturas con QR comparten formato; entre ellas A05 depende de lo leído (H15).
         (await CodigosAsync(primero)).ShouldNotContain("A04");
         var repetida = await AlertasAsync(mismaFoto);
         repetida.Single(a => a.Codigo == "A04").Detalle.ShouldContain("misma foto que el soporte #");

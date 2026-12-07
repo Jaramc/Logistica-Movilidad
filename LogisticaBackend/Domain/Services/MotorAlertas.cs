@@ -9,9 +9,19 @@ namespace LogisticaBackend.Domain.Services;
 /// <param name="Criterio">"CUFE", "NIT y número de factura" o "foto".</param>
 public sealed record Coincidencia(string Criterio, int OtroSoporteId, int OtroViajeId);
 
+/// <summary>
+/// A05: otro soporte anterior con una foto parecida (dHash), con lo que se leyó de él. El valor es el
+/// aceptado si la administración lo fijó, o el leído; nunca el que escribió el conductor.
+/// <paramref name="SinLeer"/>: el otro soporte sigue en Recibido (el lector no ha terminado con él).
+/// </summary>
+public sealed record FotoParecida(int OtroSoporteId, int OtroViajeId, decimal? Valor = null, DateOnly? Fecha = null, string? Numero = null,
+    bool SinLeer = false);
+
 /// <summary>Lo que el motor necesita saber de un soporte.</summary>
 /// <param name="Duplicados">A04: soportes anteriores con el mismo CUFE, NIT + número o foto (SHA-256).</param>
-/// <param name="Similares">A05: soportes anteriores con una foto casi idéntica (dHash), sin contar las idénticas.</param>
+/// <param name="Similares">A05: soportes anteriores con una foto parecida (dHash), sin contar las idénticas.</param>
+/// <param name="ValorAceptado">Valor que aceptó la administración (A05 lo prefiere al leído).</param>
+/// <param name="NumeroFactura">Número de factura o tiquete leído (A05).</param>
 public sealed record SoporteParaAlertas(
     int Id,
     TipoSoporte Tipo,
@@ -27,10 +37,12 @@ public sealed record SoporteParaAlertas(
     string? NitImpreso = null,
     DateOnly? FechaImpresa = null,
     IReadOnlyList<Coincidencia>? Duplicados = null,
-    IReadOnlyList<Coincidencia>? Similares = null,
+    IReadOnlyList<FotoParecida>? Similares = null,
     bool QrSinComparar = false,
     decimal? ValorConductor = null,
-    bool LecturaFallida = false);
+    bool LecturaFallida = false,
+    decimal? ValorAceptado = null,
+    string? NumeroFactura = null);
 
 /// <param name="ToleranciaQr">A08: diferencia máxima entre el valor del QR y el impreso.</param>
 /// <param name="DiasPlazoPago">A13: días que puede quedar pendiente la partida del viaje.</param>
@@ -122,7 +134,7 @@ public static class MotorAlertas
         foreach (var s in contexto.Soportes.Where(s => s.Estado != EstadoSoporte.Rechazado).OrderBy(s => s.Id))
         {
             if (A04Duplicado(s) is { } a04) alertas.Add(a04);
-            if (A05FotoCasiIdentica(s) is { } a05) alertas.Add(a05);
+            if (A05FotoParecida(s) is { } a05) alertas.Add(a05);
             if (A06Fecha(contexto, s) is { } a06) alertas.Add(a06);
             if (A07Comprador(contexto, s) is { } a07) alertas.Add(a07);
             if (A08QrContraImpreso(contexto, s) is { } a08) alertas.Add(a08);
@@ -212,16 +224,55 @@ public static class MotorAlertas
             s.Id, string.Join('|', lista.Select(d => $"{d.Criterio}:{d.OtroSoporteId}")));
     }
 
-    // A05: foto casi idéntica (dHash) a otra ya subida en otro soporte.
-    private static AlertaEvaluada? A05FotoCasiIdentica(SoporteParaAlertas s)
+    /// <summary>A05 (H15): diferencia de valor que se considera el mismo valor.</summary>
+    public const decimal ToleranciaValorA05 = 100m;
+
+    // A05 (H15): una foto parecida no basta; deciden las lecturas de los dos soportes. Dos tiquetes de la
+    // misma caseta se parecen siempre. Roja: los dos tienen valor y fecha leídos y coinciden (±$100, mismo
+    // día). Sin alerta: valor o fecha distintos, o los dos tienen número leído y es distinto. Amarilla: a
+    // alguno le falta el valor o la fecha leídos. El detalle no lleva datos personales. Mientras alguno de
+    // los dos siga en Recibido no se evalúa: la amarilla es para la lectura que terminó sin valor o sin fecha
+    // (también la que agotó los intentos), no para la que todavía no ha pasado.
+    private static AlertaEvaluada? A05FotoParecida(SoporteParaAlertas s)
     {
-        if (s.Similares is not { Count: > 0 } similares) return null;
-        var lista = similares.OrderBy(d => d.OtroSoporteId).ToList();
-        return new AlertaEvaluada(A05, $"{A05}:soporte:{s.Id}", NivelAlerta.Roja,
-            $"Soporte #{s.Id}: una foto es casi idéntica a la de " +
-            string.Join(", ", lista.Select(d => $"el soporte #{d.OtroSoporteId} (viaje #{d.OtroViajeId})")) + ".",
-            s.Id, string.Join('|', lista.Select(d => d.OtroSoporteId)));
+        if (s.Similares is not { Count: > 0 } similares || s.Estado == EstadoSoporte.Recibido) return null;
+        var valor = s.ValorAceptado ?? s.ValorLeido;
+        var pares = similares
+            .Where(p => !p.SinLeer)
+            .Select(p => (Par: p, Nivel: NivelA05(valor, s.FechaFactura, s.NumeroFactura, p)))
+            .Where(x => x.Nivel is not null)
+            .ToList();
+        if (pares.Count == 0) return null;
+
+        var nivel = pares.Any(x => x.Nivel == NivelAlerta.Roja) ? NivelAlerta.Roja : NivelAlerta.Amarilla;
+        var ids = pares.Where(x => x.Nivel == nivel).Select(x => x.Par.OtroSoporteId).Distinct().Order().ToList();
+        var cuales = ids.Count == 1 ? $"a la del soporte #{ids[0]}"
+            : $"a las de los soportes {string.Join(", ", ids.SkipLast(1).Select(id => $"#{id}"))} y #{ids[^1]}";
+        var detalle = nivel == NivelAlerta.Roja
+            ? $"Foto casi idéntica {cuales}, con el mismo valor y fecha."
+            : $"Foto parecida {cuales}; no se pudo comparar el valor o la fecha.";
+        // Si cambia una lectura, cambia el hash y una alerta ya decidida se vuelve a abrir.
+        var valores = $"{Texto(valor)}:{s.FechaFactura:yyyy-MM-dd}:{Numero(s.NumeroFactura)}|" + string.Join('|', pares
+            .OrderBy(x => x.Par.OtroSoporteId)
+            .Select(x => $"{x.Par.OtroSoporteId}:{x.Nivel}:{Texto(x.Par.Valor)}:{x.Par.Fecha:yyyy-MM-dd}:{Numero(x.Par.Numero)}"));
+        return new AlertaEvaluada(A05, $"{A05}:soporte:{s.Id}", nivel, detalle, s.Id, valores);
+
+        static string Texto(decimal? v) => v?.ToString("0.##", CultureInfo.InvariantCulture) ?? "";
     }
+
+    /// <summary>Nivel de A05 para un par (soporte nuevo, soporte anterior parecido); null si no hay alerta.</summary>
+    public static NivelAlerta? NivelA05(decimal? valor, DateOnly? fecha, string? numero, FotoParecida otro)
+    {
+        var numeroA = Numero(numero);
+        var numeroB = Numero(otro.Numero);
+        if (numeroA.Length > 0 && numeroB.Length > 0 && numeroA != numeroB) return null;
+        if (valor is not { } v || fecha is not { } f || otro.Valor is not { } vo || otro.Fecha is not { } fo) return NivelAlerta.Amarilla;
+        return Math.Abs(v - vo) <= ToleranciaValorA05 && f == fo ? NivelAlerta.Roja : null;
+    }
+
+    /// <summary>Número de factura o tiquete comparable: solo letras y dígitos, en mayúsculas.</summary>
+    private static string Numero(string? numero) =>
+        numero is null ? string.Empty : new string(numero.Where(char.IsLetterOrDigit).Select(char.ToUpperInvariant).ToArray());
 
     // A07: factura electrónica cuyo comprador no es la empresa ni el conductor. Tiquetes y POS no.
     private static AlertaEvaluada? A07Comprador(ContextoAlertas c, SoporteParaAlertas s)
