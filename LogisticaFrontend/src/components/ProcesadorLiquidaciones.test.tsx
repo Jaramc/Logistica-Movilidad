@@ -165,4 +165,27 @@ describe('ProcesadorLiquidaciones: recibe el viaje y guarda la planilla ligada a
     expect(screen.getByLabelText(/Ciudad de Origen/i)).toBeInTheDocument();
     expect(guardo).toBe(false);
   });
+
+  it('si el servidor rechaza la fecha final (H04), muestra el error junto al campo y cambia a "Datos del Viaje"', async () => {
+    const mensaje = 'La fecha final de la planilla (19/06/2026) es anterior al inicio del viaje (01/11/2026). Corrígela antes de guardar.';
+    servidor.use(
+      http.post('/api/planillas/extraer', () => HttpResponse.json(respuestaOcr())),
+      http.post('/api/planillas', () =>
+        HttpResponse.json(
+          { status: 422, title: 'Error de validación', detail: mensaje, errors: { fechaFinal: [mensaje] } },
+          { status: 422, headers: { 'Content-Type': 'application/problem+json' } }
+        )
+      )
+    );
+
+    const user = userEvent.setup();
+    montar();
+    await subirPlanilla();
+    expect(screen.queryByLabelText(/Fecha final/i)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Aprobar y Guardar en BD/i }));
+
+    const campo = await screen.findByLabelText(/Fecha final/i);
+    await waitFor(() => expect(campo).toHaveAttribute('aria-invalid', 'true'));
+    expect(screen.getAllByText(mensaje).length).toBeGreaterThan(0);
+  });
 });

@@ -81,6 +81,9 @@ public sealed class OcrFalso : IPlanillaOcrService
 {
     public Exception? ExcepcionAForzar { get; set; }
 
+    /// <summary>Fechas que "lee" el OCR (por defecto ninguna). Quien las cambia las devuelve a null al terminar.</summary>
+    public (DateOnly Inicial, DateOnly Final)? Fechas { get; set; }
+
     public Task<PlanillaOcrResponseDto> ProcesarPlanillaAsync(Stream stream, CancellationToken cancellationToken = default)
     {
         if (ExcepcionAForzar is not null) throw ExcepcionAForzar;
@@ -89,7 +92,8 @@ public sealed class OcrFalso : IPlanillaOcrService
                 new List<GastoDetalleOcrDto> { new("Peaje Pescadero", 45_000m, 0.9f), new("ACPM", 1_158_300m, 0.8f) },
                 ConfianzaPromedio: 0.85f,
                 CamposNoEncontrados: new List<string> { "Flete" },
-                JsonOcrCrudo: JsonOcrCrudoFalso)));
+                JsonOcrCrudo: JsonOcrCrudoFalso,
+                FechaInicial: Fechas?.Inicial, FechaFinal: Fechas?.Final)));
     }
 
     public const string JsonOcrCrudoFalso =

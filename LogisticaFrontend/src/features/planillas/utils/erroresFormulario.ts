@@ -1,4 +1,5 @@
 import type { FieldErrors } from 'react-hook-form';
+import { ApiError } from '../../../api/types';
 import type { PlanillaFormData } from '../schemas/planillaSchema';
 
 /** Campos del formulario que están en la pestaña "Datos del Viaje", con el nombre que ve el usuario. */
@@ -20,4 +21,18 @@ export function resumirErrores(errores: FieldErrors<PlanillaFormData>): { pestan
   const campos = claves.map((k) => CAMPOS_PESTANA_VIAJE[k] ?? 'Renglones de gastos');
   const hayEnViaje = claves.some((k) => k in CAMPOS_PESTANA_VIAJE);
   return { pestana: hayEnViaje ? 'viaje' : 'gastos', campos: [...new Set(campos)] };
+}
+
+/**
+ * Errores de fecha que devolvió el servidor al guardar (H04), con el campo del formulario al que
+ * pertenecen. El servidor puede enviar la clave como "FechaFinal" o "fechaFinal".
+ */
+export function erroresDeFechas(error: unknown): { campo: 'fechaInicial' | 'fechaFinal'; mensaje: string }[] {
+  if (!(error instanceof ApiError) || !error.fieldErrors) return [];
+  const resultado: { campo: 'fechaInicial' | 'fechaFinal'; mensaje: string }[] = [];
+  for (const [clave, mensajes] of Object.entries(error.fieldErrors)) {
+    const campo = (['fechaInicial', 'fechaFinal'] as const).find((c) => c.toLowerCase() === clave.toLowerCase());
+    if (campo && mensajes.length > 0) resultado.push({ campo, mensaje: mensajes.join(' ') });
+  }
+  return resultado;
 }

@@ -383,24 +383,39 @@ public class AlertasIntegracionTests
         (await AlertasDeAsync(viajeOtro, "A04")).ShouldBeEmpty();
     }
 
+    private static readonly DateOnly DiaTiquete = new(2026, 11, 2);
+    /// <summary>dHash al azar para cada prueba: la búsqueda de fotos parecidas cruza toda la base, que comparten las pruebas.</summary>
+    private static long FotoAlAzar() => Random.Shared.NextInt64(long.MinValue, long.MaxValue);
+
+    /// <summary>Lecturas de un tiquete (H15): valor, fecha y número leídos.</summary>
+    private static Action<SoporteViaje> Leido(decimal? valor, DateOnly? fecha, string? numero = null) => s =>
+    {
+        s.Tipo = TipoSoporte.TiquetePeaje;
+        s.ValorLeido = valor;
+        s.FechaFactura = fecha;
+        s.NumeroFactura = numero;
+    };
+
     [Fact]
-    public async Task A05_FotoCasiIdenticaEnOtroSoporte_Roja_YLaLejanaOLaDelMismoSoporteNo()
+    public async Task A05_FotoParecidaConElMismoValorYFecha_Roja_YLaLejanaOLaDelMismoSoporteNo()
     {
         var viajeOtro = await SembrarAsync();
         var viaje = await SembrarAsync();
-        var original = await SoporteLeidoAsync(viajeOtro, sha: Sha(), phash: 0x0F0F_0F0F_0F0F_0F0FL);
-        var parecida = await SoporteLeidoAsync(viaje, sha: Sha(), phash: 0x0F0F_0F0F_0F0F_0F0FL ^ 0b10_0101); // 3 bits
+        var foto = FotoAlAzar();
+        var original = await SoporteLeidoAsync(viajeOtro, Leido(18_700m, DiaTiquete, "T-1001"), sha: Sha(), phash: foto);
+        // La misma foto recomprimida: 3 bits y las mismas lecturas (±$100).
+        var parecida = await SoporteLeidoAsync(viaje, Leido(18_750m, DiaTiquete, "T-1001"), sha: Sha(), phash: foto ^ 0b10_0101);
         // 7 bits de la original y 10 de la parecida: no.
-        await SoporteLeidoAsync(viaje, sha: Sha(), phash: 0x0F0F_0F0F_0F0F_0F0FL ^ 0x7F00);
+        await SoporteLeidoAsync(viaje, Leido(18_700m, DiaTiquete), sha: Sha(), phash: foto ^ 0x7F00);
 
         var a05 = (await AlertasDeAsync(viaje, "A05")).ShouldHaveSingleItem();
         a05.SoporteId.ShouldBe(parecida);
         a05.Nivel.ShouldBe(NivelAlerta.Roja);
-        a05.Detalle.ShouldContain($"soporte #{original} (viaje #{viajeOtro})");
+        a05.Detalle.ShouldBe($"Foto casi idéntica a la del soporte #{original}, con el mismo valor y fecha.");
 
         // Dos fotos casi iguales dentro del mismo soporte no cuentan.
         var otroViaje = await SembrarAsync();
-        var mismo = await SoporteLeidoAsync(otroViaje, sha: Sha(), phash: 0x1234_5678_0000_0000L);
+        var mismo = await SoporteLeidoAsync(otroViaje, Leido(18_700m, DiaTiquete), sha: Sha(), phash: 0x1234_5678_0000_0000L);
         await DbAsync(async db =>
         {
             db.SoporteArchivos.Add(new SoporteArchivo
@@ -411,6 +426,150 @@ public class AlertasIntegracionTests
             return await db.SaveChangesAsync();
         });
         (await AlertasDeAsync(otroViaje, "A05")).ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(23_900, "2026-11-02", "T-2002")] // misma caseta, otro número y otro valor
+    [InlineData(23_900, "2026-11-02", null)]     // otro valor
+    [InlineData(18_700, "2026-11-03", null)]     // otra fecha
+    [InlineData(18_700, "2026-11-02", "T-2002")] // mismo valor y fecha, pero otro número
+    public async Task A05_MismaCasetaConLecturasDistintas_SinAlerta(int valor, string fecha, string? numero)
+    {
+        var viajeOtro = await SembrarAsync();
+        var viaje = await SembrarAsync();
+        var foto = FotoAlAzar();
+        await SoporteLeidoAsync(viajeOtro, Leido(18_700m, DiaTiquete, "T-1001"), sha: Sha(), phash: foto);
+        await SoporteLeidoAsync(viaje, Leido(valor, DateOnly.Parse(fecha), numero), sha: Sha(), phash: foto ^ 0b1);
+
+        (await AlertasDeAsync(viaje, "A05")).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A05_SinValorOFechaLeidos_Amarilla()
+    {
+        var viajeOtro = await SembrarAsync();
+        var viaje = await SembrarAsync();
+        var foto = FotoAlAzar();
+        var original = await SoporteLeidoAsync(viajeOtro, Leido(18_700m, DiaTiquete), sha: Sha(), phash: foto);
+        var sinLectura = await SoporteLeidoAsync(viaje, Leido(null, null), sha: Sha(), phash: foto ^ 0b11);
+
+        var a05 = (await AlertasDeAsync(viaje, "A05")).ShouldHaveSingleItem();
+        a05.SoporteId.ShouldBe(sinLectura);
+        a05.Nivel.ShouldBe(NivelAlerta.Amarilla);
+        a05.Detalle.ShouldBe($"Foto parecida a la del soporte #{original}; no se pudo comparar el valor o la fecha.");
+    }
+
+    /// <summary>A05 del viaje en cualquier estado (vigentes y resueltas), después de reevaluar.</summary>
+    private async Task<List<AlertaViaje>> A05EnCualquierEstadoAsync(int viajeId)
+    {
+        await ReevaluarAsync(viajeId);
+        return await DbAsync(db => db.AlertasViaje.AsNoTracking().Where(a => a.ViajeId == viajeId && a.Codigo == "A05").ToListAsync());
+    }
+
+    [Fact]
+    public async Task A05_ElNuevoSinLeerNoSeEvalua_YLeidoConOtrasLecturasNuncaDejaAlerta()
+    {
+        // H15: el tiquete llega de SharePoint (Recibido) antes de que el lector lo lea. No debe quedar una
+        // amarilla pasajera: ni mientras espera ni después, cuando se lee con otro valor y otra fecha.
+        var viajeOtro = await SembrarAsync();
+        var viaje = await SembrarAsync();
+        var foto = FotoAlAzar();
+        await SoporteLeidoAsync(viajeOtro, Leido(18_700m, DiaTiquete, "T-1001"), sha: Sha(), phash: foto);
+        var nuevo = await SoporteLeidoAsync(viaje, s =>
+        {
+            Leido(null, null)(s);
+            s.Estado = EstadoSoporte.Recibido;
+        }, sha: Sha(), phash: foto ^ 0b101);
+
+        (await A05EnCualquierEstadoAsync(viaje)).ShouldBeEmpty();
+
+        await DbAsync(async db =>
+        {
+            var s = await db.Soportes.SingleAsync(x => x.Id == nuevo);
+            Leido(23_900m, new DateOnly(2026, 11, 4), "T-2002")(s);
+            s.Estado = EstadoSoporte.Leido;
+            return await db.SaveChangesAsync();
+        });
+        (await A05EnCualquierEstadoAsync(viaje)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A05_SiElAnteriorTerminaSinLectura_LaAmarillaSiAparece()
+    {
+        var viajeOtro = await SembrarAsync();
+        var viaje = await SembrarAsync();
+        var foto = FotoAlAzar();
+        var anterior = await SoporteLeidoAsync(viajeOtro, s =>
+        {
+            Leido(null, null)(s);
+            s.Estado = EstadoSoporte.Recibido;
+        }, sha: Sha(), phash: foto);
+        var nuevo = await SoporteLeidoAsync(viaje, Leido(18_700m, DiaTiquete), sha: Sha(), phash: foto ^ 0b11);
+
+        // Mientras el anterior espera al lector, ese par no cuenta.
+        (await A05EnCualquierEstadoAsync(viaje)).ShouldBeEmpty();
+
+        // El lector agota los intentos sin lectura: queda Leido, sin valor ni fecha (como A17).
+        await DbAsync(async db =>
+        {
+            var s = await db.Soportes.SingleAsync(x => x.Id == anterior);
+            s.Estado = EstadoSoporte.Leido;
+            s.FuenteLectura = FuenteLectura.Ninguna;
+            s.IntentosLectura = LogisticaBackend.Services.LecturaSoportes.LectorSoportes.MaximoIntentos;
+            return await db.SaveChangesAsync();
+        });
+        var a05 = (await A05EnCualquierEstadoAsync(viaje)).ShouldHaveSingleItem();
+        a05.SoporteId.ShouldBe(nuevo);
+        a05.Estado.ShouldBe(EstadoAlerta.Abierta);
+        a05.Nivel.ShouldBe(NivelAlerta.Amarilla);
+        a05.Detalle.ShouldBe($"Foto parecida a la del soporte #{anterior}; no se pudo comparar el valor o la fecha.");
+    }
+
+    [Fact]
+    public async Task A05_UsaElValorAceptadoSiLaAdministracionLoCorrigio_NuncaElDelConductor()
+    {
+        var viajeOtro = await SembrarAsync();
+        var viaje = await SembrarAsync();
+        var foto = FotoAlAzar();
+        // El conductor escribió lo mismo en los dos (18.700); la administración corrigió el primero a 23.900.
+        await SoporteLeidoAsync(viajeOtro, s =>
+        {
+            Leido(18_700m, DiaTiquete)(s);
+            s.Estado = EstadoSoporte.Aceptado;
+            s.ValorAceptado = 23_900m;
+        }, sha: Sha(), phash: foto);
+        await SoporteLeidoAsync(viaje, Leido(18_700m, DiaTiquete), sha: Sha(), phash: foto ^ 0b1);
+
+        (await AlertasDeAsync(viaje, "A05")).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A05_RojaViejaEntreDosTiquetesDistintos_QuedaResuelta()
+    {
+        // H15: una A05 roja de antes, con la regla vieja (solo la foto), entre dos tiquetes de la misma
+        // caseta con otro número, valor y fecha. Al reevaluar con la regla nueva, se resuelve sola.
+        var viajeOtro = await SembrarAsync();
+        var viaje = await SembrarAsync();
+        var foto = FotoAlAzar();
+        var original = await SoporteLeidoAsync(viajeOtro, Leido(18_700m, DiaTiquete, "T-1001"), sha: Sha(), phash: foto);
+        var otro = await SoporteLeidoAsync(viaje, Leido(23_900m, new DateOnly(2026, 11, 4), "T-2002"), sha: Sha(), phash: foto ^ 0b101);
+        await DbAsync(async db =>
+        {
+            var ahora = DateTime.UtcNow;
+            db.AlertasViaje.Add(new AlertaViaje
+            {
+                ViajeId = viaje, SoporteId = otro, Codigo = "A05", Clave = $"A05:soporte:{otro}", Nivel = NivelAlerta.Roja,
+                Detalle = $"Soporte #{otro}: una foto es casi idéntica a la de el soporte #{original} (viaje #{viajeOtro}).",
+                ValoresHash = new AlertaEvaluada("A05", $"A05:soporte:{otro}", NivelAlerta.Roja, "", otro, $"{original}").ValoresHash,
+                Estado = EstadoAlerta.Abierta, CreadaEn = ahora, ActualizadaEn = ahora,
+            });
+            return await db.SaveChangesAsync();
+        });
+
+        await ReevaluarAsync(viaje);
+
+        var alerta = await AlertaAsync(viaje, $"A05:soporte:{otro}");
+        alerta.Estado.ShouldBe(EstadoAlerta.Resuelta);
     }
 
     [Fact]

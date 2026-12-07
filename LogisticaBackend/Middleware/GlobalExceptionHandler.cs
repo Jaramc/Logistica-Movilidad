@@ -15,6 +15,8 @@ public class GlobalExceptionHandler : IExceptionHandler
     private readonly IProblemDetailsService _problemDetails;
     private readonly ILogger<GlobalExceptionHandler> _logger;
 
+    public const string MensajeViolacionCheck = "Los datos no cumplen una regla del sistema. Revisa las fechas y los valores.";
+
     public GlobalExceptionHandler(IProblemDetailsService problemDetails, ILogger<GlobalExceptionHandler> logger)
     {
         _problemDetails = problemDetails;
@@ -83,6 +85,13 @@ public class GlobalExceptionHandler : IExceptionHandler
                     rf.ErrorCode, rf.Status);
                 return (StatusCodes.Status502BadGateway, "Servicio externo no disponible",
                     "No fue posible procesar el documento en este momento. Intente de nuevo más tarde.");
+
+            case Microsoft.EntityFrameworkCore.DbUpdateException { InnerException: Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.CheckViolation } }
+                or Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.CheckViolation }:
+                // H04: red de seguridad. Una regla que el código debió validar antes llegó a un CHECK de la
+                // base. Se registra completo; al cliente no le llega el nombre de la restricción ni de la tabla.
+                _logger.LogError(exception, "Violación de una restricción CHECK en {Metodo} {Ruta}.", http.Request.Method, http.Request.Path);
+                return (StatusCodes.Status422UnprocessableEntity, "Regla de negocio", MensajeViolacionCheck);
 
             case Npgsql.NpgsqlException or TimeoutException
                 or Microsoft.EntityFrameworkCore.Storage.RetryLimitExceededException:

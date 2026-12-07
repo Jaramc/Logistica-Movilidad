@@ -26,7 +26,7 @@ public class PlanillasIntegracionTests
         string.Concat(Enumerable.Range(0, 3).Select(_ => (char)('A' + Random.Shared.Next(26)))) + Random.Shared.Next(100, 999);
 
     /// <summary>Siembra un conductor, un vehículo y un viaje Abierto (bloques 1 y 4 de la fase 1). Devuelve el ViajeId.</summary>
-    private async Task<int> SembrarViajeAsync(string? placa = null, string conductorNombre = "CONDUCTOR PRUEBA")
+    private async Task<int> SembrarViajeAsync(string? placa = null, string conductorNombre = "CONDUCTOR PRUEBA", DateOnly? fechaInicio = null)
     {
         placa ??= PlacaPrueba();
         return await Sembrador.EnScopeAsync(_fabrica, async sp =>
@@ -41,13 +41,16 @@ public class PlanillasIntegracionTests
             var viaje = new Viaje
             {
                 ConductorId = conductor.Id, VehiculoId = vehiculo.Id, Origen = "BOGOTA", Destino = "MEDELLIN",
-                Cliente = "CLIENTE PRUEBA", FechaInicio = new DateOnly(2026, 11, 1), Estado = EstadoViaje.Abierto,
+                Cliente = "CLIENTE PRUEBA", FechaInicio = fechaInicio ?? new DateOnly(2026, 11, 1), Estado = EstadoViaje.Abierto,
             };
             db.Viajes.Add(viaje);
             await db.SaveChangesAsync();
             return viaje.Id;
         });
     }
+
+    /// <summary>Inicio de los viajes de la planilla real (13/06 al 19/06): la planilla tiene que caber en el viaje (H04).</summary>
+    private static readonly DateOnly Junio13 = new(2026, 6, 13);
 
     private static object Planilla(int viajeId, object? extras = null) => new
     {
@@ -140,7 +143,7 @@ public class PlanillasIntegracionTests
         var (cliente, _) = await Sembrador.SesionAsync(_fabrica, Roles.Revisor);
         using (cliente)
         {
-            var viajeId = await SembrarViajeAsync();
+            var viajeId = await SembrarViajeAsync(fechaInicio: Junio13);
             object Con(object gasto) => new
             {
                 viajeId, origen = "Buenaventura", destino = "Medellin", fechaInicial = "2026-06-13", fechaFinal = "2026-06-19",
@@ -152,7 +155,7 @@ public class PlanillasIntegracionTests
             r.StatusCode.ShouldBe(HttpStatusCode.Created, await r.Content.ReadAsStringAsync());
             (await r.JsonAsync()).GetProperty("data").GetProperty("gastos")[0].GetProperty("conceptoCanonico").GetString().ShouldBe("ACPM");
 
-            var otroViajeId = await SembrarViajeAsync();
+            var otroViajeId = await SembrarViajeAsync(fechaInicio: Junio13);
             object ConOtroViaje(object gasto) => new
             {
                 viajeId = otroViajeId, origen = "Buenaventura", destino = "Medellin", fechaInicial = "2026-06-13", fechaFinal = "2026-06-19",
@@ -241,7 +244,7 @@ public class PlanillasIntegracionTests
         var (cliente, _) = await Sembrador.SesionAsync(_fabrica, Roles.Revisor);
         using (cliente)
         {
-            var viajeId = await SembrarViajeAsync(ocr.Placa);
+            var viajeId = await SembrarViajeAsync(ocr.Placa, fechaInicio: Junio13);
             var r = await cliente.PostAsync("/api/planillas", new
             {
                 viajeId, placa = ocr.Placa, origen = ocr.Origen, destino = ocr.Destino,
@@ -285,7 +288,7 @@ public class PlanillasIntegracionTests
         var (cliente, _) = await Sembrador.SesionAsync(_fabrica, Roles.Revisor);
         using (cliente)
         {
-            var viajeId = await SembrarViajeAsync();
+            var viajeId = await SembrarViajeAsync(fechaInicio: Junio13);
             var r = await cliente.PostAsync("/api/planillas", new
             {
                 viajeId, origen = "Buenaventura", destino = "Medellin", fechaInicial = "2026-06-13", fechaFinal = "2026-06-19",
@@ -329,6 +332,110 @@ public class PlanillasIntegracionTests
                 errores.TryGetProperty(campo, out _).ShouldBeTrue($"Falta el error de {campo}");
             }
         }
+    }
+
+    // H04: el viaje sembrado empieza el 2026-11-01. Estas pruebas usan el reloj real: "{hoy}" es la fecha
+    // de hoy en Colombia y 2099 siempre es futura.
+    [Theory]
+    [InlineData("2026-06-13", "2026-06-19", "FechaFinal", "La fecha final de la planilla (19/06/2026) es anterior al inicio del viaje (01/11/2026). Corrígela antes de guardar.")]
+    [InlineData("2026-11-01", "2099-01-10", "FechaFinal", "La fecha final de la planilla (10/01/2099) es posterior a hoy ({hoy}). Corrígela antes de guardar.")]
+    [InlineData("2026-11-06", "2026-11-05", "FechaInicial", "La fecha inicial de la planilla (06/11/2026) es posterior a la fecha final (05/11/2026). Corrígela antes de guardar.")]
+    public async Task Guardar_FechasQueNoCabenEnElViaje_422ConLasFechasYSinEscribir(string inicial, string final, string campo, string mensaje)
+    {
+        var (cliente, _) = await Sembrador.SesionAsync(_fabrica, Roles.Revisor);
+        using (cliente)
+        {
+            var viajeId = await SembrarViajeAsync();
+            var r = await cliente.PostAsync("/api/planillas", new
+            {
+                viajeId, origen = "BOGOTA", destino = "MEDELLIN", fechaInicial = inicial, fechaFinal = final, flete = 0m, anticipo = 0m,
+                gastos = new[] { new { concepto = "PEAJES", valor = 10_000m } },
+            });
+
+            r.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+            mensaje = mensaje.Replace("{hoy}", HoyColombia());
+            var cuerpo = await r.JsonAsync();
+            cuerpo.GetProperty("errors").GetProperty(campo).EnumerateArray().Select(e => e.GetString()).ShouldContain(mensaje);
+            (await Sembrador.EnScopeAsync(_fabrica, sp => sp.GetRequiredService<AppDbContext>().Planillas.AnyAsync(p => p.ViajeId == viajeId)))
+                .ShouldBeFalse();
+        }
+    }
+
+    private static string HoyColombia() =>
+        LogisticaBackend.Domain.Services.FechasPlanilla.Texto(LogisticaBackend.Domain.Services.FechaNegocio.Hoy(TimeProvider.System));
+
+    /// <summary>Viaje que empieza el 2026-11-01 con un traslado y una planilla ya revisada con las fechas dadas (escrita directo en la base).</summary>
+    private async Task<int> SembrarViajeConPlanillaRevisadaAsync(DateOnly inicial, DateOnly final)
+    {
+        var viajeId = await SembrarViajeAsync();
+        await Sembrador.EnScopeAsync(_fabrica, async sp =>
+        {
+            var db = sp.GetRequiredService<AppDbContext>();
+            var viaje = await db.Viajes.Include(v => v.Vehiculo).SingleAsync(v => v.Id == viajeId);
+            viaje.Estado = EstadoViaje.EnRevision;
+            viaje.Traslados.Add(new Traslado { Fecha = new DateOnly(2026, 11, 2), Valor = 500_000m, Medio = MedioTraslado.Transferencia });
+            var planilla = new PlanillaViaje
+            {
+                ViajeId = viajeId, Placa = viaje.Vehiculo!.Placa, Conductor = "CONDUCTOR PRUEBA", Origen = "BOGOTA", Destino = "MEDELLIN",
+                FechaInicial = inicial, FechaFinal = final, Flete = 1_000_000m, Anticipo = 500_000m, TotalGastos = 10_000m,
+                EstadoRevision = EstadoRevision.Aprobado,
+            };
+            planilla.Gastos.Add(new GastoDetalle { Concepto = "PEAJES", ConceptoCanonico = "PEAJES", Valor = 10_000m, Orden = 1 });
+            db.Planillas.Add(planilla);
+            await db.SaveChangesAsync();
+            return 0;
+        });
+        return viajeId;
+    }
+
+    // El tercer caso (inicial posterior a la final) no se puede sembrar: la base lo impide con
+    // ck_planillas_viaje_fechas_en_orden. Lo cubren FechasPlanillaTests y el guardado.
+    [Theory]
+    [InlineData("2026-06-13", "2026-06-19", "La fecha final de la planilla (19/06/2026) es anterior al inicio del viaje (01/11/2026). Corrígela antes de aprobar.")]
+    [InlineData("2026-11-01", "2099-01-10", "La fecha final de la planilla (10/01/2099) es posterior a hoy ({hoy}). Corrígela antes de aprobar.")]
+    public async Task Aprobar_PlanillaRevisadaConFechasQueNoCaben_422SinEscribirNada(string inicial, string final, string mensaje)
+    {
+        var viajeId = await SembrarViajeConPlanillaRevisadaAsync(DateOnly.Parse(inicial), DateOnly.Parse(final));
+        var (cliente, _) = await Sembrador.SesionAsync(_fabrica, Roles.Revisor);
+        using (cliente)
+        {
+            var r = await cliente.PostAsync($"/api/viajes/{viajeId}/aprobar");
+
+            r.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity, await r.Content.ReadAsStringAsync());
+            mensaje = mensaje.Replace("{hoy}", HoyColombia());
+            var cuerpo = await r.JsonAsync();
+            cuerpo.GetProperty("detail").GetString().ShouldBe(mensaje);
+            cuerpo.GetProperty("errors").GetProperty("FechaFinal")[0].GetString().ShouldBe(mensaje);
+        }
+        await Sembrador.EnScopeAsync(_fabrica, async sp =>
+        {
+            var db = sp.GetRequiredService<AppDbContext>();
+            var viaje = await db.Viajes.AsNoTracking().SingleAsync(v => v.Id == viajeId);
+            viaje.Estado.ShouldBe(EstadoViaje.EnRevision);
+            viaje.FechaFin.ShouldBeNull();
+            (await db.MovimientosSaldo.AnyAsync(m => m.ViajeId == viajeId)).ShouldBeFalse();
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task Aprobar_CierraElViajeConLaFechaFinalDeLaPlanillaRevisada()
+    {
+        var viajeId = await SembrarViajeConPlanillaRevisadaAsync(new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 6));
+        var (cliente, _) = await Sembrador.SesionAsync(_fabrica, Roles.Revisor);
+        using (cliente)
+        {
+            var r = await cliente.PostAsync($"/api/viajes/{viajeId}/aprobar");
+            r.StatusCode.ShouldBe(HttpStatusCode.OK, await r.Content.ReadAsStringAsync());
+        }
+        var (fin, corte) = await Sembrador.EnScopeAsync(_fabrica, async sp =>
+        {
+            var db = sp.GetRequiredService<AppDbContext>();
+            return ((await db.Viajes.AsNoTracking().SingleAsync(v => v.Id == viajeId)).FechaFin,
+                await db.MovimientosSaldo.Where(m => m.ViajeId == viajeId).Select(m => m.FechaCorte).SingleAsync());
+        });
+        fin.ShouldBe(new DateOnly(2026, 11, 6));
+        corte.ShouldBe(new DateOnly(2026, 11, 6));
     }
 
     [Fact]

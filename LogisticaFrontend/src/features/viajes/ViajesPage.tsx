@@ -548,6 +548,15 @@ function DetalleViaje({ viajeId, puedeEscribir, esAdministrador, onVolver, onCar
             {viaje.planillaId !== null ? `Planilla #${viaje.planillaId} guardada.` : 'Este viaje todavía no tiene una planilla guardada.'}
           </p>
         )}
+        {viaje.avisosPlanilla && viaje.avisosPlanilla.length > 0 && (
+          <Alert variant="warning" title="Revisa las fechas de la planilla">
+            <ul className="list-disc pl-5 space-y-1">
+              {viaje.avisosPlanilla.map((aviso) => (
+                <li key={aviso}>{aviso}</li>
+              ))}
+            </ul>
+          </Alert>
+        )}
       </div>
 
       {(viaje.estado === 'Aprobado' || viaje.estado === 'Saldado') && enSoportes && (

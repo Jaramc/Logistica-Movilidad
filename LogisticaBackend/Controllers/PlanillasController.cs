@@ -147,7 +147,19 @@ public class PlanillasController : ControllerBase
             return PlanillaDuplicadaDelViaje();
         }
 
+        // H04: el viaje se cierra con la fecha final de esta planilla; tiene que caber en el viaje.
+        var erroresFechas = FechasPlanilla.Validar(dto.FechaInicial, dto.FechaFinal, viaje.FechaInicio, FechaNegocio.Hoy(_reloj), "guardar");
+        if (erroresFechas.Count > 0)
+        {
+            return Problemas.Validacion(HttpContext, FechasPlanilla.PorCampo(erroresFechas), detalle: erroresFechas[0].Mensaje);
+        }
+
         var advertencias = new List<string>();
+        // Antes de aprobar, la fecha de fin del viaje es la que puso el conductor en la app.
+        if (viaje.SpItemId is not null && FechasPlanilla.AdvertenciaFechaApp(viaje.FechaFin, dto.FechaFinal) is { } avisoFecha)
+        {
+            advertencias.Add(avisoFecha);
+        }
         var placaViaje = viaje.Vehiculo!.Placa;
         if (!string.IsNullOrWhiteSpace(dto.Placa) && Placa.Normalizar(dto.Placa) != placaViaje)
         {

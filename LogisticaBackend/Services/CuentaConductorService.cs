@@ -118,6 +118,7 @@ public sealed class CuentaConductorService : ICuentaConductorService
         var ahora = _reloj.GetUtcNow().UtcDateTime;
         Viaje viaje = null!;
         decimal saldoViaje = 0m, anticipoTraslados = 0m;
+        DateOnly? fechaFinApp = null;
 
         // H36: el estado, la planilla y el saldo (la conciliación) se leen con el conductor y el viaje
         // ya tomados. Aceptar un soporte, justificar o registrar un traslado esperan, o llegan después y
@@ -140,6 +141,16 @@ public sealed class CuentaConductorService : ICuentaConductorService
             {
                 throw new ReglaDeNegocioException(StatusCodes.Status422UnprocessableEntity, MensajePlanillaSinRevisar);
             }
+            // H04: el viaje se cierra con la fecha final de la planilla revisada. Si no cabe en el viaje, se
+            // responde 422 antes de escribir nada (sin esto, el CHECK de la base de datos respondía 500).
+            var erroresFechas = FechasPlanilla.Validar(viaje.Planilla.FechaInicial, viaje.Planilla.FechaFinal, viaje.FechaInicio,
+                FechaNegocio.Hoy(_reloj), "aprobar");
+            if (erroresFechas.Count > 0)
+            {
+                throw new ReglaDeNegocioException(StatusCodes.Status422UnprocessableEntity, erroresFechas[0].Mensaje,
+                    new Dictionary<string, object?> { ["errors"] = FechasPlanilla.PorCampo(erroresFechas) });
+            }
+            fechaFinApp = viaje.FechaFin;
 
             anticipoTraslados = CalculadoraLiquidacion.Redondear(viaje.Traslados.Sum(t => t.Valor));
             // Modo Soportes (fase 3): el soporte manda. El saldo es el calculado por la conciliación y la
@@ -148,7 +159,7 @@ public sealed class CuentaConductorService : ICuentaConductorService
                 ? (await _conciliacion.CalcularAsync(viaje.Id, viaje.Flete, ct)).SaldoViajeCalculado
                 : CuentaConductorCalculos.SaldoViaje(viaje.Planilla.TotalGastos, anticipoTraslados);
             return NuevoMovimiento(conductorId, TipoMovimientoSaldo.CierreViaje, saldoViaje, saldoAnterior.Valor,
-                viaje.FechaFin ?? viaje.Planilla.FechaFinal, null, viajeId, null, usuarioId);
+                viaje.Planilla.FechaFinal, null, viajeId, null, usuarioId);
         },
             cancellationToken,
             antesDeGuardar: async ct =>
@@ -161,7 +172,8 @@ public sealed class CuentaConductorService : ICuentaConductorService
                     viaje.ExpedientePendiente = true;
                 }
                 viaje.SaldoViaje = saldoViaje;
-                viaje.FechaFin ??= viaje.Planilla!.FechaFinal;
+                // La planilla revisada prevalece sobre la fecha que puso el conductor en la app.
+                viaje.FechaFin = viaje.Planilla!.FechaFinal;
                 // Provisional: si la compensación deja la partida en 0, la sincronización la sube a Saldado.
                 viaje.Estado = EstadoViaje.Aprobado;
                 viaje.AprobadoPorUsuarioId = usuarioId;
@@ -171,7 +183,8 @@ public sealed class CuentaConductorService : ICuentaConductorService
             // su Estado (a Saldado) si la compensación dejó la partida en 0.
             auditar: _ => _auditoria.Registrar(AccionesAuditoria.ViajeCerrado, true, usuarioId, "Viaje", viajeId.ToString(),
                 new { viajeId, saldoViaje, estado = viaje.Estado.ToString(), modo = viaje.ModoLiquidacion.ToString(),
-                    semaforo = viaje.Semaforo.ToString(), justificacion = viaje.JustificacionAprobacion }));
+                    semaforo = viaje.Semaforo.ToString(), justificacion = viaje.JustificacionAprobacion,
+                    fechaFin = viaje.FechaFin, fechaFinApp }));
 
         return new CierreViajeResultado(saldoViaje, viaje.Estado, anticipoTraslados, viaje.Planilla!.Anticipo);
     }

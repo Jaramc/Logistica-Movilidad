@@ -1,6 +1,8 @@
 // npm run e2e: una corrida de Playwright por proyecto, una tras otra, sobre el mismo entorno E2E.
 // Cada corrida es un comando aparte (ninguno debe pasar de 5 minutos). WebKit es más lento: cada tamaño va
-// en dos partes (--shard, por archivos) y, en macOS, con caffeinate -d (necesita la pantalla encendida).
+// en dos partes (--shard, por archivos). En macOS, todas las corridas van con caffeinate -dis (pantalla,
+// reposo por inactividad y reposo del sistema con cargador): si el Mac se suspende, el navegador pierde la
+// red (net::ERR_NETWORK_IO_SUSPENDED) y la corrida se cuelga. Cerrar la tapa lo duerme igual.
 // Si el entorno no está levantado, lo levanta una vez al principio y lo apaga al final.
 // Los argumentos extra pasan a Playwright (p. ej. npm run e2e -- pruebas/feliz).
 // --solo=webkit-laptop o --solo=webkit-laptop:2 corre un proyecto o una de sus partes.
@@ -43,7 +45,7 @@ try {
     const comando = ['npx', 'playwright', 'test', `--project=${proyecto}`, '--pass-with-no-tests', ...extra];
     // Playwright vacía la carpeta de resultados al empezar: cada parte usa la suya.
     if (parte) comando.push(`--shard=${parte}/${PARTES_WEBKIT}`, `--output=test-results/${proyecto}-${parte}`);
-    if (parte && process.platform === 'darwin') comando.unshift('caffeinate', '-d');
+    if (process.platform === 'darwin') comando.unshift('caffeinate', '-dis');
     const codigo = ejecutar(comando[0], comando.slice(1));
     resultados.push({ proyecto: nombre, codigo, segundos: Math.round((Date.now() - inicio) / 1000) });
   }

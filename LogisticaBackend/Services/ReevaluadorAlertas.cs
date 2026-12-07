@@ -44,12 +44,16 @@ public sealed class ReevaluadorAlertas(
     IOptions<EmpresaOptions> empresa,
     TimeProvider reloj) : IReevaluadorAlertas
 {
-    /// <summary>Fila del cruce de fotos por dHash (A05).</summary>
+    /// <summary>Fila del cruce de fotos por dHash (A05), con lo que se leyó del otro soporte (H15).</summary>
     private sealed class ParSimilar
     {
         public int Soporte { get; set; }
         public int Otro { get; set; }
         public int OtroViaje { get; set; }
+        public decimal? OtroValor { get; set; }
+        public DateOnly? OtraFecha { get; set; }
+        public string? OtroNumero { get; set; }
+        public bool OtroSinLeer { get; set; }
     }
 
     public async Task<IReadOnlyList<CambioAlerta>> ReevaluarAsync(int viajeId, CancellationToken cancellationToken = default)
@@ -153,7 +157,10 @@ public sealed class ReevaluadorAlertas(
     {
         var viaje = await db.Viajes.AsNoTracking()
             .Where(v => v.Id == viajeId)
-            .Select(v => new { v.Id, v.ConductorId, v.ModoLiquidacion, v.Estado, v.FechaInicio, v.FechaFin, v.Flete })
+            // H04 (A06): el viaje se cierra con la fecha final de la planilla revisada, que prevalece sobre la
+            // que puso el conductor en la app. Mientras la planilla sea un borrador, cuenta la de la app.
+            .Select(v => new { v.Id, v.ConductorId, v.ModoLiquidacion, v.Estado, v.FechaInicio, v.Flete,
+                FechaFin = v.Planilla != null && v.Planilla.EstadoRevision != EstadoRevision.Pendiente ? v.Planilla.FechaFinal : v.FechaFin })
             .FirstOrDefaultAsync(ct);
         if (viaje is null) return null;
         if (viaje.ModoLiquidacion != ModoLiquidacion.Soportes)
@@ -175,12 +182,15 @@ public sealed class ReevaluadorAlertas(
                     && s.FuenteLectura == FuenteLectura.Ninguna && s.IntentosLectura >= LecturaSoportes.LectorSoportes.MaximoIntentos
                     // O una de sus fotos agotó los intentos de abrirse (H31): aplica a cualquier tipo.
                     || s.Estado != EstadoSoporte.Recibido
-                        && s.Archivos.Any(a => db.AperturasImagen.Any(x => x.Sha256 == a.Sha256 && x.Intentos >= AperturaImagen.MaximoIntentos))))
+                        && s.Archivos.Any(a => db.AperturasImagen.Any(x => x.Sha256 == a.Sha256 && x.Intentos >= AperturaImagen.MaximoIntentos)),
+                // A05 (H15): lo que se leyó (o aceptó) para comparar con la foto parecida.
+                s.ValorAceptado, s.NumeroFactura))
             .ToListAsync(ct))
             .Select(s => s with
             {
                 Duplicados = duplicados.Where(d => d.Soporte == s.Id).Select(d => d.Coincidencia).ToList(),
-                Similares = similares.Where(d => d.Soporte == s.Id).Select(d => new Coincidencia("foto", d.Otro, d.OtroViaje)).ToList(),
+                Similares = similares.Where(d => d.Soporte == s.Id)
+                    .Select(d => new FotoParecida(d.Otro, d.OtroViaje, d.OtroValor, d.OtraFecha, d.OtroNumero, d.OtroSinLeer)).ToList(),
             })
             .ToList();
         var cedula = await db.Conductores.AsNoTracking().Where(c => c.Id == viaje.ConductorId).Select(c => c.Cedula).FirstOrDefaultAsync(ct);
@@ -249,7 +259,9 @@ public sealed class ReevaluadorAlertas(
     {
         var distancia = opciones.Value.DistanciaPHash;
         return await db.Database.SqlQuery<ParSimilar>($@"
-            SELECT a.soporte_id AS ""Soporte"", b.soporte_id AS ""Otro"", o.viaje_id AS ""OtroViaje""
+            SELECT a.soporte_id AS ""Soporte"", b.soporte_id AS ""Otro"", o.viaje_id AS ""OtroViaje"",
+                COALESCE(o.valor_aceptado, o.valor_leido) AS ""OtroValor"", o.fecha_factura AS ""OtraFecha"", o.numero_factura AS ""OtroNumero"",
+                o.estado = 'Recibido' AS ""OtroSinLeer""
             FROM soporte_archivos a
             JOIN soportes s ON s.id = a.soporte_id
             JOIN soporte_archivos b ON b.soporte_id < a.soporte_id AND b.sha256 <> a.sha256 AND b.phash IS NOT NULL

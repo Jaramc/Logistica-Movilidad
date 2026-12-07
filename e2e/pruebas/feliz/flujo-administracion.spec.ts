@@ -178,7 +178,7 @@ test('flujo completo de la administración: del inicio de sesión al viaje salda
     await expect(page.getByTestId('cabecera-viaje')).toContainText(PLACA);
 
     // La foto es de otra fecha (fixture): la revisora corrige las fechas al periodo del viaje. Sin
-    // esto, aprobar responde 500 (H04, ver hallazgos-flujo.spec.ts).
+    // esto, guardar responde 422 con las fechas a corregir (H04, ver hallazgos-flujo.spec.ts).
     await page.getByRole('button', { name: 'Datos del Viaje y Contrato' }).click();
     await page.getByLabel('Fecha Inicial').fill('2026-11-01');
     await page.getByLabel('Fecha Final').fill('2026-11-05');

@@ -184,7 +184,8 @@ public partial class Fase3E2ETests
             var fotoTiquete = ImagenesQr.FotoSinQr();
             var fotoRecomprimida = Recomprimida(fotoTiquete);
             _fabrica.AzureSoportes.Programar(fotoTiquete, new LecturaAzure(18_700m, "800197268-4", "PEAJE DE PRUEBA", new DateOnly(2026, 11, 2), 0.95m));
-            _fabrica.AzureSoportes.Programar(fotoRecomprimida, new LecturaAzure(18_700m, "800197268-4", "PEAJE DE PRUEBA", new DateOnly(2026, 11, 3), 0.95m));
+            // La misma foto se lee igual (H15: A05 es roja solo si coinciden el valor y la fecha).
+            _fabrica.AzureSoportes.Programar(fotoRecomprimida, new LecturaAzure(18_700m, "800197268-4", "PEAJE DE PRUEBA", new DateOnly(2026, 11, 2), 0.95m));
             var itemTiquete = SoporteComo(c01.Oid, viajeItem, "TiquetePeaje", 18_700m, "PEAJES", "tiquete.jpg", fotoTiquete);
             await CicloAsync(); // el original entra antes que la copia
             var itemA05 = SoporteComo(c01.Oid, viajeItem, "TiquetePeaje", 18_700m, "PEAJES", "tiquete-2.jpg", fotoRecomprimida);

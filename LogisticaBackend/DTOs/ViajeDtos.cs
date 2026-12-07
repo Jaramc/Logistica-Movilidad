@@ -35,7 +35,12 @@ public record ViajeDetalleDto(
     /// <summary>Aprobado pero sin expediente todavía (se reintenta).</summary>
     bool ExpedientePendiente = false,
     /// <summary>Expedientes generados (uno por cada aprobación).</summary>
-    int Expedientes = 0
+    int Expedientes = 0,
+    /// <summary>
+    /// H04: fechas de la planilla que impiden aprobar (con las fechas a corregir) y la diferencia con la
+    /// fecha de fin que puso el conductor en la app. Solo mientras el viaje no está aprobado.
+    /// </summary>
+    List<string>? AvisosPlanilla = null
 );
 
 public record AprobarViajeRespuestaDto(ViajeDetalleDto Viaje, List<string>? Advertencias);

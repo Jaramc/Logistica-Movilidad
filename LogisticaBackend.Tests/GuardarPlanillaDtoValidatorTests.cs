@@ -190,7 +190,19 @@ public class GuardarPlanillaDtoValidatorTests
         // El reloj de prueba está en 2026-11-13 (hora de Colombia).
         var dto = CrearDtoValido() with { FechaInicial = new DateOnly(2026, 11, 14), FechaFinal = new DateOnly(2026, 11, 15) };
         var resultado = _validator.Validate(dto);
-        resultado.Errors.ShouldContain(e => e.ErrorMessage.Contains("futura"));
+        resultado.Errors.ShouldContain(e => e.PropertyName == "FechaInicial"
+            && e.ErrorMessage == "La fecha inicial de la planilla (14/11/2026) es posterior a hoy (13/11/2026). Corrígela antes de guardar.");
+        resultado.Errors.ShouldContain(e => e.PropertyName == "FechaFinal"
+            && e.ErrorMessage == "La fecha final de la planilla (15/11/2026) es posterior a hoy (13/11/2026). Corrígela antes de guardar.");
+    }
+
+    [Fact]
+    public void Validar_FechaInicialPosteriorALaFinal_NombraLasFechas()
+    {
+        var dto = CrearDtoValido() with { FechaInicial = new DateOnly(2026, 11, 6), FechaFinal = new DateOnly(2026, 11, 5) };
+        var resultado = _validator.Validate(dto);
+        resultado.Errors.ShouldHaveSingleItem().ErrorMessage
+            .ShouldBe("La fecha inicial de la planilla (06/11/2026) es posterior a la fecha final (05/11/2026). Corrígela antes de guardar.");
     }
 
     [Fact]

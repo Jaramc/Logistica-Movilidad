@@ -42,13 +42,15 @@ public class GuardarPlanillaDtoValidator : AbstractValidator<GuardarPlanillaDto>
             .Must(e => string.IsNullOrWhiteSpace(e) || TextoPlanilla.ContarLetras(e) >= 2)
             .WithMessage("La empresa debe tener letras.");
 
-        RuleFor(x => x.FechaInicial)
-            .Must(f => f <= FechaNegocio.Hoy(reloj)).WithMessage("La fecha inicial no puede ser futura.");
-
-        RuleFor(x => x.FechaFinal)
-            .GreaterThanOrEqualTo(x => x.FechaInicial)
-            .WithMessage("La fecha final del viaje no puede ser anterior a la fecha inicial.")
-            .Must(f => f <= FechaNegocio.Hoy(reloj)).WithMessage("La fecha final no puede ser futura.");
+        // H04: las mismas reglas que al aprobar, con las fechas en el mensaje. La del inicio del viaje la
+        // revisa el controlador, que es el que carga el viaje.
+        RuleFor(x => x).Custom((dto, contexto) =>
+        {
+            foreach (var error in FechasPlanilla.Validar(dto.FechaInicial, dto.FechaFinal, DateOnly.MinValue, FechaNegocio.Hoy(reloj), "guardar"))
+            {
+                contexto.AddFailure(error.Campo, error.Mensaje);
+            }
+        });
 
         RuleFor(x => x.Flete).InclusiveBetween(0m, tope)
             .WithMessage($"El flete debe estar entre 0 y {topeTexto}.");

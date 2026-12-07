@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
+import { flushSync } from 'react-dom';
 import { useForm, useWatch, type FieldErrors } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery } from '@tanstack/react-query';
@@ -17,7 +18,7 @@ import { SaldosDeclarados as BloqueSaldosDeclarados } from '../features/planilla
 import Big from 'big.js';
 import { obtenerViaje } from '../features/viajes/viajesApi';
 import { obtenerConductor } from '../features/conductores/conductoresApi';
-import { resumirErrores } from '../features/planillas/utils/erroresFormulario';
+import { erroresDeFechas, resumirErrores } from '../features/planillas/utils/erroresFormulario';
 import { hoyLocalISO } from '../lib/fechas';
 import { usePlanillaExtraccion } from '../features/planillas/hooks/usePlanillaExtraccion';
 import { useGuardarPlanilla } from '../features/planillas/hooks/useGuardarPlanilla';
@@ -98,6 +99,7 @@ export default function ProcesadorLiquidaciones({ viajeId, planillaBorradorId, o
   });
 
   const { reset: resetForm, handleSubmit, formState: { isDirty } } = form;
+
 
   // Revisión del borrador que llegó de la app: datos de la planilla y foto de la planilla.
   const esBorrador = planillaBorradorId !== undefined;
@@ -282,8 +284,15 @@ export default function ProcesadorLiquidaciones({ viajeId, planillaBorradorId, o
       await guardar(payload);
       setEstado('guardado');
       onGuardado?.();
-    } catch {
-      // Error manejado en errorGuardado
+    } catch (e) {
+      // Error manejado en errorGuardado. Si el servidor rechazó una fecha (H04), el mensaje va junto al
+      // campo y se pasa a la pestaña donde está.
+      const errores = erroresDeFechas(e);
+      if (errores.length > 0) {
+        // Primero se monta la pestaña (si el error se pone antes, el campo lo pierde al registrarse).
+        flushSync(() => setTabActiva('viaje'));
+        for (const { campo, mensaje } of errores) form.setError(campo, { type: 'server', message: mensaje }, { shouldFocus: true });
+      }
     }
   };
 
