@@ -86,8 +86,11 @@ E2E_NAVEGADORES=chromium npm run e2e   # solo Chromium, como el CI
 - `test.use({ semillaPorPrueba: true })` reinicia la base antes de cada prueba del archivo (no solo al empezarlo):
   para pruebas que dejan estado que choca con la siguiente, como viajes abiertos o cuentas bloqueadas.
 - **WebKit necesita la pantalla del Mac desbloqueada.** Con la pantalla bloqueada, los clics de WebKit fallan con
-  "`<html>` intercepts pointer events" aunque la página esté bien. Chromium y el proyecto `api` sí corren.
-  `npm run e2e` y los `e2e:webkit-*` usan `caffeinate -d` en macOS para que no se apague.
+  "`<html>` intercepts pointer events" aunque la página esté bien. Si la pantalla se suspende, también Chromium
+  pierde la red (`net::ERR_NETWORK_IO_SUSPENDED`) y la corrida se cuelga. Por eso `npm run e2e` y todos los
+  `e2e:*` de un proyecto corren, en macOS, con `caffeinate -dis`: `-d` mantiene la pantalla encendida, `-i`
+  impide el reposo por inactividad y `-s` el reposo del sistema (solo con el cargador conectado). Con la tapa
+  cerrada el Mac se duerme igual: corre las E2E con la tapa abierta y, mejor, con el cargador.
 - Cada corrida (un proyecto, o una parte de WebKit) se corta a los 4,5 minutos (`globalTimeout`; 12 en el CI).
 
 ## CI
