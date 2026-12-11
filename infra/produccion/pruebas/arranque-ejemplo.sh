@@ -19,24 +19,34 @@ arrancar() {
   local -A entorno=([ASPNETCORE_ENVIRONMENT]=Production [AllowedHosts]=localhost [POSTGRES_DB]=logistica_db
     [AzureDocumentIntelligence__Endpoint]=https://azure-de-prueba.invalid/ [Empresa__Nit]=999999999)
   for v in "$@"; do entorno[${v%%=*}]="${v#*=}"; done
-  local args=(--rm --network logistica_interna --read-only --tmpfs /tmp)
+  local nombre="logistica-prueba-arranque-$$"
+  local args=(-d --name "$nombre" --network logistica_interna --read-only --tmpfs /tmp)
   for k in "${!entorno[@]}"; do args+=(-e "$k=${entorno[$k]}"); done
   for s in db_app_password azure_api_key; do
     if [[ -f "$secretos/$s" ]]; then args+=(-v "$secretos/$s:/run/secrets/$s:ro"); fi
   done
-  local salida codigo=0
-  local inicio=$SECONDS
-  salida="$(timeout 90 docker run "${args[@]}" "$IMAGEN" 2>&1 </dev/null)" || codigo=$?
-  echo "    ($(( SECONDS - inicio )) s, código $codigo)"
-  if (( codigo == 0 || codigo == 124 )); then
-    printf '  \033[31mFALLA\033[0m %s: la API arrancó (código %s)\n' "$descripcion" "$codigo" >&2
-    fallas=$((fallas + 1))
-  elif ! grep -qF "$esperado" <<<"$salida"; then
-    printf '  \033[31mFALLA\033[0m %s: terminó (código %s) pero sin «%s»\n' "$descripcion" "$codigo" "$esperado" >&2
+  docker rm -f "$nombre" >/dev/null 2>&1 || true
+  docker run "${args[@]}" "$IMAGEN" >/dev/null
+  # Se niega a arrancar = escribe el motivo en el log y nunca responde en /health/ready. Se espera hasta 60 s
+  # a que diga el motivo; luego se comprueba que no esté sirviendo (healthcheck de la imagen).
+  local estado="" salida="" i
+  for (( i = 0; i < 60; i++ )); do
+    salida="$(docker logs "$nombre" 2>&1)"
+    estado="$(docker inspect -f '{{.State.Status}}' "$nombre")"
+    grep -qF "$esperado" <<<"$salida" && break
+    [[ "$estado" == exited ]] && break
+    sleep 1
+  done
+  local sirve=no codigo
+  if [[ "$estado" == running ]] && docker exec "$nombre" logistica-healthcheck >/dev/null 2>&1; then sirve=si; fi
+  codigo="$(docker inspect -f '{{.State.ExitCode}}' "$nombre")"
+  docker rm -f "$nombre" >/dev/null 2>&1 || true
+  if [[ "$sirve" == si ]] || ! grep -qF "$esperado" <<<"$salida"; then
+    printf '  \033[31mFALLA\033[0m %s: estado=%s, responde=%s, sin «%s» en el log\n' "$descripcion" "$estado" "$sirve" "$esperado" >&2
     tail -n 5 <<<"$salida" >&2
     fallas=$((fallas + 1))
   else
-    ok "$descripcion → se niega a arrancar (código $codigo): «$esperado»"
+    ok "$descripcion → se niega a arrancar ($estado, código $codigo): «$esperado»"
   fi
 }
 
