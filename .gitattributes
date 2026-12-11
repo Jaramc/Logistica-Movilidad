@@ -1,0 +1,11 @@
+# Archivos que se ejecutan o se leen en Linux (servidor, contenedores, WSL): siempre con LF, aunque el
+# repositorio se clone en Windows con core.autocrlf=true. Un script con CRLF falla con "bad interpreter".
+*.sh            text eol=lf
+*.sql           text eol=lf
+Caddyfile       text eol=lf
+Dockerfile      text eol=lf
+*.Dockerfile    text eol=lf
+*.service       text eol=lf
+*.timer         text eol=lf
+*.conf.example  text eol=lf
+.env.example    text eol=lf

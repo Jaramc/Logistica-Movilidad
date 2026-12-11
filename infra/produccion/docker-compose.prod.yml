@@ -1,0 +1,220 @@
+# Producción (un solo servidor). Paso a paso en docs/despliegue.md.
+#
+#   cd infra/produccion
+#   docker compose -f docker-compose.prod.yml --env-file .env up -d
+#
+# - Solo Caddy publica puertos (80 y 443). PostgreSQL y la API no se publican.
+# - Red "interna" (sin salida a internet): PostgreSQL y la API. Red "frontal": Caddy y la API (la API la
+#   usa también para salir a Azure y a SharePoint). PostgreSQL no está en la frontal: Caddy no lo alcanza.
+# - Los secretos son archivos fuera del repositorio, en SECRETOS_DIR (por defecto /etc/logistica/secretos),
+#   montados como Docker secrets en /run/secrets. Nunca van en este archivo, en .env ni en las imágenes.
+# - El docker-compose.yml de la raíz es solo de desarrollo.
+
+name: logistica
+
+x-logs: &logs
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    <<: *logs
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-logistica_db}
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --encoding=UTF8 --locale=C.UTF-8"
+    secrets:
+      - postgres_password
+      - db_owner_password
+      - db_app_password
+    volumes:
+      - postgres_datos:/var/lib/postgresql/data
+      # Primera inicialización: crea los dos roles con contraseñas de los secretos.
+      - ./postgres/10-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+      - ../../docs/db/01_roles_permisos_minimos.sql:/opt/logistica/01_roles_permisos_minimos.sql:ro
+    networks:
+      - interna
+    shm_size: 256mb
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: 1536M
+
+  api:
+    image: logistica-api:${VERSION:-local}
+    build:
+      context: ../..
+      dockerfile: LogisticaBackend/Dockerfile
+      target: api
+    restart: unless-stopped
+    <<: *logs
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      AllowedHosts: ${DOMINIO:?Defina DOMINIO en .env}
+      POSTGRES_DB: ${POSTGRES_DB:-logistica_db}
+      # Caddy tiene IP fija en la red frontal: es el único proxy en el que la API confía.
+      Proxy__ProxiesConocidos__0: ${CADDY_IP:-172.30.10.10}
+      AzureDocumentIntelligence__Endpoint: ${AZURE_ENDPOINT:?Defina AZURE_ENDPOINT en .env}
+      AzureDocumentIntelligence__ModelId: ${AZURE_MODEL_ID:-planillas-gastos-v1}
+      Empresa__Nit: ${EMPRESA_NIT:?Defina EMPRESA_NIT en .env}
+      Seguridad__Emisor2fa: ${EMISOR_2FA:-Logistica LM}
+      # Primer administrador (SECURITY.md §2). La contraseña es el secreto admin_inicial_password.
+      ADMIN_INICIAL_EMAIL: ${ADMIN_INICIAL_EMAIL:-}
+      SharePoint__Habilitado: ${SHAREPOINT_HABILITADO:-false}
+      SharePoint__TenantId: ${SHAREPOINT_TENANT_ID:-}
+      SharePoint__ClientId: ${SHAREPOINT_CLIENT_ID:-}
+      SharePoint__CertificadoRuta: /run/secrets/sharepoint_pfx
+      SharePoint__SitioId: ${SHAREPOINT_SITIO_ID:-}
+      SharePoint__SitioUrl: ${SHAREPOINT_SITIO_URL:-}
+      SharePoint__Listas__Placas: ${SHAREPOINT_LISTA_PLACAS:-}
+      SharePoint__Listas__Viajes: ${SHAREPOINT_LISTA_VIAJES:-}
+      SharePoint__Listas__Soportes: ${SHAREPOINT_LISTA_SOPORTES:-}
+      SharePoint__Listas__Perfiles: ${SHAREPOINT_LISTA_PERFILES:-}
+      SharePoint__Listas__Reportes: ${SHAREPOINT_LISTA_REPORTES:-}
+      Logging__LogLevel__Default: Information
+      Logging__LogLevel__Microsoft.AspNetCore: Warning
+      Logging__LogLevel__Microsoft.EntityFrameworkCore: Warning
+      Logging__Console__FormatterName: json
+    secrets:
+      - db_app_password
+      - azure_api_key
+      - sharepoint_pfx
+      - sharepoint_pfx_password
+      - admin_inicial_password
+    volumes:
+      - almacen:/var/lib/logistica/almacen
+      - dp_claves:/var/lib/logistica/dp-keys
+    networks:
+      - interna
+      - frontal
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # El healthcheck está en la imagen (logistica-healthcheck: GET /health/ready).
+    deploy:
+      resources:
+        limits:
+          memory: 2560M
+
+  caddy:
+    image: logistica-caddy:${VERSION:-local}
+    build:
+      context: ../..
+      dockerfile: infra/produccion/caddy/Dockerfile
+    restart: unless-stopped
+    <<: *logs
+    depends_on:
+      api:
+        condition: service_started
+    environment:
+      DOMINIO: ${DOMINIO:?Defina DOMINIO en .env}
+      ACME_EMAIL: ${ACME_EMAIL:?Defina ACME_EMAIL en .env}
+    ports:
+      # En el servidor 80 y 443. Las pruebas locales usan otros (PUERTO_HTTP/PUERTO_HTTPS).
+      - "${PUERTO_HTTP:-80}:80"
+      - "${PUERTO_HTTPS:-443}:443"
+      - "${PUERTO_HTTPS:-443}:443/udp"
+    volumes:
+      - caddy_datos:/data
+      - caddy_config:/config
+    networks:
+      frontal:
+        ipv4_address: ${CADDY_IP:-172.30.10.10}
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  # Migraciones: solo a mano (infra/produccion/migrar.sh). Nunca arranca con "up".
+  migraciones:
+    image: logistica-migraciones:${VERSION:-local}
+    build:
+      context: ../..
+      dockerfile: LogisticaBackend/Dockerfile
+      target: migraciones
+    profiles: ["herramientas"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-logistica_db}
+    secrets:
+      - db_owner_password
+    networks:
+      - interna
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,exec
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  interna:
+    internal: true
+  frontal:
+    ipam:
+      config:
+        - subnet: ${RED_FRONTAL_SUBNET:-172.30.10.0/24}
+
+# Nombres fijos: los scripts de respaldo y restauración los usan.
+volumes:
+  postgres_datos:
+    name: logistica_postgres_datos
+  almacen:
+    name: logistica_almacen
+  dp_claves:
+    name: logistica_dp_claves
+  caddy_datos:
+    name: logistica_caddy_datos
+  caddy_config:
+    name: logistica_caddy_config
+
+secrets:
+  postgres_password:
+    file: ${SECRETOS_DIR:-/etc/logistica/secretos}/postgres_password
+  db_owner_password:
+    file: ${SECRETOS_DIR:-/etc/logistica/secretos}/db_owner_password
+  db_app_password:
+    file: ${SECRETOS_DIR:-/etc/logistica/secretos}/db_app_password
+  azure_api_key:
+    file: ${SECRETOS_DIR:-/etc/logistica/secretos}/azure_api_key
+  sharepoint_pfx:
+    file: ${SECRETOS_DIR:-/etc/logistica/secretos}/sharepoint.pfx
+  sharepoint_pfx_password:
+    file: ${SECRETOS_DIR:-/etc/logistica/secretos}/sharepoint_pfx_password
+  admin_inicial_password:
+    file: ${SECRETOS_DIR:-/etc/logistica/secretos}/admin_inicial_password

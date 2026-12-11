@@ -1,0 +1,88 @@
+# Caddy de producción: HTTPS automático, frontend (SPA) y proxy de /api hacia la API.
+# DOMINIO y ACME_EMAIL llegan por variables de entorno (infra/produccion/.env). Con DOMINIO=localhost
+# Caddy usa su CA interna en vez de Let's Encrypt (pruebas locales).
+{
+	email {$ACME_EMAIL}
+}
+
+# Encabezados del frontend: los de SECURITY.md §4, sin cambios. La API manda los suyos (CSP
+# "default-src 'none'"), por eso este bloque no se aplica a /api.
+(encabezados_frontend) {
+	header {
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; font-src 'self'; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+}
+
+# HTTP → HTTPS. Explícito para quitar también aquí el encabezado Server. Caddy sigue atendiendo en el
+# puerto 80 el desafío HTTP-01 de Let's Encrypt antes de llegar a este bloque.
+http://{$DOMINIO} {
+	header -Server
+	redir https://{host}{uri} 308
+}
+
+{$DOMINIO} {
+	# Sin el encabezado Server en ninguna respuesta (tampoco en las de /api ni en los errores).
+	header -Server
+
+	# Almacen:TamanoMaximoBytes es 15 MB; la API pone sus propios topes (1 MB y 10 MB). Margen: 20 MB.
+	request_body {
+		max_size 20MB
+	}
+
+	encode zstd gzip
+
+	# Logs de acceso a stdout en JSON. Sin cookies, sin Authorization ni el token antiforgery, y sin
+	# las cookies que devuelve la API.
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>headers>Cookie delete
+				request>headers>Authorization delete
+				request>headers>Proxy-Authorization delete
+				request>headers>X-Xsrf-Token delete
+				resp_headers>Set-Cookie delete
+			}
+		}
+	}
+
+	# API: Caddy agrega X-Forwarded-For y X-Forwarded-Proto. La API solo les cree a la IP fija de
+	# Caddy (Proxy:ProxiesConocidos).
+	handle /api/* {
+		reverse_proxy api:8080
+		# La API manda su HSTS (salvo cuando el host es localhost). "?" = solo si no vino: no se pisa el suyo.
+		header ?Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	}
+
+	# Archivos con hash en el nombre: caché larga. Si no existe, 404 (no el index.html).
+	handle /assets/* {
+		import encabezados_frontend
+		header Cache-Control "public, max-age=31536000, immutable"
+		root * /srv
+		file_server
+	}
+
+	# Errores que genera Caddy (404 de /assets, 502 si la API no responde, 413…): el "header -Server" de
+	# arriba no llega a esta ruta, así que se repite aquí, con los encabezados del frontend.
+	handle_errors {
+		import encabezados_frontend
+		header Cache-Control "no-store"
+		respond "{err.status_code} {err.status_text}"
+	}
+
+	# Todo lo demás: la SPA, con index.html para las rutas del cliente.
+	handle {
+		import encabezados_frontend
+		header Cache-Control "no-cache"
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

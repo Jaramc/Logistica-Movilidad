@@ -1,0 +1,26 @@
+# Configuración del respaldo diario. Cópiela a /etc/logistica/respaldo.conf (root, permisos 600).
+
+# Carpeta del repositorio donde está docker-compose.prod.yml (y su .env).
+COMPOSE_DIR=/opt/logistica/infra/produccion
+
+# Respaldos cifrados locales (se conservan RETENCION_LOCAL).
+LOCAL_DIR=/var/backups/logistica
+RETENCION_LOCAL=7
+
+# Llaves PÚBLICAS de age (una por línea, empiezan por age1). La privada NO va en el servidor:
+# guárdela en el gestor de contraseñas de la empresa y en una copia fuera de línea.
+AGE_DESTINATARIOS=/etc/logistica/respaldo-destinatarios.txt
+
+# Destino remoto de rclone (remoto:carpeta). Vacío = solo local. Ver docs/despliegue.md, paso 9.
+# Biblioteca de documentos de SharePoint / OneDrive de la empresa:
+RCLONE_DESTINO=m365:Respaldos/logistica
+# Alternativa si la empresa no permite usar M365 para esto (Contabo Object Storage, compatible con S3):
+# RCLONE_DESTINO=contabo:logistica-respaldos
+RETENCION_DIARIAS=30
+RETENCION_MENSUALES=12
+
+# Archivo de configuración de rclone (lo crea "rclone config").
+RCLONE_CONFIG=/root/.config/rclone/rclone.conf
+export RCLONE_CONFIG
+
+POSTGRES_DB=logistica_db

@@ -98,8 +98,9 @@ Ordenados por severidad y, dentro de cada una, por ID.
 
 ## Pendientes fuera de esta rama
 
-- **Caddyfile de producción.** Crearlo con los encabezados de seguridad (los de SECURITY.md, sección 4) y repetir contra
-  él las pruebas de encabezados: hoy solo se prueban los de la API, y la CSP del frontend se simula en el navegador.
+- ~~**Caddyfile de producción.**~~ Hecho en `infra/produccion/Caddyfile` (rama `infra/despliegue-produccion`). Las pruebas
+  de encabezados contra Caddy están en `infra/produccion/pruebas/encabezados.sh` y corren en el CI (job *Imágenes de
+  producción*). La CSP del frontend en el E2E se sigue simulando en el navegador.
 - **NIT de los fixtures (PR aparte, al terminar esta rama, sin reescribir el historial).** Hay que reemplazar por uno
   ficticio el NIT de la empresa que aparece en `LogisticaBackend.Tests/Fixtures/planilla_real_01.azure.json`,
   `LogisticaBackend.Tests/LectorPlanillaTests.cs` y `docs/ocr/planilla_real_01.campos.json`.

@@ -1,0 +1,15 @@
+[Unit]
+Description=Respaldo cifrado de Logística & Movilidad (base, almacén y llaves de Data Protection)
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/logistica/infra/produccion/respaldo/respaldo.sh
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+# /tmp y /var/tmp propios y vacíos: el volcado sin cifrar no queda a la vista de otros procesos.
+# Sin ProtectHome: rclone renueva el token de M365 y reescribe /root/.config/rclone/rclone.conf.
+PrivateTmp=true
+NoNewPrivileges=true
