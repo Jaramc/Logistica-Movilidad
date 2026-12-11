@@ -1,0 +1,26 @@
+# Contexto de construcción de las imágenes de producción (raíz del repositorio).
+# Lista blanca: solo entra lo que las imágenes necesitan. Nada de secretos locales, node_modules ni bin/obj.
+*
+!LogisticaBackend/
+!LogisticaFrontend/
+!infra/produccion/api/
+!infra/produccion/caddy/
+!infra/produccion/Caddyfile
+
+# Dentro de lo permitido, fuera lo generado y lo local.
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+**/coverage/
+**/.vs/
+**/*.user
+**/.env
+**/.env.*
+# Configuración local con secretos (user-secrets aparte): nunca dentro de una imagen.
+**/appsettings*.json
+!LogisticaBackend/appsettings.example.json
+**/*.pfx
+**/*.pem
+**/*.key
+**/Properties/launchSettings.json
