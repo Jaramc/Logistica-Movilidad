@@ -1,0 +1,12 @@
+[Unit]
+Description=Respaldo diario de Logística & Movilidad
+
+[Timer]
+# 02:30 hora de Colombia (el servidor está en America/Bogota). Si el servidor estaba apagado a esa hora,
+# corre al encender (Persistent).
+OnCalendar=*-*-* 02:30:00
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
