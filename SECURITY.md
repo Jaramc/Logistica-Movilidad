@@ -164,7 +164,7 @@ Ese administrador entra con su contraseña, configura el 2FA y reinicia el 2FA d
 
 ## 4. CSP recomendada para Caddy (frontend)
 
-La API ya envía su propia CSP (`default-src 'none'; frame-ancestors 'none'`), porque solo devuelve JSON o archivos. El frontend (los archivos estáticos que sirve Caddy) debe llevar esta otra:
+La API ya envía su propia CSP (`default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`, en `EncabezadosSeguridad.cs`), porque solo devuelve JSON o archivos. Caddy no la toca. El frontend (los archivos estáticos que sirve Caddy) debe llevar esta otra:
 
 ```caddy
 header {
@@ -177,6 +177,8 @@ header {
     -Server
 }
 ```
+
+Está aplicada en [`infra/produccion/Caddyfile`](infra/produccion/Caddyfile) y la verifica `infra/produccion/pruebas/encabezados.sh`.
 
 Se revisó que la app **no necesita `unsafe-inline` ni `unsafe-eval`**:
 
@@ -203,7 +205,7 @@ Se revisó que la app **no necesita `unsafe-inline` ni `unsafe-eval`**:
 - **Almacenamiento de soportes:** hoy los archivos del OCR no se guardan. Falta definir dónde (volumen cifrado o almacenamiento de objetos), con nombres aleatorios, sin ejecución, con antivirus y con retención.
 - **Modelo `Gasto` por factura:** cada gasto con su soporte, NIT del proveedor, número de factura y detección de duplicados (la misma factura en dos planillas), que es el vector principal de los gastos inflados.
 - **Flujo de aprobación completo:** hoy guardar = aprobar. Falta separar quien registra de quien aprueba (cuatro ojos), con estados Pendiente → Revisada → Aprobada/Rechazada y motivo.
-- **Despliegue:** Dockerfile, Caddy, volúmenes (PostgreSQL, llaves de Data Protection), backups probados y CI/CD.
+- ~~**Despliegue:**~~ hecho en `infra/produccion/` y [docs/despliegue.md](docs/despliegue.md): imágenes, Caddy, volúmenes, respaldos cifrados probados y construcción de imágenes en el CI. Falta el CD (hoy se actualiza a mano con `actualizar.sh`).
 - **Fórmula contable a confirmar:** en el Excel 2025, `SALDO DE VIAJE = TRASLADO − TOTAL GASTOS − BÁSICO`. El código usa `TotalGastos − Anticipo` con los campos `Flete` y `Anticipo`. Hay que confirmar la equivalencia con contabilidad antes de importar el histórico.
 - **Saldo anterior y planillas fuera de orden:** se toma la última planilla del conductor por fecha final. Si se registra un viaje más antiguo después de otros más recientes, la cadena de saldos queda inconsistente. Falta definir la regla (rechazar, o recalcular la cadena con auditoría).
 - **Identificación del conductor:** hoy por nombre normalizado. Lo correcto es una entidad `Conductor` con documento, necesaria también para la app móvil.
