@@ -37,6 +37,16 @@ describe('Presencia', () => {
     expect(screen.getByText('Otro').closest('[inert]')).toBeNull();
   });
 
+  it('reabierto mientras salía, el formulario empieza de nuevo: no conserva lo escrito', () => {
+    movimiento(false);
+    const formulario = (abierto: boolean) => <Presencia abierto={abierto}>{abierto && <input aria-label="Valor" defaultValue="120000" />}</Presencia>;
+    const { rerender } = render(formulario(true));
+    fireEvent.change(screen.getByLabelText('Valor'), { target: { value: '100000' } });
+    rerender(formulario(false));
+    rerender(formulario(true));
+    expect(screen.getByLabelText('Valor')).toHaveValue('120000');
+  });
+
   it('con movimiento reducido se quita de una vez', () => {
     movimiento(true);
     const { rerender } = render(panel('Guardar'));

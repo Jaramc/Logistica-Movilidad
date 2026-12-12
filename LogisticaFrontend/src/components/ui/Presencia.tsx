@@ -17,7 +17,16 @@ class Conservar extends Component<{ saliendo: boolean; children: ReactNode }> {
  */
 export function Presencia({ abierto, children, className = '' }: { abierto: boolean; children: ReactNode; className?: string }) {
   const [montado, setMontado] = useState(abierto);
-  if (abierto && !montado) setMontado(true);
+  const [previo, setPrevio] = useState(abierto);
+  // Cada apertura monta el contenido de nuevo: un formulario reabierto mientras salía no conserva lo escrito.
+  const [apertura, setApertura] = useState(0);
+  if (abierto !== previo) {
+    setPrevio(abierto);
+    if (abierto) {
+      setMontado(true);
+      setApertura(apertura + 1);
+    }
+  }
   if (!abierto && montado && sinMovimiento()) setMontado(false);
 
   useEffect(() => {
@@ -28,7 +37,7 @@ export function Presencia({ abierto, children, className = '' }: { abierto: bool
 
   if (!abierto && !montado) return null;
   return (
-    <div className={`${abierto ? 'animate-aparecer' : 'animate-salir'} ${className}`} inert={!abierto}>
+    <div key={apertura} className={`${abierto ? 'animate-aparecer' : 'animate-salir'} ${className}`} inert={!abierto}>
       <Conservar saliendo={!abierto}>{children}</Conservar>
     </div>
   );
