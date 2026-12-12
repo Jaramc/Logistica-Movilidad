@@ -12,6 +12,9 @@ public static class AccionesAuditoria
     public const string CuentaBloqueada = "CuentaBloqueada";
     public const string SegundoFactorExitoso = "SegundoFactorExitoso";
     public const string SegundoFactorFallido = "SegundoFactorFallido";
+    /// <summary>Entró solo con la contraseña porque el equipo estaba recordado.</summary>
+    public const string SegundoFactorOmitido = "SegundoFactorOmitido";
+    public const string EquipoOlvidado = "EquipoOlvidado";
     public const string Logout = "Logout";
     public const string CambioPassword = "CambioPassword";
     public const string DosFactoresConfigurado = "DosFactoresConfigurado";

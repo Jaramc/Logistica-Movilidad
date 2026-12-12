@@ -14,6 +14,9 @@ public class SeguridadOptions
     /// <summary>Cada cuánto se revalida el security stamp contra la base de datos (máximo 5 minutos).</summary>
     public TimeSpan IntervaloValidacionSesion { get; set; } = TimeSpan.FromMinutes(5);
 
+    /// <summary>Días que un equipo recordado no vuelve a pedir el código del 2FA (1 a 90). La contraseña se pide siempre.</summary>
+    public int DiasRecordarEquipo { get; set; } = 30;
+
     /// <summary>Nombre que muestra la app autenticadora junto a la cuenta.</summary>
     public string Emisor2fa { get; set; } = "Logistica LM";
 

@@ -115,17 +115,25 @@ public class AuthController : ControllerBase
         {
             await _auditoria.RegistrarAparteAsync(AccionesAuditoria.LoginExitoso, true, usuario.Id, "Usuario", usuario.Id.ToString(),
                 new { paso = "password", requiere2fa = true });
-            return Ok(new LoginRespuestaDto(Requiere2fa: true));
+            return Ok(new LoginRespuestaDto(Requiere2fa: true, _seguridad.DiasRecordarEquipo));
         }
 
         if (resultado.Succeeded)
         {
-            // Solo ocurre si el usuario aún no tiene 2FA: la sesión queda limitada a configurarlo.
+            // Con 2FA activo solo se llega aquí desde un equipo recordado: la sesión es completa.
+            // Sin 2FA, la sesión queda limitada a configurarlo.
+            var equipoRecordado = usuario.TwoFactorEnabled;
             await RegistrarAccesoAsync(usuario);
             await RenovarTokenCsrfAsync(usuario);
             await _auditoria.RegistrarAparteAsync(AccionesAuditoria.LoginExitoso, true, usuario.Id, "Usuario", usuario.Id.ToString(),
-                new { paso = "password", requiere2fa = false, sesionLimitada = true });
-            return Ok(new LoginRespuestaDto(Requiere2fa: false));
+                new { paso = "password", requiere2fa = false, sesionLimitada = !equipoRecordado });
+            if (equipoRecordado)
+            {
+                _logger.LogInformation("Usuario {UsuarioId} entró sin código: equipo recordado.", usuario.Id);
+                await _auditoria.RegistrarAparteAsync(AccionesAuditoria.SegundoFactorOmitido, true, usuario.Id, "Usuario", usuario.Id.ToString(),
+                    new { motivo = "equipo_recordado" });
+            }
+            return Ok(new LoginRespuestaDto(Requiere2fa: false, _seguridad.DiasRecordarEquipo));
         }
 
         if (resultado.IsLockedOut || resultado.IsNotAllowed)
@@ -141,13 +149,13 @@ public class AuthController : ControllerBase
         return LoginFallido();
     }
 
-    /// <summary>Segundo paso con el código de la app autenticadora.</summary>
+    /// <summary>Segundo paso con el código de la app autenticadora. Opcionalmente recuerda este navegador.</summary>
     [HttpPost("login-2fa")]
     [EnableRateLimiting(LimitesPeticiones.PoliticaLogin)]
     [AllowAnonymous]
     [ProducesResponseType(typeof(UsuarioActualDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
-    public async Task<IActionResult> Login2fa([FromBody] CodigoDto dto)
+    public async Task<IActionResult> Login2fa([FromBody] Login2faDto dto)
     {
         var usuario = await _signInManager.GetTwoFactorAuthenticationUserAsync();
         if (usuario is null)
@@ -161,8 +169,8 @@ public class AuthController : ControllerBase
 
         var bloqueadoAntes = await _userManager.IsLockedOutAsync(usuario);
         var codigo = NormalizarCodigoTotp(dto.Codigo);
-        var resultado = await _signInManager.TwoFactorAuthenticatorSignInAsync(codigo, isPersistent: false, rememberClient: false);
-        return await ResultadoSegundoFactorAsync(usuario, resultado, "totp", bloqueadoAntes);
+        var resultado = await _signInManager.TwoFactorAuthenticatorSignInAsync(codigo, isPersistent: false, rememberClient: dto.RecordarEquipo);
+        return await ResultadoSegundoFactorAsync(usuario, resultado, "totp", bloqueadoAntes, dto.RecordarEquipo);
     }
 
     /// <summary>Segundo paso con un código de recuperación (cada código sirve una sola vez).</summary>
@@ -202,6 +210,21 @@ public class AuthController : ControllerBase
         return NoContent();
     }
 
+    /// <summary>
+    /// Este navegador vuelve a pedir el código en el próximo inicio de sesión. La sesión actual sigue abierta.
+    /// Cerrar sesión no lo hace a propósito: el recuerdo es del equipo, no de la sesión.
+    /// </summary>
+    [HttpPost("olvidar-equipo")]
+    [Authorize(Policy = Politicas.SesionIniciada)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> OlvidarEquipo()
+    {
+        var id = IdActual();
+        await _signInManager.ForgetTwoFactorClientAsync();
+        await _auditoria.RegistrarAparteAsync(AccionesAuditoria.EquipoOlvidado, true, id, "Usuario", id?.ToString());
+        return NoContent();
+    }
+
     [HttpGet("me")]
     [Authorize(Policy = Politicas.SesionIniciada)]
     [ProducesResponseType(typeof(UsuarioActualDto), StatusCodes.Status200OK)]
@@ -213,7 +236,8 @@ public class AuthController : ControllerBase
             await _signInManager.SignOutAsync();
             return Unauthorized();
         }
-        return Ok(await CrearUsuarioActualAsync(usuario, User.HasClaim(ClaimsSeguridad.Amr, ClaimsSeguridad.AmrMfa)));
+        return Ok(await CrearUsuarioActualAsync(usuario, User.HasClaim(ClaimsSeguridad.Amr, ClaimsSeguridad.AmrMfa),
+            await _signInManager.IsTwoFactorClientRememberedAsync(usuario)));
     }
 
     [HttpPost("cambiar-password")]
@@ -348,7 +372,8 @@ public class AuthController : ControllerBase
     // ---------------------------------------------------------------- auxiliares
 
     private async Task<IActionResult> ResultadoSegundoFactorAsync(
-        Usuario usuario, Microsoft.AspNetCore.Identity.SignInResult resultado, string metodo, bool bloqueadoAntes)
+        Usuario usuario, Microsoft.AspNetCore.Identity.SignInResult resultado, string metodo, bool bloqueadoAntes,
+        bool recordarEquipo = false)
     {
         if (resultado.Succeeded)
         {
@@ -356,8 +381,9 @@ public class AuthController : ControllerBase
             await RenovarTokenCsrfAsync(usuario);
             int? restantes = metodo == "recuperacion" ? await _userManager.CountRecoveryCodesAsync(usuario) : null;
             await _auditoria.RegistrarAparteAsync(AccionesAuditoria.SegundoFactorExitoso, true, usuario.Id, "Usuario", usuario.Id.ToString(),
-                new { metodo, codigosRecuperacionRestantes = restantes });
-            return Ok(await CrearUsuarioActualAsync(usuario, sesionConMfa: true));
+                new { metodo, codigosRecuperacionRestantes = restantes, equipoRecordadoDias = recordarEquipo ? _seguridad.DiasRecordarEquipo : (int?)null });
+            return Ok(await CrearUsuarioActualAsync(usuario, sesionConMfa: true,
+                recordarEquipo || await _signInManager.IsTwoFactorClientRememberedAsync(usuario)));
         }
 
         _logger.LogInformation("Segundo factor ({Metodo}) fallido para el usuario {UsuarioId}. Bloqueado: {Bloqueado}.",
@@ -403,11 +429,11 @@ public class AuthController : ControllerBase
         await _userManager.UpdateAsync(usuario);
     }
 
-    private async Task<UsuarioActualDto> CrearUsuarioActualAsync(Usuario usuario, bool sesionConMfa)
+    private async Task<UsuarioActualDto> CrearUsuarioActualAsync(Usuario usuario, bool sesionConMfa, bool equipoRecordado)
     {
         var roles = (await _userManager.GetRolesAsync(usuario)).ToList();
         return new UsuarioActualDto(usuario.Id, usuario.Email!, usuario.NombreCompleto, roles,
-            usuario.TwoFactorEnabled, sesionConMfa, usuario.DebeCambiarPassword);
+            usuario.TwoFactorEnabled, sesionConMfa, usuario.DebeCambiarPassword, equipoRecordado);
     }
 
     private ObjectResult LimiteExcedido(int segundos)

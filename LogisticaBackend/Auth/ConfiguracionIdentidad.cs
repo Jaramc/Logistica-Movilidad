@@ -16,6 +16,8 @@ public static class ConfiguracionIdentidad
 {
     public const string NombreCookieSesion = "__Host-logistica";
     public const string NombreCookie2fa = "__Host-logistica-2fa";
+    /// <summary>Equipo recordado: evita el código del 2FA, nunca la contraseña.</summary>
+    public const string NombreCookieRecordar = "__Host-logistica-recordar";
     public const string NombreProveedorTotp = "LogisticaTotp";
 
     public static IServiceCollection AddIdentidadLogistica(this IServiceCollection services, IConfiguration configuration)
@@ -26,6 +28,8 @@ public static class ConfiguracionIdentidad
                 "Seguridad:IntervaloValidacionSesion no puede superar 5 minutos.")
             .Validate(s => s.InactividadSesion > TimeSpan.Zero && s.DuracionMaximaSesion >= s.InactividadSesion,
                 "Seguridad: la duración máxima de sesión debe ser mayor o igual a la inactividad.")
+            .Validate(s => s.DiasRecordarEquipo is >= 1 and <= 90,
+                "Seguridad:DiasRecordarEquipo debe estar entre 1 y 90.")
             .ValidateOnStart();
         var rutaClaves = configuration[$"{SeguridadOptions.SectionName}:{nameof(SeguridadOptions.RutaClavesDataProtection)}"];
 
@@ -55,6 +59,7 @@ public static class ConfiguracionIdentidad
             })
             .AddEntityFrameworkStores<AppDbContext>()
             .AddUserStore<UsuarioStore>()
+            .AddSignInManager<LogisticaSignInManager>()
             .AddClaimsPrincipalFactory<UsuarioClaimsPrincipalFactory>()
             .AddErrorDescriber<IdentityErrorDescriberEs>()
             .AddPasswordValidator<PasswordProhibidaValidator>()
@@ -137,8 +142,15 @@ public static class ConfiguracionIdentidad
             ConfigurarCookieSegura(o.Cookie, NombreCookie2fa);
             o.ExpireTimeSpan = TimeSpan.FromMinutes(5);
         });
-        services.Configure<CookieAuthenticationOptions>(IdentityConstants.TwoFactorRememberMeScheme, o =>
-            ConfigurarCookieSegura(o.Cookie, "__Host-logistica-recordar"));
+        services.AddOptions<CookieAuthenticationOptions>(IdentityConstants.TwoFactorRememberMeScheme)
+            .Configure<IOptions<SeguridadOptions>>((o, seg) =>
+        {
+            var vigencia = TimeSpan.FromDays(seg.Value.DiasRecordarEquipo);
+            ConfigurarCookieSegura(o.Cookie, NombreCookieRecordar);
+            o.ExpireTimeSpan = vigencia;
+            o.SlidingExpiration = false; // los días cuentan desde que se escribió el código, aunque se use a diario
+            o.Events.OnValidatePrincipal = ctx => ValidarEquipoRecordadoAsync(ctx, vigencia);
+        });
         services.Configure<CookieAuthenticationOptions>(IdentityConstants.ExternalScheme, o =>
             ConfigurarCookieSegura(o.Cookie, "__Host-logistica-externo"));
 
@@ -177,6 +189,23 @@ public static class ConfiguracionIdentidad
         }
         if (identidad.FindFirst(ClaimsSeguridad.IdSesion) is { } sobrante) identidad.RemoveClaim(sobrante);
         identidad.AddClaim(new Claim(ClaimsSeguridad.IdSesion, id.ToString()));
+    }
+
+    /// <summary>
+    /// Reemplaza el validador de Identity para esta cookie, por dos motivos: el suyo solo compara el security stamp
+    /// cada <c>IntervaloValidacionSesion</c> (cambiar la contraseña tardaría hasta 5 minutos en invalidar el recuerdo),
+    /// y al rechazarla cierra también la sesión abierta. Aquí se compara siempre y solo se descarta el recuerdo.
+    /// </summary>
+    private static async Task ValidarEquipoRecordadoAsync(CookieValidatePrincipalContext ctx, TimeSpan vigencia)
+    {
+        var servicios = ctx.HttpContext.RequestServices;
+        var ahora = servicios.GetRequiredService<TimeProvider>().GetUtcNow();
+        // También con la vigencia actual: si se reduce en la configuración, aplica a los equipos ya recordados.
+        var vigente = ctx.Properties.IssuedUtc is { } emitida && ahora - emitida < vigencia;
+        if (!vigente || await servicios.GetRequiredService<SignInManager<Usuario>>().ValidateTwoFactorSecurityStampAsync(ctx.Principal) is null)
+        {
+            ctx.RejectPrincipal();
+        }
     }
 
     private static void ConfigurarCookieSegura(CookieBuilder cookie, string nombre)
