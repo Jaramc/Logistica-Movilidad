@@ -1,10 +1,14 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FileText, AlertTriangle } from 'lucide-react';
+import { FileText, AlertTriangle, ReceiptText } from 'lucide-react';
 import { ApiError } from '../../api/types';
 import { Alert } from '../../components/ui/Alert';
+import { useAvisar } from '../../components/ui/avisosContext';
 import { Button } from '../../components/ui/Button';
+import { Contador } from '../../components/ui/Contador';
+import { Esqueleto, FilaVacia, Pastilla, type Tono } from '../../components/ui/Estados';
 import { MoneyInput } from '../../components/ui/MoneyInput';
+import { Presencia } from '../../components/ui/Presencia';
 import { formatCOP } from '../planillas/utils/money';
 import {
   aceptarSoporte,
@@ -30,7 +34,7 @@ const fechaHora = (iso: string | null) =>
 function Miniatura({ archivo }: { archivo: ArchivoSoporte }) {
   const esImagenWeb = archivo.contentType === 'image/jpeg' || archivo.contentType === 'image/png';
   return (
-    <a href={archivo.url} target="_blank" rel="noopener noreferrer" title={archivo.nombreArchivo} className="block">
+    <a href={archivo.url} target="_blank" rel="noopener noreferrer" title={archivo.nombreArchivo} className="block rounded-md transition-transform hover:scale-105">
       {esImagenWeb ? (
         <img
           src={archivo.url}
@@ -39,7 +43,7 @@ function Miniatura({ archivo }: { archivo: ArchivoSoporte }) {
           className={`h-14 w-14 rounded-md object-cover border ${archivo.original ? 'border-slate-200' : 'border-amber-400'}`}
         />
       ) : (
-        <span className="flex h-14 w-14 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-slate-500">
+        <span className="flex h-14 w-14 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-texto-suave">
           <FileText className="h-6 w-6" aria-label={`Archivo ${archivo.nombreArchivo}`} />
         </span>
       )}
@@ -47,12 +51,7 @@ function Miniatura({ archivo }: { archivo: ArchivoSoporte }) {
   );
 }
 
-const COLOR_ESTADO: Record<Soporte['estado'], string> = {
-  Recibido: 'bg-slate-100 text-slate-700',
-  Leido: 'bg-blue-50 text-blue-700',
-  Aceptado: 'bg-emerald-50 text-emerald-700',
-  Rechazado: 'bg-red-50 text-red-700',
-};
+const TONO_ESTADO: Record<Soporte['estado'], Tono> = { Recibido: 'neutro', Leido: 'azul', Aceptado: 'verde', Rechazado: 'rojo' };
 
 interface Props {
   viajeId: number;
@@ -65,16 +64,18 @@ interface Props {
 export function SoportesViaje({ viajeId, puedeRevisar, bloqueado }: Props) {
   const clave = ['viajes', 'soportes', viajeId];
   const queryClient = useQueryClient();
+  const avisar = useAvisar();
   const { data, isLoading, error } = useQuery({ queryKey: clave, queryFn: () => listarSoportesViaje(viajeId) });
   const [accion, setAccion] = useState<{ tipo: 'aceptar' | 'rechazar'; soporte: Soporte } | null>(null);
   const [errorAccion, setErrorAccion] = useState<string | null>(null);
 
   const terminar = () => {
+    avisar(accion?.tipo === 'rechazar' ? 'Rechazo guardado' : 'Soporte sumado al viaje');
     setAccion(null);
     void queryClient.invalidateQueries({ queryKey: clave });
   };
 
-  if (isLoading) return <p className="p-4 text-center text-slate-500">Cargando soportes…</p>;
+  if (isLoading) return <Esqueleto texto="Cargando soportes…" lineas={6} />;
   if (error || !data) return <Alert variant="error">{textoError(error)}</Alert>;
 
   const diferencia = data.totalPlanilla !== null ? data.totalAceptado - data.totalPlanilla : null;
@@ -82,22 +83,22 @@ export function SoportesViaje({ viajeId, puedeRevisar, bloqueado }: Props) {
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-3" data-testid="totales-soportes">
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <p className="text-xs uppercase text-slate-500">Σ soportes aceptados</p>
-          <p className="font-semibold font-mono">{formatCOP(data.totalAceptado)}</p>
+        <div className="tarjeta p-4">
+          <p className="text-xs uppercase text-texto-suave">Σ soportes aceptados</p>
+          <p className="font-semibold font-mono"><Contador valor={data.totalAceptado} /></p>
         </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <p className="text-xs uppercase text-slate-500">Total de la planilla</p>
+        <div className="tarjeta p-4">
+          <p className="text-xs uppercase text-texto-suave">Total de la planilla</p>
           <p className="font-semibold font-mono">{data.totalPlanilla !== null ? formatCOP(data.totalPlanilla) : 'Sin planilla'}</p>
         </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <p className="text-xs uppercase text-slate-500">Diferencia</p>
-          <p className={`font-semibold font-mono ${diferencia !== null && diferencia !== 0 ? 'text-amber-700' : ''}`}>
-            {diferencia !== null ? formatCOP(diferencia) : '—'}
+        <div className="tarjeta p-4">
+          <p className="text-xs uppercase text-texto-suave">Diferencia</p>
+          <p className={`font-semibold font-mono transition-colors ${diferencia !== null && diferencia !== 0 ? 'text-amber-700' : ''}`}>
+            {diferencia !== null ? <Contador valor={diferencia} /> : '—'}
           </p>
         </div>
       </div>
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-texto-suave">
         Solo informativo: en esta fase el saldo del viaje se sigue calculando con la planilla menos los traslados.
       </p>
 
@@ -107,19 +108,21 @@ export function SoportesViaje({ viajeId, puedeRevisar, bloqueado }: Props) {
         </Alert>
       )}
 
-      {accion && (
-        <DialogoRevision
+      <Presencia abierto={accion !== null}>
+        {accion && <DialogoRevision
+          // Uno por soporte: al pasar de uno a otro no arrastra el valor ni el motivo del anterior.
+          key={`${accion.tipo}-${accion.soporte.id}`}
           tipo={accion.tipo}
           soporte={accion.soporte}
           onCerrar={() => setAccion(null)}
           onHecho={terminar}
           onError={setErrorAccion}
-        />
-      )}
+        />}
+      </Presencia>
 
-      <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+      <div className="tarjeta overflow-x-auto">
         <table className="min-w-full text-xs">
-          <thead className="bg-slate-50 text-left uppercase text-slate-500">
+          <thead className="bg-slate-50 text-left uppercase text-texto-suave">
             <tr>
               <th className="px-3 py-2">Foto</th>
               <th className="px-3 py-2">Tipo</th>
@@ -131,13 +134,11 @@ export function SoportesViaje({ viajeId, puedeRevisar, bloqueado }: Props) {
               <th className="px-3 py-2" />
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="filas">
             {data.soportes.length === 0 && (
-              <tr>
-                <td colSpan={8} className="px-3 py-6 text-center text-slate-500">
-                  El conductor todavía no ha enviado soportes para este viaje.
-                </td>
-              </tr>
+              <FilaVacia columnas={8} icono={ReceiptText} titulo="El conductor todavía no ha enviado soportes para este viaje.">
+                Cuando los envíe desde la app, aparecerán aquí con su foto y el valor leído.
+              </FilaVacia>
             )}
             {data.soportes.map((s) => (
               <tr key={s.id} data-testid={`soporte-${s.id}`}>
@@ -150,25 +151,25 @@ export function SoportesViaje({ viajeId, puedeRevisar, bloqueado }: Props) {
                 </td>
                 <td className="px-3 py-2">
                   <p className="font-medium">{NOMBRE_TIPO[s.tipo]}</p>
-                  {s.numeroFactura && <p className="text-slate-500">N.º {s.numeroFactura}</p>}
-                  {s.fechaFactura && <p className="text-slate-500">{s.fechaFactura}</p>}
+                  {s.numeroFactura && <p className="text-texto-suave">N.º {s.numeroFactura}</p>}
+                  {s.fechaFactura && <p className="text-texto-suave">{s.fechaFactura}</p>}
                 </td>
                 <td className="px-3 py-2 font-mono">{formatCOP(s.valorConductor)}</td>
                 <td className="px-3 py-2 font-mono">
                   {s.valorLeido !== null ? formatCOP(s.valorLeido) : '—'}
-                  <p className="font-sans text-slate-500">{s.fuenteLectura !== 'Ninguna' ? `por ${s.fuenteLectura}` : 'sin lectura'}</p>
+                  <p className="font-sans text-texto-suave">{s.fuenteLectura !== 'Ninguna' ? `por ${s.fuenteLectura}` : 'sin lectura'}</p>
                 </td>
                 <td className="px-3 py-2">
                   {s.nombreProveedor ?? '—'}
                   {s.nitProveedor && (
-                    <p className="text-slate-500 font-mono">
+                    <p className="text-texto-suave font-mono">
                       NIT {s.nitProveedor}
                       {s.dvProveedor ? `-${s.dvProveedor}` : ''}
                     </p>
                   )}
                 </td>
                 <td className="px-3 py-2">
-                  <span className={`inline-block rounded px-2 py-0.5 font-semibold ${COLOR_ESTADO[s.estado]}`}>{s.estado}</span>
+                  <Pastilla tono={TONO_ESTADO[s.estado]}>{s.estado}</Pastilla>
                   {s.estado === 'Aceptado' && (
                     <p className="mt-1 text-slate-600">
                       {formatCOP(s.valorAceptado ?? 0)} · {s.aceptadoPor} · {fechaHora(s.aceptadoEn)}
@@ -257,7 +258,7 @@ function DialogoRevision({ tipo, soporte, onCerrar, onHecho, onError }: DialogoP
   const listo = tipo === 'aceptar' ? !distintoDelLeido || justificacion.trim().length > 0 : motivo.trim().length > 0;
 
   return (
-    <form onSubmit={enviar} className="bg-white border border-slate-200 rounded-xl p-4 space-y-3" aria-label={tipo === 'aceptar' ? 'Aceptar soporte' : 'Rechazar soporte'}>
+    <form onSubmit={enviar} className="tarjeta p-4 space-y-3" aria-label={tipo === 'aceptar' ? 'Aceptar soporte' : 'Rechazar soporte'}>
       <h4 className="font-bold text-slate-900">
         {tipo === 'aceptar' ? 'Aceptar' : 'Rechazar'} {NOMBRE_TIPO[soporte.tipo].toLowerCase()} de {formatCOP(soporte.valorConductor)}
       </h4>
@@ -272,7 +273,7 @@ function DialogoRevision({ tipo, soporte, onCerrar, onHecho, onError }: DialogoP
                 onChange={(e) => setJustificacion(e.target.value)}
                 maxLength={300}
                 rows={2}
-                className="mt-1.5 rounded-xl border border-slate-200 px-3 py-2 text-sm normal-case font-normal"
+                className="mt-1.5 campo px-3 py-2 text-sm normal-case font-normal"
               />
             </label>
           )}
@@ -285,7 +286,7 @@ function DialogoRevision({ tipo, soporte, onCerrar, onHecho, onError }: DialogoP
             onChange={(e) => setMotivo(e.target.value)}
             maxLength={300}
             rows={2}
-            className="mt-1.5 rounded-xl border border-slate-200 px-3 py-2 text-sm normal-case font-normal"
+            className="mt-1.5 campo px-3 py-2 text-sm normal-case font-normal"
           />
         </label>
       )}

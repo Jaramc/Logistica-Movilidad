@@ -18,7 +18,7 @@ export function ExpedienteViaje({ viajeId, expedientes, pendiente }: { viajeId: 
 
   const r = verificar.data;
   return (
-    <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-3" aria-label="Expediente del viaje">
+    <section className="tarjeta p-5 space-y-3" aria-label="Expediente del viaje">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-bold text-slate-900">Expediente{expedientes > 1 ? ` (n.º ${expedientes})` : ''}</h3>
         <div className="flex flex-wrap gap-2">
@@ -26,7 +26,7 @@ export function ExpedienteViaje({ viajeId, expedientes, pendiente }: { viajeId: 
             href={urlExpedientePdf(viajeId)}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50"
+            className="inline-flex min-h-[36px] items-center gap-1 rounded-control border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-marca hover:bg-marca-suave hover:text-marca-fuerte"
           >
             <FileText className="h-4 w-4" aria-hidden="true" /> Descargar PDF
           </a>
@@ -34,7 +34,7 @@ export function ExpedienteViaje({ viajeId, expedientes, pendiente }: { viajeId: 
             href={urlExpedienteJson(viajeId)}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50"
+            className="inline-flex min-h-[36px] items-center gap-1 rounded-control border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-marca hover:bg-marca-suave hover:text-marca-fuerte"
           >
             <FileJson className="h-4 w-4" aria-hidden="true" /> Descargar JSON
           </a>

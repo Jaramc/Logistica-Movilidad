@@ -1,8 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '../../api/types';
+import { Truck } from 'lucide-react';
 import { Alert } from '../../components/ui/Alert';
+import { useAvisar } from '../../components/ui/avisosContext';
 import { Button } from '../../components/ui/Button';
+import { FilaEsqueleto, FilaVacia, Pastilla } from '../../components/ui/Estados';
 import { Input } from '../../components/ui/Input';
 import { crearVehiculo, desactivarVehiculo, listarVehiculos } from './vehiculosApi';
 
@@ -18,6 +21,7 @@ function textoError(error: unknown): string {
 
 export function VehiculosPage() {
   const queryClient = useQueryClient();
+  const avisar = useAvisar();
   const { data: vehiculos = [], isLoading, error } = useQuery({ queryKey: CLAVE, queryFn: () => listarVehiculos() });
 
   const [placa, setPlaca] = useState('');
@@ -30,6 +34,7 @@ export function VehiculosPage() {
     mutationFn: crearVehiculo,
     onSuccess: () => {
       setPlaca('');
+      avisar('Vehículo creado');
       void refrescar();
     },
     onError: alFallar,
@@ -46,7 +51,7 @@ export function VehiculosPage() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       <div>
         <h2 className="text-2xl font-bold text-slate-900">Vehículos</h2>
-        <p className="text-sm text-slate-500">Nunca se borra un vehículo: solo se desactiva.</p>
+        <p className="text-sm text-texto-suave">Nunca se borra un vehículo: solo se desactiva.</p>
       </div>
 
       {errorAccion && (
@@ -56,7 +61,7 @@ export function VehiculosPage() {
       )}
       {error && <Alert variant="error">{textoError(error)}</Alert>}
 
-      <form onSubmit={enviar} className="bg-white border border-slate-200 rounded-xl p-4 grid gap-3 sm:grid-cols-3 items-end">
+      <form onSubmit={enviar} className="tarjeta p-4 grid gap-3 sm:grid-cols-3 items-end">
         <Input
           label="Placa"
           value={placa}
@@ -70,9 +75,9 @@ export function VehiculosPage() {
         </Button>
       </form>
 
-      <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+      <div className="tarjeta overflow-x-auto">
         <table className="min-w-full text-sm">
-          <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+          <thead className="bg-slate-50 text-left text-xs uppercase text-texto-suave">
             <tr>
               <th className="px-4 py-2">Placa</th>
               <th className="px-4 py-2">Tipo</th>
@@ -80,19 +85,20 @@ export function VehiculosPage() {
               <th className="px-4 py-2">Acciones</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
-            {isLoading && (
-              <tr>
-                <td colSpan={4} className="px-4 py-6 text-center text-slate-500">
-                  Cargando…
-                </td>
-              </tr>
+          <tbody className="filas">
+            {isLoading && <FilaEsqueleto columnas={4} />}
+            {!isLoading && !error && vehiculos.length === 0 && (
+              <FilaVacia columnas={4} icono={Truck} titulo="Todavía no hay vehículos">
+                Cree el primero con su placa, en el formulario de arriba.
+              </FilaVacia>
             )}
             {vehiculos.map((v) => (
               <tr key={v.id}>
                 <td className="px-4 py-2 font-mono">{v.placa}</td>
                 <td className="px-4 py-2">{v.tipo}</td>
-                <td className="px-4 py-2 text-xs">{v.activo ? 'Activo' : 'Inactivo'}</td>
+                <td className="px-4 py-2">
+                  <Pastilla tono={v.activo ? 'verde' : 'neutro'}>{v.activo ? 'Activo' : 'Inactivo'}</Pastilla>
+                </td>
                 <td className="px-4 py-2">
                   <Button
                     size="sm"

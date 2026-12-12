@@ -43,7 +43,7 @@ export const SaldosDeclarados: React.FC<SaldosDeclaradosProps> = ({
       aria-labelledby="titulo-saldos-declarados"
       data-testid="saldos-declarados"
     >
-      <h4 id="titulo-saldos-declarados" className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">
+      <h4 id="titulo-saldos-declarados" className="text-xs font-bold text-texto-suave uppercase tracking-wider mb-3">
         Saldos declarados en la planilla
       </h4>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

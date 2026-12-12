@@ -47,11 +47,11 @@ export const GastosTable: React.FC<GastosTableProps> = ({ control }) => {
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-100 gap-3">
         <div>
-          <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
+          <h4 className="text-xs font-bold text-texto-suave uppercase tracking-wider flex items-center gap-2">
             <Receipt className="w-4 h-4 text-blue-600" />
             <span>Rubros de Gastos Extraídos y Editables</span>
           </h4>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-texto-suave mt-0.5">
             {fields.length > 0
               ? `${fields.length} rubros detectados. Revisa la descripción, el valor y la categoría de cada uno.`
               : 'No hay gastos registrados en esta planilla.'}
@@ -74,7 +74,7 @@ export const GastosTable: React.FC<GastosTableProps> = ({ control }) => {
         <div className="py-12 text-center border-2 border-dashed border-slate-200 rounded-2xl bg-slate-50/50">
           <Calculator className="w-10 h-10 text-slate-300 mx-auto mb-2" aria-hidden="true" />
           <p className="text-sm font-semibold text-slate-700">Sin rubros de gastos</p>
-          <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto mb-4">
+          <p className="text-xs text-texto-suave mt-1 max-w-sm mx-auto mb-4">
             Sube un comprobante para que Azure AI extraiga los gastos o agrégalos manualmente.
           </p>
           <Button
@@ -100,7 +100,7 @@ export const GastosTable: React.FC<GastosTableProps> = ({ control }) => {
                 <div className="flex items-center justify-between">
                   <span
                     className={`text-[11px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-md ${
-                      field.etiqueta ? 'bg-blue-50 text-blue-800 border border-blue-100' : 'bg-slate-100 text-slate-500 border border-slate-200'
+                      field.etiqueta ? 'bg-blue-50 text-blue-800 border border-blue-100' : 'bg-slate-100 text-texto-suave border border-slate-200'
                     }`}
                     data-testid="etiqueta-gasto"
                   >
@@ -130,7 +130,7 @@ export const GastosTable: React.FC<GastosTableProps> = ({ control }) => {
                         value={descripcionField.value}
                         onChange={descripcionField.onChange}
                         onBlur={descripcionField.onBlur}
-                        className="text-xs text-slate-800 bg-transparent border-b border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:outline-none w-full py-0.5 transition-colors"
+                        className="campo w-full px-2 py-1 text-xs text-slate-800"
                         aria-label={`Descripción del gasto ${index + 1}`}
                         aria-invalid={!!fieldState.error}
                       />
@@ -162,7 +162,7 @@ export const GastosTable: React.FC<GastosTableProps> = ({ control }) => {
                       value={categoriaField.value}
                       onChange={categoriaField.onChange}
                       onBlur={categoriaField.onBlur}
-                      className="w-full text-xs border border-slate-200 rounded-lg px-2 py-1.5 bg-white focus:border-blue-500 focus:outline-none"
+                      className="campo w-full px-2 py-1.5 text-xs"
                       aria-label={`Categoría del gasto ${nombre}`}
                     >
                       {CATEGORIAS_GASTO.map((c) => (

@@ -126,7 +126,7 @@ export const UploadDropzone: React.FC<UploadDropzoneProps> = ({
         <h3 className="font-bold text-slate-800 text-base sm:text-lg mb-1">
           {validando ? 'Comprobando integridad del archivo...' : 'Arrastra la planilla o comprobante'}
         </h3>
-        <p className="text-sm text-slate-500 max-w-sm mb-4">
+        <p className="text-sm text-texto-suave max-w-sm mb-4">
           o haz clic en cualquier lugar para explorar los archivos de tu equipo
         </p>
 
@@ -149,7 +149,7 @@ export const UploadDropzone: React.FC<UploadDropzoneProps> = ({
           </button>
         </div>
 
-        <span className="text-xs text-slate-400">
+        <span className="text-xs text-texto-suave">
           Verificación automática de Magic Bytes antes de procesar
         </span>
       </div>

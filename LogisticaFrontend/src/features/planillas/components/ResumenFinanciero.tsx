@@ -37,10 +37,10 @@ export const ResumenFinanciero: React.FC<ResumenFinancieroProps> = ({
     <div className="w-full bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-4 sm:p-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 mb-4 border-b border-slate-100 gap-2">
         <div>
-          <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+          <h4 className="text-xs font-bold text-texto-suave uppercase tracking-wider">
             Balance Económico del Viaje
           </h4>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-texto-suave mt-0.5">
             Cálculo exacto en tiempo real sobre {cantidadGastos} rubro{cantidadGastos === 1 ? '' : 's'} de gasto.
           </p>
         </div>
@@ -64,7 +64,7 @@ export const ResumenFinanciero: React.FC<ResumenFinancieroProps> = ({
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
         {/* 1. Flete */}
         <div className="p-3 bg-slate-50/70 rounded-xl border border-slate-100">
-          <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide">Flete Acordado</p>
+          <p className="text-[11px] font-semibold text-texto-suave uppercase tracking-wide">Flete Acordado</p>
           <p className="text-base font-bold text-slate-800 font-mono mt-1">
             {formatCOP(fleteBig)}
           </p>
@@ -80,7 +80,7 @@ export const ResumenFinanciero: React.FC<ResumenFinancieroProps> = ({
 
         {/* 3. Total Gastos */}
         <div className="p-3 bg-slate-50/70 rounded-xl border border-slate-100">
-          <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Total Gastos ({cantidadGastos})</p>
+          <p className="text-[11px] font-semibold text-texto-suave uppercase tracking-wide">Total Gastos ({cantidadGastos})</p>
           <p className="text-base font-bold text-slate-900 font-mono mt-1">
             {formatCOP(calculo.totalGastos)}
           </p>

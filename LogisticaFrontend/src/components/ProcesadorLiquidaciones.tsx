@@ -338,7 +338,7 @@ export default function ProcesadorLiquidaciones({ viajeId, planillaBorradorId, o
               Digitalización de Planillas de Gastos
             </h2>
             {viaje && (
-              <p className="text-sm text-slate-500 mt-1" data-testid="cabecera-viaje">
+              <p className="text-sm text-texto-suave mt-1" data-testid="cabecera-viaje">
                 Viaje de <strong>{viaje.conductorCodigo} · {viaje.conductorNombre}</strong> en <strong>{viaje.placa}</strong>
               </p>
             )}
@@ -446,7 +446,7 @@ export default function ProcesadorLiquidaciones({ viajeId, planillaBorradorId, o
           <h3 className="text-lg font-bold text-slate-800 mb-1">
             Analizando planilla con Azure Document Intelligence...
           </h3>
-          <p className="text-sm text-slate-500 max-w-md">
+          <p className="text-sm text-texto-suave max-w-md">
             Identificando flete, anticipo y renglones dinámicos de gastos del comprobante.
           </p>
         </div>
@@ -502,7 +502,7 @@ export default function ProcesadorLiquidaciones({ viajeId, planillaBorradorId, o
                 className={`px-4 py-3 text-sm font-semibold border-b-2 transition-colors ${
                   tabActiva === 'gastos'
                     ? 'border-blue-600 text-blue-600 bg-white rounded-t-xl'
-                    : 'border-transparent text-slate-500 hover:text-slate-800'
+                    : 'border-transparent text-texto-suave hover:text-slate-800'
                 }`}
               >
                 Renglones de Gastos ({gastosVal.length})
@@ -513,7 +513,7 @@ export default function ProcesadorLiquidaciones({ viajeId, planillaBorradorId, o
                 className={`px-4 py-3 text-sm font-semibold border-b-2 transition-colors ${
                   tabActiva === 'viaje'
                     ? 'border-blue-600 text-blue-600 bg-white rounded-t-xl'
-                    : 'border-transparent text-slate-500 hover:text-slate-800'
+                    : 'border-transparent text-texto-suave hover:text-slate-800'
                 }`}
               >
                 Datos del Viaje y Contrato
@@ -552,7 +552,7 @@ export default function ProcesadorLiquidaciones({ viajeId, planillaBorradorId, o
 
             {/* Footer de Acciones y Guardado Seguro */}
             <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-500 flex items-center gap-1.5">
+              <span className="text-xs font-semibold text-texto-suave flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-emerald-500" />
                 {estado === 'guardado' ? 'Aprobado y Registrado' : 'Pendiente de Aprobación'}
               </span>

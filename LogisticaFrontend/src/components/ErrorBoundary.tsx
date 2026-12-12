@@ -43,7 +43,7 @@ export class ErrorBoundary extends Component<Props, State> {
             {this.props.fallbackTitle || 'Ocurrió un error inesperado en la interfaz'}
           </h3>
 
-          <p className="text-sm text-slate-500 mb-6 leading-relaxed">
+          <p className="text-sm text-texto-suave mb-6 leading-relaxed">
             Se ha producido una excepción al procesar la vista. Tus datos en el servidor no han sido alterados.
           </p>
 

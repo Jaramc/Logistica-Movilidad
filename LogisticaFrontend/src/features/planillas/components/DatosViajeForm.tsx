@@ -28,7 +28,7 @@ export const DatosViajeForm: React.FC<DatosViajeFormProps> = ({ form, camposNoEn
     <div className="space-y-6">
       {/* Sección 1: Información de Ruta */}
       <div>
-        <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-2">
+        <h4 className="text-xs font-bold text-texto-suave uppercase tracking-wider mb-4 flex items-center gap-2">
           <Truck className="w-4 h-4 text-blue-600" />
           <span>Datos Principales del Viaje</span>
         </h4>
@@ -93,7 +93,7 @@ export const DatosViajeForm: React.FC<DatosViajeFormProps> = ({ form, camposNoEn
 
       {/* Sección 2: Valores Económicos del Contrato */}
       <div className="pt-4 border-t border-slate-100">
-        <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4">
+        <h4 className="text-xs font-bold text-texto-suave uppercase tracking-wider mb-4">
           Flete, Anticipo y Saldo Anterior
         </h4>
 

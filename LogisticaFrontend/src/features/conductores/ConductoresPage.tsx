@@ -2,10 +2,14 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '../../api/types';
 import { useClaveIdempotencia } from '../../api/idempotencia';
+import { IdCard, ReceiptText } from 'lucide-react';
 import { Alert } from '../../components/ui/Alert';
+import { useAvisar } from '../../components/ui/avisosContext';
 import { Button } from '../../components/ui/Button';
+import { FilaEsqueleto, FilaVacia, Pastilla } from '../../components/ui/Estados';
 import { Input } from '../../components/ui/Input';
 import { MoneyInput } from '../../components/ui/MoneyInput';
+import { Presencia } from '../../components/ui/Presencia';
 import { describirSaldo } from '../planillas/utils/money';
 import { hoyLocalISO } from '../../lib/fechas';
 import { useSesion } from '../auth/sesionContext';
@@ -31,12 +35,13 @@ function textoError(error: unknown): string {
 }
 
 function TarjetaSaldo({ saldo }: { saldo: number }) {
-  const color = saldo > 0 ? 'text-emerald-700' : saldo < 0 ? 'text-rose-700' : 'text-slate-500';
+  const color = saldo > 0 ? 'text-emerald-700' : saldo < 0 ? 'text-rose-700' : 'text-texto-suave';
   return <span className={`font-mono font-semibold ${color}`}>{describirSaldo(saldo)}</span>;
 }
 
 export function ConductoresPage() {
   const queryClient = useQueryClient();
+  const avisar = useAvisar();
   const { usuario } = useSesion();
   const esAdministrador = usuario?.roles.includes('Administrador') ?? false;
   const [cuentaDe, setCuentaDe] = useState<Conductor | null>(null);
@@ -58,6 +63,7 @@ export function ConductoresPage() {
     onSuccess: () => {
       setNombreCompleto('');
       setCedula('');
+      avisar('Conductor creado');
       void refrescar();
     },
     onError: alFallar,
@@ -67,6 +73,7 @@ export function ConductoresPage() {
     mutationFn: (v: { id: number; nombreCompleto: string }) => actualizarConductor(v.id, { nombreCompleto: v.nombreCompleto }),
     onSuccess: () => {
       setEditando(null);
+      avisar('Nombre actualizado');
       void refrescar();
     },
     onError: alFallar,
@@ -84,7 +91,7 @@ export function ConductoresPage() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       <div>
         <h2 className="text-2xl font-bold text-slate-900">Conductores</h2>
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-texto-suave">
           El código y el saldo los administra el sistema. Nunca se borra un conductor: solo se desactiva.
         </p>
       </div>
@@ -96,7 +103,7 @@ export function ConductoresPage() {
       )}
       {error && <Alert variant="error">{textoError(error)}</Alert>}
 
-      <form onSubmit={enviarCreacion} className="bg-white border border-slate-200 rounded-xl p-4 grid gap-3 sm:grid-cols-4 items-end">
+      <form onSubmit={enviarCreacion} className="tarjeta p-4 grid gap-3 sm:grid-cols-4 items-start">
         <Input label="Nombre completo" value={nombreCompleto} onChange={(e) => setNombreCompleto(e.target.value)} maxLength={150} required />
         <Input
           label="Cédula"
@@ -107,14 +114,14 @@ export function ConductoresPage() {
           required
           helperText="Solo dígitos, entre 6 y 12."
         />
-        <Button type="submit" isLoading={crear.isPending} disabled={!nombreCompleto || !cedula}>
+        <Button type="submit" className="sm:mt-5.5" isLoading={crear.isPending} disabled={!nombreCompleto || !cedula}>
           Crear conductor
         </Button>
       </form>
 
-      <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+      <div className="tarjeta overflow-x-auto">
         <table className="min-w-full text-sm">
-          <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+          <thead className="bg-slate-50 text-left text-xs uppercase text-texto-suave">
             <tr>
               <th className="px-4 py-2">Código</th>
               <th className="px-4 py-2">Nombre</th>
@@ -125,13 +132,12 @@ export function ConductoresPage() {
               <th className="px-4 py-2">Acciones</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
-            {isLoading && (
-              <tr>
-                <td colSpan={7} className="px-4 py-6 text-center text-slate-500">
-                  Cargando…
-                </td>
-              </tr>
+          <tbody className="filas">
+            {isLoading && <FilaEsqueleto columnas={7} />}
+            {!isLoading && !error && conductores.length === 0 && (
+              <FilaVacia columnas={7} icono={IdCard} titulo="Todavía no hay conductores">
+                Cree el primero con el formulario de arriba.
+              </FilaVacia>
             )}
             {conductores.map((c) => (
               <tr key={c.id}>
@@ -141,7 +147,7 @@ export function ConductoresPage() {
                     <input
                       value={nombreEdicion}
                       onChange={(e) => setNombreEdicion(e.target.value)}
-                      className="rounded-md border border-slate-300 px-2 py-1 text-sm w-full"
+                      className="campo px-2 py-1 text-sm w-full"
                     />
                   ) : (
                     c.nombreCompleto
@@ -149,9 +155,11 @@ export function ConductoresPage() {
                 </td>
                 <td className="px-4 py-2 font-mono text-xs">{c.cedula}</td>
                 <td className="px-4 py-2 text-xs" data-testid={`cuenta-${c.id}`}>
-                  {c.cuentaVinculada ? <span className="font-mono">{c.cuentaMicrosoft}</span> : <span className="text-slate-400">Sin vincular</span>}
+                  {c.cuentaVinculada ? <span className="font-mono">{c.cuentaMicrosoft}</span> : <span className="text-texto-suave">Sin vincular</span>}
                 </td>
-                <td className="px-4 py-2 text-xs">{c.activo ? 'Activo' : 'Inactivo'}</td>
+                <td className="px-4 py-2">
+                  <Pastilla tono={c.activo ? 'verde' : 'neutro'}>{c.activo ? 'Activo' : 'Inactivo'}</Pastilla>
+                </td>
                 <td className="px-4 py-2">
                   <TarjetaSaldo saldo={c.saldo} />
                 </td>
@@ -214,29 +222,35 @@ export function ConductoresPage() {
         </table>
       </div>
 
-      {saldoInicialPara && (
-        <DialogoSaldoInicial
+      <Presencia abierto={saldoInicialPara !== null}>
+        {saldoInicialPara && <DialogoSaldoInicial
+          key={saldoInicialPara.id}
           conductor={saldoInicialPara}
           onCerrar={() => setSaldoInicialPara(null)}
           onGuardado={() => {
             setSaldoInicialPara(null);
+            avisar('Saldo inicial guardado');
             void refrescar();
           }}
-        />
-      )}
+        />}
+      </Presencia>
 
-      {movimientosDe && <PanelMovimientos conductor={movimientosDe} onCerrar={() => setMovimientosDe(null)} />}
+      <Presencia abierto={movimientosDe !== null}>
+        {movimientosDe && <PanelMovimientos conductor={movimientosDe} onCerrar={() => setMovimientosDe(null)} />}
+      </Presencia>
 
-      {cuentaDe && (
-        <DialogoCuentaMicrosoft
+      <Presencia abierto={cuentaDe !== null}>
+        {cuentaDe && <DialogoCuentaMicrosoft
+          key={cuentaDe.id}
           conductor={cuentaDe}
           onCerrar={() => setCuentaDe(null)}
           onGuardado={() => {
             setCuentaDe(null);
+            avisar('Cuenta de Microsoft 365 actualizada');
             void refrescar();
           }}
-        />
-      )}
+        />}
+      </Presencia>
     </div>
   );
 }
@@ -266,10 +280,10 @@ function DialogoCuentaMicrosoft({ conductor, onCerrar, onGuardado }: { conductor
   };
 
   return (
-    <form onSubmit={enviar} className="bg-white border border-slate-200 rounded-xl p-5 space-y-3" aria-label="Cuenta de Microsoft 365">
+    <form onSubmit={enviar} className="tarjeta p-5 space-y-3" aria-label="Cuenta de Microsoft 365">
       <div className="flex items-center justify-between">
         <h3 className="font-bold text-slate-900">Cuenta de Microsoft 365 de {conductor.codigo} · {conductor.nombreCompleto}</h3>
-        <button type="button" onClick={onCerrar} className="text-slate-400 hover:text-slate-600 text-sm">
+        <button type="button" onClick={onCerrar} className="boton-texto">
           Cerrar
         </button>
       </div>
@@ -354,7 +368,7 @@ function DialogoSaldoInicial({ conductor, onCerrar, onGuardado }: { conductor: C
     <div className="bg-white border border-blue-200 rounded-xl p-5 space-y-4" data-testid="dialogo-saldo-inicial">
       <div className="flex items-center justify-between">
         <h3 className="font-bold text-slate-900">Saldo inicial de {conductor.nombreCompleto}</h3>
-        <button onClick={onCerrar} className="text-slate-400 hover:text-slate-600 text-sm">
+        <button onClick={onCerrar} className="boton-texto">
           Cerrar
         </button>
       </div>
@@ -370,7 +384,7 @@ function DialogoSaldoInicial({ conductor, onCerrar, onGuardado }: { conductor: C
           <select
             value={direccion}
             onChange={(e) => setDireccion(e.target.value as typeof direccion)}
-            className="mt-1.5 rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
+            className="mt-1.5 campo px-3 py-2.5 text-sm"
             data-testid="direccion-saldo-inicial"
           >
             <option value="EmpresaDebe">La empresa le debe</option>
@@ -410,16 +424,16 @@ function PanelMovimientos({ conductor, onCerrar }: { conductor: Conductor; onCer
   });
 
   return (
-    <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+    <div className="tarjeta p-5 space-y-3">
       <div className="flex items-center justify-between">
         <h3 className="font-bold text-slate-900">Movimientos de {conductor.nombreCompleto}</h3>
-        <button onClick={onCerrar} className="text-slate-400 hover:text-slate-600 text-sm">
+        <button onClick={onCerrar} className="boton-texto">
           Cerrar
         </button>
       </div>
       <div className="overflow-x-auto">
         <table className="min-w-full text-xs">
-          <thead className="bg-slate-50 text-left uppercase text-slate-500">
+          <thead className="bg-slate-50 text-left uppercase text-texto-suave">
             <tr>
               <th className="px-3 py-2">Fecha de corte</th>
               <th className="px-3 py-2">Tipo</th>
@@ -428,14 +442,9 @@ function PanelMovimientos({ conductor, onCerrar }: { conductor: Conductor; onCer
               <th className="px-3 py-2">Justificación</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
-            {isLoading && (
-              <tr>
-                <td colSpan={5} className="px-3 py-4 text-center text-slate-500">
-                  Cargando…
-                </td>
-              </tr>
-            )}
+          <tbody className="filas">
+            {isLoading && <FilaEsqueleto columnas={5} filas={3} />}
+            {data?.items.length === 0 && <FilaVacia columnas={5} icono={ReceiptText} titulo="Todavía no tiene movimientos" />}
             {data?.items.map((m) => (
               <tr key={m.id}>
                 <td className="px-3 py-2 whitespace-nowrap">{m.fechaCorte}</td>
