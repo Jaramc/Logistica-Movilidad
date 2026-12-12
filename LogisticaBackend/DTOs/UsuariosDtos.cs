@@ -15,7 +15,11 @@ public sealed record UsuarioDto(
     bool PendienteActivacion,
     DateTime? PasswordTemporalExpiraEn,
     /// <summary>La contraseña temporal venció o ya se usó: hay que generar otra.</summary>
-    bool PasswordTemporalInutilizable);
+    bool PasswordTemporalInutilizable,
+    /// <summary>Cambia con cada foto: va en la URL para no mostrar la anterior desde la caché. Null: sin foto.</summary>
+    string? Foto);
+
+public sealed record FotoPerfilDto(string Foto);
 
 public sealed record CrearUsuarioDto(string Email, string NombreCompleto, string Rol);
 

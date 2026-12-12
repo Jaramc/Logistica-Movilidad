@@ -15,6 +15,8 @@ public static class AccionesAuditoria
     /// <summary>Entró solo con la contraseña porque el equipo estaba recordado.</summary>
     public const string SegundoFactorOmitido = "SegundoFactorOmitido";
     public const string EquipoOlvidado = "EquipoOlvidado";
+    public const string FotoPerfilCambiada = "FotoPerfilCambiada";
+    public const string FotoPerfilQuitada = "FotoPerfilQuitada";
     public const string Logout = "Logout";
     public const string CambioPassword = "CambioPassword";
     public const string DosFactoresConfigurado = "DosFactoresConfigurado";

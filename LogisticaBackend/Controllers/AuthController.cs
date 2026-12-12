@@ -433,7 +433,7 @@ public class AuthController : ControllerBase
     {
         var roles = (await _userManager.GetRolesAsync(usuario)).ToList();
         return new UsuarioActualDto(usuario.Id, usuario.Email!, usuario.NombreCompleto, roles,
-            usuario.TwoFactorEnabled, sesionConMfa, usuario.DebeCambiarPassword, equipoRecordado);
+            usuario.TwoFactorEnabled, sesionConMfa, usuario.DebeCambiarPassword, equipoRecordado, usuario.Foto);
     }
 
     private ObjectResult LimiteExcedido(int segundos)

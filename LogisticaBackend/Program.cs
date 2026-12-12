@@ -93,6 +93,7 @@ if (builder.Configuration.GetValue("Alertas:TareaDiariaActiva", true))
     builder.Services.AddHostedService<TareaAlertasDiariaWorker>();
 }
 builder.Services.AddSingleton<AperturaImagenes>();
+builder.Services.AddSingleton<AlmacenFotosPerfil>();
 builder.Services.AddOptions<ImagenesOptions>()
     .Bind(builder.Configuration.GetSection(ImagenesOptions.SectionName))
     .Validate(o => o.MaxMegapixeles is >= 1 and <= 500, "Imagenes: MaxMegapixeles debe estar entre 1 y 500.")
