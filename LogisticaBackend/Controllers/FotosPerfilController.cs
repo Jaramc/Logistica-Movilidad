@@ -112,14 +112,20 @@ public class FotosPerfilController(AppDbContext db, UserManager<Usuario> usuario
     private async Task<bool> GuardarAsync(Guid id, string? nombre, string accion, CancellationToken ct)
     {
         await using var transaccion = await db.Database.BeginTransactionAsync(ct);
-        // La fila se bloquea: con dos cambios a la vez, cada uno ve la foto que reemplaza y ninguna queda huérfana.
-        var usuario = await db.Users.FromSql($"SELECT * FROM usuarios WHERE \"Id\" = {id} FOR UPDATE").AsNoTracking().FirstOrDefaultAsync(ct);
-        var anterior = usuario?.Foto;
-        if (usuario is null || (nombre is null && anterior is null)) return false;
-        // Con el sello nuevo, un guardado de Identity que haya leído antes al usuario falla en vez de pisar la foto.
-        var sello = Guid.NewGuid().ToString();
-        await db.Users.Where(u => u.Id == id)
-            .ExecuteUpdateAsync(u => u.SetProperty(x => x.Foto, nombre).SetProperty(x => x.ConcurrencyStamp, sello), ct);
+        string? anterior;
+        int cambiados;
+        do
+        {
+            var usuario = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id, ct);
+            anterior = usuario?.Foto;
+            if (usuario is null || (nombre is null && anterior is null)) return false;
+            // Solo si la foto sigue siendo la que se leyó: con dos cambios a la vez, el segundo vuelve a leer y ninguna
+            // queda huérfana. Con el sello nuevo, un guardado de Identity que venía en camino falla en vez de pisarla.
+            var (leida, sello) = (anterior, Guid.NewGuid().ToString());
+            cambiados = await db.Users.Where(u => u.Id == id && u.Foto == leida)
+                .ExecuteUpdateAsync(u => u.SetProperty(x => x.Foto, nombre).SetProperty(x => x.ConcurrencyStamp, sello), ct);
+        }
+        while (cambiados == 0);
         auditoria.Registrar(accion, true, IdActual(), "Usuario", id.ToString());
         await db.SaveChangesAsync(ct);
         await transaccion.CommitAsync(ct);
