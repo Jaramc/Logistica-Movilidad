@@ -22,7 +22,8 @@ export interface Pagina<T> {
 }
 
 export const ACCIONES = [
-  'LoginExitoso', 'LoginFallido', 'CuentaBloqueada', 'SegundoFactorExitoso', 'SegundoFactorFallido', 'Logout',
+  'LoginExitoso', 'LoginFallido', 'CuentaBloqueada', 'SegundoFactorExitoso', 'SegundoFactorFallido', 'SegundoFactorOmitido',
+  'EquipoOlvidado', 'Logout',
   'CambioPassword', 'DosFactoresConfigurado', 'DosFactoresReiniciado', 'CodigosRecuperacionRegenerados',
   'UsuarioCreado', 'PasswordTemporalRegenerada', 'RolCambiado', 'UsuarioDesactivado', 'UsuarioActivado', 'PlanillaGuardada', 'ConsolidadoDescargado',
 ];

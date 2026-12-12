@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { Navbar } from '../../../components/Navbar';
 import { HistorialLiquidaciones } from '../../../components/HistorialLiquidaciones';
 import { ErrorBoundary } from '../../../components/ErrorBoundary';
+import { Alert } from '../../../components/ui/Alert';
+import { ApiError } from '../../../api/types';
+import { olvidarEquipo } from '../authApi';
 import { useSesion } from '../sesionContext';
 import { pasoDeAcceso, puedeDescargarConsolidado, veEstadoSincronizacion, vistasPermitidas, type Vista } from '../permisos';
 import { ReportesConductoresPage } from '../../reportes/ReportesConductoresPage';
@@ -19,10 +22,21 @@ import { VehiculosPage } from '../../vehiculos/VehiculosPage';
 
 /** Aplicación ya autenticada (sesión con 2FA y contraseña definitiva). */
 function AplicacionAutenticada() {
-  const { usuario, cerrarSesion } = useSesion();
+  const { usuario, cerrarSesion, refrescar } = useSesion();
   const vistas = vistasPermitidas(usuario);
   const [vistaElegida, setVistaElegida] = useState<Vista | null>(null);
   const [filtroAuditoria, setFiltroAuditoria] = useState<FiltroEntidad | null>(null);
+  const [aviso, setAviso] = useState<{ tipo: 'success' | 'error'; texto: string } | null>(null);
+
+  const olvidar = async () => {
+    try {
+      await olvidarEquipo();
+      await refrescar();
+      setAviso({ tipo: 'success', texto: 'Este equipo ya no está recordado. El próximo inicio de sesión pedirá el código.' });
+    } catch (error) {
+      setAviso({ tipo: 'error', texto: error instanceof ApiError ? error.getMensajeUsuario() : 'No se pudo olvidar este equipo. Intente de nuevo.' });
+    }
+  };
   const vistaActiva = vistaElegida && vistas.includes(vistaElegida) ? vistaElegida : vistas[0];
 
   if (!usuario || !vistaActiva) {
@@ -41,10 +55,16 @@ function AplicacionAutenticada() {
         nombreUsuario={usuario.nombreCompleto}
         rol={usuario.roles.join(', ')}
         onCerrarSesion={() => void cerrarSesion()}
+        onOlvidarEquipo={usuario.equipoRecordado ? () => void olvidar() : undefined}
         mostrarSincronizacion={veEstadoSincronizacion(usuario)}
       />
 
       <main className="flex-1">
+        {aviso && (
+          <Alert variant={aviso.tipo} onDismiss={() => setAviso(null)} className="max-w-3xl mx-auto mt-4">
+            {aviso.texto}
+          </Alert>
+        )}
         <ErrorBoundary fallbackTitle="Error en el módulo de liquidaciones">
           {vistaActiva === 'viajes' && <ViajesPage />}
           {vistaActiva === 'conductores' && <ConductoresPage />}

@@ -29,6 +29,7 @@ export function usuarioDePrueba(cambios: Partial<UsuarioActual> = {}): UsuarioAc
     tiene2fa: true,
     sesionConMfa: true,
     debeCambiarPassword: false,
+    equipoRecordado: false,
     ...cambios,
   };
 }

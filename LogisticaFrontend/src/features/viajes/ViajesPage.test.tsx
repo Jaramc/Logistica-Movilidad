@@ -18,7 +18,7 @@ afterAll(() => servidor.close());
 const SESION_ADMIN: EstadoSesion = {
   usuario: {
     id: '1', email: 'admin@empresa.co', nombreCompleto: 'Admin', roles: ['Administrador'],
-    tiene2fa: true, sesionConMfa: true, debeCambiarPassword: false,
+    tiene2fa: true, sesionConMfa: true, debeCambiarPassword: false, equipoRecordado: false,
   },
   cargando: false,
   mensaje: null,

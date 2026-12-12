@@ -46,7 +46,7 @@ describe('Flujo de login', () => {
         tokenRecibido = request.headers.get('X-XSRF-TOKEN');
         const cuerpo = (await request.json()) as { email: string; password: string };
         return cuerpo.password === 'frase-larga-correcta'
-          ? HttpResponse.json({ requiere2fa: true })
+          ? HttpResponse.json({ requiere2fa: true, diasRecordarEquipo: 30 })
           : problema(401, 'Usuario o contraseña incorrectos.');
       }),
       http.post('/api/auth/login-2fa', async ({ request }) => {
@@ -86,7 +86,7 @@ describe('Flujo de login', () => {
     servidor.use(
       meDinamico(estado),
       historialVacio,
-      http.post('/api/auth/login', () => HttpResponse.json({ requiere2fa: true })),
+      http.post('/api/auth/login', () => HttpResponse.json({ requiere2fa: true, diasRecordarEquipo: 30 })),
       http.post('/api/auth/login-recuperacion', async ({ request }) => {
         const { codigo } = (await request.json()) as { codigo: string };
         if (codigo !== 'ABCDE-12345') return problema(401, 'Código inválido.');
@@ -244,6 +244,80 @@ describe('Sesión expirada', () => {
     await user.click(await screen.findByRole('button', { name: /Cerrar sesión/ }));
     await waitFor(() => expect(logout).toBe(true));
     expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument();
+  });
+});
+
+describe('Recordar este equipo', () => {
+  async function hastaElCodigo(estado: { usuario: UsuarioActual | null }, enviados: unknown[]) {
+    servidor.use(
+      meDinamico(estado),
+      historialVacio,
+      http.post('/api/auth/login', () => HttpResponse.json({ requiere2fa: true, diasRecordarEquipo: 15 })),
+      http.post('/api/auth/login-2fa', async ({ request }) => {
+        const cuerpo = (await request.json()) as { recordarEquipo: boolean };
+        enviados.push(cuerpo);
+        estado.usuario = usuarioDePrueba({ equipoRecordado: cuerpo.recordarEquipo });
+        return HttpResponse.json(estado.usuario);
+      })
+    );
+    const user = userEvent.setup();
+    renderApp();
+    await user.type(await screen.findByLabelText(/Correo/), 'ana@empresa.co');
+    await user.type(screen.getByLabelText(/Contraseña/), 'frase-larga-correcta');
+    await user.click(screen.getByRole('button', { name: 'Continuar' }));
+    // Los días vienen del servidor.
+    const casilla = await screen.findByRole('checkbox', { name: 'Recordar este equipo por 15 días' });
+    return { user, casilla };
+  }
+
+  it('la casilla empieza desmarcada y, sin tocarla, no se recuerda', async () => {
+    const enviados: unknown[] = [];
+    const { user, casilla } = await hastaElCodigo({ usuario: null }, enviados);
+    expect(casilla).not.toBeChecked();
+    await user.type(screen.getByLabelText(/Código de 6 dígitos/), '123456');
+    await user.click(screen.getByRole('button', { name: 'Verificar' }));
+    await screen.findByRole('button', { name: /Cerrar sesión/ });
+    expect(enviados).toEqual([{ codigo: '123456', recordarEquipo: false }]);
+    expect(screen.queryByRole('button', { name: 'Olvidar este equipo' })).toBeNull();
+  });
+
+  it('no se ofrece con un código de recuperación, y al volver a empezar queda desmarcada', async () => {
+    const { user, casilla } = await hastaElCodigo({ usuario: null }, []);
+    await user.click(casilla);
+    await user.click(screen.getByRole('button', { name: 'Usar un código de recuperación' }));
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Volver' }));
+    await user.type(screen.getByLabelText(/Contraseña/), 'frase-larga-correcta');
+    await user.click(screen.getByRole('button', { name: 'Continuar' }));
+    expect(await screen.findByRole('checkbox')).not.toBeChecked();
+  });
+
+  it('marcada, aparece "Olvidar este equipo"; al usarlo avisa, no cierra la sesión y desaparece', async () => {
+    const estado: { usuario: UsuarioActual | null } = { usuario: null };
+    const enviados: unknown[] = [];
+    const { user, casilla } = await hastaElCodigo(estado, enviados);
+    let falla = true;
+    servidor.use(
+      http.post('/api/auth/olvidar-equipo', () => {
+        if (falla) return problema(500, 'Ocurrió un error.');
+        estado.usuario = usuarioDePrueba({ equipoRecordado: false });
+        return new HttpResponse(null, { status: 204 });
+      })
+    );
+    await user.click(casilla);
+    await user.type(screen.getByLabelText(/Código de 6 dígitos/), '123456');
+    await user.click(screen.getByRole('button', { name: 'Verificar' }));
+    const olvidar = await screen.findByRole('button', { name: 'Olvidar este equipo' });
+    expect(enviados).toEqual([{ codigo: '123456', recordarEquipo: true }]);
+
+    // Si falla se avisa y el botón sigue ahí.
+    await user.click(olvidar);
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    falla = false;
+    await user.click(screen.getByRole('button', { name: 'Olvidar este equipo' }));
+    expect(await screen.findByText(/Este equipo ya no está recordado/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Olvidar este equipo' })).toBeNull();
+    expect(screen.getByRole('button', { name: /Cerrar sesión/ })).toBeInTheDocument();
   });
 });
 

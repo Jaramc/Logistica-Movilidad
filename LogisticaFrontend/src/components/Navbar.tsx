@@ -1,5 +1,5 @@
 import React from 'react';
-import { History, IdCard, LogOut, MessageSquareWarning, Route, ScrollText, ShieldAlert, Truck, UserCog, Users } from 'lucide-react';
+import { History, IdCard, LogOut, MessageSquareWarning, MonitorX, Route, ScrollText, ShieldAlert, Truck, UserCog, Users } from 'lucide-react';
 import type { Vista } from '../features/auth/permisos';
 import { IndicadorSincronizacion } from './IndicadorSincronizacion';
 
@@ -10,6 +10,8 @@ interface NavbarProps {
   nombreUsuario: string;
   rol: string;
   onCerrarSesion: () => void;
+  /** Solo si este navegador está recordado: en el próximo inicio de sesión vuelve a pedir el código. */
+  onOlvidarEquipo?: () => void;
   /** Solo Administrador: estado de la sincronización con SharePoint. */
   mostrarSincronizacion?: boolean;
 }
@@ -27,7 +29,7 @@ const ETIQUETAS: Record<Vista, { texto: string; icono: React.ReactNode }> = {
 };
 
 /** El menú solo muestra lo que el rol puede usar. Es comodidad: el backend valida cada petición. */
-export const Navbar: React.FC<NavbarProps> = ({ vistas, vistaActiva, setVistaActiva, nombreUsuario, rol, onCerrarSesion, mostrarSincronizacion }) => {
+export const Navbar: React.FC<NavbarProps> = ({ vistas, vistaActiva, setVistaActiva, nombreUsuario, rol, onCerrarSesion, onOlvidarEquipo, mostrarSincronizacion }) => {
   return (
     <nav className="bg-slate-900 text-white px-6 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-50 shadow-md">
       <div className="flex items-center gap-4">
@@ -63,6 +65,15 @@ export const Navbar: React.FC<NavbarProps> = ({ vistas, vistaActiva, setVistaAct
             <p className="text-xs font-medium">{nombreUsuario}</p>
             <p className="text-[11px] text-slate-400">{rol}</p>
           </div>
+          {onOlvidarEquipo && (
+            <button
+              onClick={onOlvidarEquipo}
+              className="flex items-center gap-1.5 px-3 py-2 text-sm text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg"
+            >
+              <MonitorX className="w-4 h-4" />
+              Olvidar este equipo
+            </button>
+          )}
           <button
             onClick={onCerrarSesion}
             className="flex items-center gap-1.5 px-3 py-2 text-sm text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg"
