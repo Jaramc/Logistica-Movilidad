@@ -164,7 +164,7 @@ export function LoginPage() {
         </button>
         <button
           type="button"
-          className="text-slate-500 hover:underline"
+          className="text-texto-suave hover:underline"
           onClick={() => {
             setPaso('credenciales');
             setCodigo('');

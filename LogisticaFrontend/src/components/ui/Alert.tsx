@@ -45,7 +45,7 @@ export const Alert: React.FC<AlertProps> = ({
       role={variant === 'error' ? 'alert' : 'status'}
       aria-live={variant === 'error' ? 'assertive' : 'polite'}
       className={cn(
-        'p-4 rounded-xl border flex items-start gap-3 shadow-2xs transition-all',
+        'animate-aparecer p-4 rounded-tarjeta border flex items-start gap-3 shadow-2xs',
         selected.container,
         className
       )}
@@ -66,7 +66,7 @@ export const Alert: React.FC<AlertProps> = ({
         <button
           type="button"
           onClick={onDismiss}
-          className="text-slate-400 hover:text-slate-600 p-1 rounded-lg transition"
+          className="text-slate-600 hover:text-slate-900 hover:bg-white/70 p-1 rounded-control transition-colors"
           aria-label="Cerrar notificación"
         >
           <X className="w-4 h-4" />

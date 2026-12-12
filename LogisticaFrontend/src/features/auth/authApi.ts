@@ -13,6 +13,8 @@ export interface UsuarioActual {
   debeCambiarPassword: boolean;
   /** Este navegador no pide el código del 2FA al usuario de la sesión. */
   equipoRecordado: boolean;
+  /** Versión de la foto de perfil; sin ella se muestran las iniciales. */
+  foto?: string | null;
 }
 
 export interface LoginRespuesta {
@@ -80,4 +82,15 @@ export async function confirmar2fa(codigo: string): Promise<CodigosRecuperacion>
 
 export async function regenerarCodigos(confirmacion: { password: string } | { codigo: string }): Promise<CodigosRecuperacion> {
   return apiClient<CodigosRecuperacion>('/api/auth/2fa/regenerar-codigos', { method: 'POST', body: confirmacion });
+}
+
+export function subirFoto(usuarioId: string, archivo: File): Promise<{ foto: string }> {
+  const body = new FormData();
+  body.append('archivo', archivo);
+  return apiClient(`/api/usuarios/${usuarioId}/foto`, { method: 'PUT', body });
+}
+
+/** La propia o, si quien la pide es Administrador, la de otro usuario. */
+export function quitarFoto(usuarioId: string): Promise<void> {
+  return apiClient(`/api/usuarios/${usuarioId}/foto`, { method: 'DELETE' });
 }

@@ -19,6 +19,7 @@ export interface Usuario {
   passwordTemporalExpiraEn: string | null;
   /** La contraseña temporal venció (24 h) o ya se usó: hay que generar otra. */
   passwordTemporalInutilizable: boolean;
+  foto?: string | null;
 }
 
 export interface UsuarioCreado {

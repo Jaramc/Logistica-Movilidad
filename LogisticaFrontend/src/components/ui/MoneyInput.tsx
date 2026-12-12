@@ -100,9 +100,9 @@ export const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(
           </label>
         )}
 
-        <div className="relative rounded-xl shadow-2xs">
+        <div className="relative">
           <span
-            className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 font-semibold text-sm"
+            className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-texto-suave font-semibold text-sm"
             aria-hidden="true"
           >
             $
@@ -124,12 +124,9 @@ export const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(
             aria-invalid={!!error}
             aria-describedby={error ? errorId : undefined}
             className={cn(
-              'block w-full rounded-xl border bg-white font-mono font-semibold text-sm text-slate-900 transition-all min-h-[44px]',
-              'focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-500 pl-8 pr-3.5 py-2.5',
+              'campo block w-full font-mono font-semibold text-sm text-slate-900 min-h-[44px] pl-8 pr-3.5 py-2.5',
               'disabled:bg-slate-50 disabled:text-slate-400 disabled:cursor-not-allowed',
-              error
-                ? 'border-rose-300 focus:border-rose-500 focus:ring-rose-100 bg-rose-50/20'
-                : 'border-slate-200 hover:border-slate-300',
+              error && 'border-rose-400 bg-rose-50/20',
               className
             )}
             {...props}
@@ -143,7 +140,7 @@ export const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(
         )}
 
         {!error && helperText && (
-          <p className="mt-1 text-xs text-slate-400">
+          <p className="mt-1 text-xs text-texto-suave">
             {helperText}
           </p>
         )}

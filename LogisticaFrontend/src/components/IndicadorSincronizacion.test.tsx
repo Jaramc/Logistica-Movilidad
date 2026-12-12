@@ -51,7 +51,7 @@ describe('IndicadorSincronizacion', () => {
   });
 
   it('el Navbar solo lo muestra si se le pide (Administrador)', async () => {
-    const props = { vistas: ['viajes' as const], vistaActiva: 'viajes' as const, setVistaActiva: () => {}, nombreUsuario: 'Ana', rol: 'Revisor', onCerrarSesion: () => {} };
+    const props = { vistas: ['viajes' as const], vistaActiva: 'viajes' as const, setVistaActiva: () => {}, usuario: { id: 'a1', nombreCompleto: 'Ana' }, rol: 'Revisor', onCerrarSesion: () => {} };
     const { unmount } = montar(<Navbar {...props} />);
     expect(screen.queryByTestId('indicador-sincronizacion')).toBeNull();
     unmount();

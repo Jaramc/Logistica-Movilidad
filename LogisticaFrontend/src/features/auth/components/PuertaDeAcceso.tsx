@@ -3,6 +3,8 @@ import { Navbar } from '../../../components/Navbar';
 import { HistorialLiquidaciones } from '../../../components/HistorialLiquidaciones';
 import { ErrorBoundary } from '../../../components/ErrorBoundary';
 import { Alert } from '../../../components/ui/Alert';
+import { AvisosProvider } from '../../../components/ui/Avisos';
+import { Esqueleto } from '../../../components/ui/Estados';
 import { ApiError } from '../../../api/types';
 import { olvidarEquipo } from '../authApi';
 import { useSesion } from '../sesionContext';
@@ -44,7 +46,8 @@ function AplicacionAutenticada() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
+    <AvisosProvider>
+    <div className="min-h-screen bg-fondo flex flex-col">
       <Navbar
         vistas={vistas}
         vistaActiva={vistaActiva}
@@ -52,7 +55,7 @@ function AplicacionAutenticada() {
           setFiltroAuditoria(null); // desde el menú, la auditoría completa
           setVistaElegida(vista);
         }}
-        nombreUsuario={usuario.nombreCompleto}
+        usuario={usuario}
         rol={usuario.roles.join(', ')}
         onCerrarSesion={() => void cerrarSesion()}
         onOlvidarEquipo={usuario.equipoRecordado ? () => void olvidar() : undefined}
@@ -65,6 +68,8 @@ function AplicacionAutenticada() {
             {aviso.texto}
           </Alert>
         )}
+        {/* Cada vista entra con un fundido corto; ya se puede usar mientras aparece. */}
+        <div key={vistaActiva} className="animate-aparecer">
         <ErrorBoundary fallbackTitle="Error en el módulo de liquidaciones">
           {vistaActiva === 'viajes' && <ViajesPage />}
           {vistaActiva === 'conductores' && <ConductoresPage />}
@@ -83,12 +88,14 @@ function AplicacionAutenticada() {
           {vistaActiva === 'auditoria' && <AuditoriaPage filtro={filtroAuditoria} onQuitarFiltro={() => setFiltroAuditoria(null)} />}
           {vistaActiva === 'cuenta' && <MiCuentaPage />}
         </ErrorBoundary>
+        </div>
       </main>
 
-      <footer className="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-500">
+      <footer className="bg-white border-t border-slate-200 py-4 text-center text-xs text-texto-suave">
         Logística & Movilidad • Digitalización de Planillas de Gastos
       </footer>
     </div>
+    </AvisosProvider>
   );
 }
 
@@ -97,7 +104,7 @@ export function PuertaDeAcceso() {
   const { usuario, cargando } = useSesion();
 
   if (cargando) {
-    return <p className="p-8 text-center text-slate-500">Cargando…</p>;
+    return <Esqueleto className="mx-auto mt-16 max-w-md" />;
   }
 
   switch (pasoDeAcceso(usuario)) {

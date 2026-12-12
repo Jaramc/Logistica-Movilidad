@@ -6,6 +6,7 @@ import { Input } from '../../../components/ui/Input';
 import { regenerarCodigos } from '../authApi';
 import { useSesion } from '../sesionContext';
 import { CodigosRecuperacionLista } from './CodigosRecuperacionLista';
+import { FotoPerfil } from './FotoPerfil';
 
 type Metodo = 'password' | 'codigo';
 
@@ -49,7 +50,9 @@ export function MiCuentaPage() {
         <p className="text-sm text-slate-600">{usuario?.email}</p>
       </div>
 
-      <section aria-labelledby="titulo-codigos" className="bg-white border border-slate-200 rounded-xl p-4 space-y-4">
+      {usuario && <FotoPerfil usuario={usuario} />}
+
+      <section aria-labelledby="titulo-codigos" className="tarjeta p-5 space-y-4">
         <h3 id="titulo-codigos" className="font-semibold text-slate-900">
           Códigos de recuperación
         </h3>

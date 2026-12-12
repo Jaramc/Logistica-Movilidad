@@ -2,9 +2,12 @@ import { Fragment, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '../../api/types';
 import { Alert } from '../../components/ui/Alert';
+import { Avatar } from '../../components/ui/Avatar';
+import { useAvisar } from '../../components/ui/avisosContext';
 import { Button } from '../../components/ui/Button';
+import { FilaEsqueleto, Pastilla } from '../../components/ui/Estados';
 import { Input } from '../../components/ui/Input';
-import type { Rol } from '../auth/authApi';
+import { quitarFoto, type Rol } from '../auth/authApi';
 import { useSesion } from '../auth/sesionContext';
 import { SesionesDeUsuario } from './SesionesDeUsuario';
 import { cambiarEstado, cambiarRol, crearUsuario, listarUsuarios, regenerarPasswordTemporal, reiniciar2fa, ROLES, type UsuarioCreado } from './usuariosApi';
@@ -24,7 +27,8 @@ function fecha(valor: string | null): string {
 }
 
 export function UsuariosPage() {
-  const { usuario: actual } = useSesion();
+  const { usuario: actual, refrescar: refrescarSesion } = useSesion();
+  const avisar = useAvisar();
   const queryClient = useQueryClient();
   const { data: usuarios = [], isLoading, error } = useQuery({ queryKey: CLAVE, queryFn: listarUsuarios });
 
@@ -49,8 +53,17 @@ export function UsuariosPage() {
     },
     onError: alFallar,
   });
-  const rolMut = useMutation({ mutationFn: (v: { id: string; rol: Rol }) => cambiarRol(v.id, v.rol), onSuccess: refrescar, onError: alFallar });
+  const rolMut = useMutation({ mutationFn: (v: { id: string; rol: Rol }) => cambiarRol(v.id, v.rol), onSuccess: () => { avisar('Rol actualizado'); return refrescar(); }, onError: alFallar });
   const estadoMut = useMutation({ mutationFn: (v: { id: string; activo: boolean }) => cambiarEstado(v.id, v.activo), onSuccess: refrescar, onError: alFallar });
+  const fotoMut = useMutation({
+    mutationFn: quitarFoto,
+    onSuccess: (_, id) => {
+      avisar('Foto quitada');
+      if (id === actual?.id) void refrescarSesion();
+      return refrescar();
+    },
+    onError: alFallar,
+  });
   const reiniciarMut = useMutation({ mutationFn: reiniciar2fa, onSuccess: refrescar, onError: alFallar });
   const temporalMut = useMutation({
     mutationFn: regenerarPasswordTemporal,
@@ -72,7 +85,7 @@ export function UsuariosPage() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       <div>
         <h2 className="text-2xl font-bold text-slate-900">Usuarios</h2>
-        <p className="text-sm text-slate-500">Solo un administrador crea cuentas. Cada usuario debe configurar su 2FA al entrar.</p>
+        <p className="text-sm text-texto-suave">Solo un administrador crea cuentas. Cada usuario debe configurar su 2FA al entrar.</p>
       </div>
 
       {errorAccion && (
@@ -91,12 +104,12 @@ export function UsuariosPage() {
         </Alert>
       )}
 
-      <form onSubmit={enviar} className="bg-white border border-slate-200 rounded-xl p-4 grid gap-3 sm:grid-cols-4 items-end">
+      <form onSubmit={enviar} className="tarjeta p-4 grid gap-3 sm:grid-cols-4 items-end">
         <Input label="Correo" type="email" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} required />
         <Input label="Nombre completo" value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={150} required />
-        <label className="flex flex-col text-sm font-medium text-slate-700">
+        <label className="flex flex-col text-xs font-bold uppercase tracking-wider text-slate-600">
           Rol
-          <select value={rol} onChange={(e) => setRol(e.target.value as Rol)} className="mt-1 rounded-md border border-slate-300 px-2 py-2 text-sm">
+          <select value={rol} onChange={(e) => setRol(e.target.value as Rol)} className="campo mt-1.5 min-h-[44px] px-2 text-sm font-normal normal-case tracking-normal text-slate-900">
             {ROLES.map((r) => (
               <option key={r} value={r}>
                 {r}
@@ -111,9 +124,9 @@ export function UsuariosPage() {
 
       {error && <Alert variant="error">{textoError(error)}</Alert>}
 
-      <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+      <div className="tarjeta overflow-x-auto">
         <table className="min-w-full text-sm">
-          <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+          <thead className="bg-slate-50 text-left text-xs uppercase text-texto-suave">
             <tr>
               <th className="px-4 py-2">Usuario</th>
               <th className="px-4 py-2">Rol</th>
@@ -123,29 +136,28 @@ export function UsuariosPage() {
               <th className="px-4 py-2">Acciones</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
-            {isLoading && (
-              <tr>
-                <td colSpan={6} className="px-4 py-6 text-center text-slate-500">
-                  Cargando…
-                </td>
-              </tr>
-            )}
+          <tbody className="filas">
+            {isLoading && <FilaEsqueleto columnas={6} />}
             {usuarios.map((u) => {
               const esYo = u.id === actual?.id;
               return (
                 <Fragment key={u.id}>
                 <tr>
                   <td className="px-4 py-2">
-                    <div className="font-medium text-slate-900">{u.nombreCompleto}</div>
-                    <div className="text-xs text-slate-500">{u.email}</div>
+                    <div className="flex items-center gap-3">
+                      <Avatar usuarioId={u.id} nombre={u.nombreCompleto} foto={u.foto} />
+                      <div>
+                        <div className="font-medium text-slate-900">{u.nombreCompleto}</div>
+                        <div className="text-xs text-texto-suave">{u.email}</div>
+                      </div>
+                    </div>
                   </td>
                   <td className="px-4 py-2">
                     <select
                       aria-label={`Rol de ${u.email}`}
                       value={u.rol ?? ''}
                       onChange={(e) => rolMut.mutate({ id: u.id, rol: e.target.value as Rol })}
-                      className="rounded-md border border-slate-300 px-2 py-1 text-xs"
+                      className="campo px-2 py-1 text-xs"
                     >
                       {ROLES.map((r) => (
                         <option key={r} value={r}>
@@ -155,7 +167,13 @@ export function UsuariosPage() {
                     </select>
                   </td>
                   <td className="px-4 py-2 text-xs">
-                    {!u.activo ? 'Inactivo' : u.pendienteActivacion ? 'Pendiente de activación' : 'Activo'}
+                    {!u.activo ? (
+                      <Pastilla tono="neutro">Inactivo</Pastilla>
+                    ) : u.pendienteActivacion ? (
+                      <Pastilla tono="ambar">Pendiente de activación</Pastilla>
+                    ) : (
+                      <Pastilla tono="verde">Activo</Pastilla>
+                    )}
                     {u.bloqueado && u.activo && ' · Bloqueado'}
                     {u.debeCambiarPassword && !u.passwordTemporalInutilizable && ' · Contraseña temporal vigente'}
                     {u.passwordTemporalInutilizable && (
@@ -207,12 +225,26 @@ export function UsuariosPage() {
                     >
                       Sesiones
                     </Button>
+                    {u.foto && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={fotoMut.isPending}
+                        onClick={() => {
+                          if (window.confirm(`¿Quitar la foto de ${u.email}?`)) fotoMut.mutate(u.id);
+                        }}
+                      >
+                        Quitar foto
+                      </Button>
+                    )}
                   </td>
                 </tr>
                 {conSesiones === u.id && (
                   <tr>
                     <td colSpan={6} className="bg-slate-50 px-4 py-3">
-                      <SesionesDeUsuario usuario={u} />
+                      <div className="animate-aparecer">
+                        <SesionesDeUsuario usuario={u} />
+                      </div>
                     </td>
                   </tr>
                 )}
