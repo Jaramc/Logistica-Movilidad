@@ -31,6 +31,13 @@ permisos="$(psql_bd -c "SELECT string_agg(privilege_type, ',' ORDER BY privilege
 [[ "$permisos" == "INSERT,SELECT" ]] || falla "logistica_app sobre auditoria: $permisos (se esperaba INSERT,SELECT)"
 ok "logistica_app sobre auditoria: $permisos"
 
+# Con la base vacía, la contraseña del primer administrador sale de --generar, como en el paso 6 de la guía: si no
+# pasara el validador de la API, la activación de abajo fallaría. La salida se descarta: la contraseña no va al log.
+if [[ "$(psql_bd -c 'SELECT count(*) FROM usuarios')" == 0 ]]; then
+  SECRETOS_DIR="$PRUEBA_DIR/secretos" bash "$PRODUCCION/poner-secreto.sh" admin_inicial_password --generar >/dev/null
+  ok "contraseña inicial generada con poner-secreto.sh --generar"
+fi
+
 paso "API y Caddy"
 "${COMPOSE[@]}" up -d --wait api caddy
 esperar "Caddy responde en $URL" 60 curl -fsSk -o /dev/null "$URL/"
@@ -40,7 +47,7 @@ if [[ -s "$PRUEBA_DIR/cuenta-admin.json" ]] && cliente sesion >/dev/null 2>&1; t
   ok "ya estaba activo"
 else
   rm -f "$PRUEBA_DIR/cuenta-admin.json"
-  cliente activar-admin --email admin@prueba.invalid --password-temporal "$(cat "$PRUEBA_DIR/secretos/admin_inicial_password")"
+  cliente activar-admin --email admin@prueba.test --password-temporal "$(cat "$PRUEBA_DIR/secretos/admin_inicial_password")"
 fi
 # Paso 4 de SECURITY.md §2: quitar la contraseña inicial y reiniciar la API.
 if [[ -s "$PRUEBA_DIR/secretos/admin_inicial_password" ]]; then

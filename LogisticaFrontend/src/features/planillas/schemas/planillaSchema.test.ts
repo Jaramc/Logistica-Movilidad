@@ -107,7 +107,7 @@ describe('planillaSchema.ts - Contratos Zod y Validación en el Borde', () => {
     it('valida el DTO de guardado para la base de datos (viajeId obligatorio, sin conductor)', () => {
       const dto = {
         viajeId: 10,
-        placa: 'WCN452',
+        placa: 'HCN673',
         origen: 'Buenaventura',
         destino: 'Medellín',
         fechaInicial: '2026-11-01',
@@ -147,7 +147,7 @@ describe('planillaSchema.ts - Contratos Zod y Validación en el Borde', () => {
 
     it('acepta la empresa vacía o con dos letras', () => {
       expect(errores({ empresaTransportadora: '' })).toEqual([]);
-      expect(errores({ empresaTransportadora: 'JR' })).toEqual([]);
+      expect(errores({ empresaTransportadora: 'AB' })).toEqual([]);
     });
 
     it('rechaza fechas inexistentes y fecha final anterior a la inicial', () => {

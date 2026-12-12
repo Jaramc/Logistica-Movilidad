@@ -154,7 +154,7 @@ public class PlanillaOcrService : IPlanillaOcrService
         var advertencias = planilla.Advertencias.ToList();
 
         // El modelo no tiene campo Conductor: se propone el nombre escrito junto a los saldos
-        // ("69.200 Pedro"). Suele ser solo el nombre de pila, así que el revisor debe completarlo.
+        // ("69.200 Mario"). Suele ser solo el nombre de pila, así que el revisor debe completarlo.
         if (conductor is null && planilla.ConductorEnSaldos is { } nombreEnSaldos)
         {
             conductor = nombreEnSaldos;

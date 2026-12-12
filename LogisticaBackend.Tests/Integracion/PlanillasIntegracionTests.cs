@@ -217,14 +217,14 @@ public class PlanillasIntegracionTests
 
     [Theory]
     [InlineData("empresa_transportadora", "'123'", "ck_planillas_viaje_empresa_con_letras")]
-    [InlineData("placa", "'stw 514'", "ck_planillas_viaje_placa_formato")]
+    [InlineData("placa", "'ftw 925'", "ck_planillas_viaje_placa_formato")]
     [InlineData("fecha_final", "'2026-06-01'", "ck_planillas_viaje_fechas_en_orden")]
     public async Task BaseDeDatos_RechazaConCheckUnInsertDirectoConBasura(string columna, string valor, string restriccion)
     {
         // Aunque alguien salte la API, PostgreSQL no acepta la fila.
         var columnas = new Dictionary<string, string>
         {
-            ["fecha_inicial"] = "'2026-06-13'", ["fecha_final"] = "'2026-06-19'", ["placa"] = "'STW514'",
+            ["fecha_inicial"] = "'2026-06-13'", ["fecha_final"] = "'2026-06-19'", ["placa"] = "'FTW925'",
             ["conductor"] = "'CHECK'", ["estado_revision"] = "'Aprobado'", ["empresa_transportadora"] = "'Cliente Ejemplo'",
         };
         columnas[columna] = valor;
@@ -573,7 +573,7 @@ public class PlanillasIntegracionTests
             datos.GetProperty("confianzaPromedio").GetSingle().ShouldBe(0.85f);
             var jsonOcr = datos.GetProperty("jsonOcrCrudo").GetString();
 
-            // OcrFalso siempre devuelve la placa WCN410: el viaje se siembra con esa misma placa
+            // OcrFalso siempre devuelve la placa HCN640: el viaje se siembra con esa misma placa
             // para que esta prueba se concentre en el jsonOcrCrudo, no en la advertencia de placa.
             var viajeId = await SembrarViajeAsync(datos.GetProperty("placa").GetString());
             var r = await cliente.PostAsync("/api/planillas", new

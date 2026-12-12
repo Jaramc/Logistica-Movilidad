@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # La API (imagen de producción) se niega a arrancar en Production con valores de ejemplo o incompletos.
-# Corre la imagen logistica-api:local con distintos secretos y variables y exige que el proceso termine
+# Corre la imagen logistica-api:prueba con distintos secretos y variables y exige que el proceso termine
 # con error y explique por qué. Los casos con base de datos usan la red del stack de levantar.sh.
 set -euo pipefail
 # shellcheck source=comun.sh
 source "$(dirname "$0")/comun.sh"
 
-IMAGEN="logistica-api:${VERSION:-local}"
+IMAGEN="logistica-api:${VERSION:-prueba}"
 EJEMPLO="$PRUEBA_DIR/secretos-ejemplo"
 rm -rf "$EJEMPLO"
 bash "$PRODUCCION/crear-secretos.sh" --dir "$EJEMPLO" --ejemplo >/dev/null
@@ -17,7 +17,7 @@ arrancar() {
   local descripcion="$1" esperado="$2" secretos="$3"; shift 3
   # Variables de base, que cada caso puede reemplazar (sin repetir la misma variable dos veces).
   local -A entorno=([ASPNETCORE_ENVIRONMENT]=Production [AllowedHosts]=localhost [POSTGRES_DB]=logistica_db
-    [AzureDocumentIntelligence__Endpoint]=https://azure-de-prueba.invalid/ [Empresa__Nit]=999999999)
+    [AzureDocumentIntelligence__Endpoint]=https://azure-de-prueba.test/ [Empresa__Nit]=999999999)
   for v in "$@"; do entorno[${v%%=*}]="${v#*=}"; done
   local nombre="logistica-prueba-arranque-$$"
   local args=(-d --name "$nombre" --network logistica_interna --read-only --tmpfs /tmp)

@@ -9,7 +9,7 @@ public class JsonOcrCrudoTests
     [Fact]
     public void Sanear_JsonValido_LoConserva()
     {
-        const string json = """[{"nombre":"Placa","content":"WCN410","confidence":0.9}]""";
+        const string json = """[{"nombre":"Placa","content":"HCN640","confidence":0.9}]""";
         JsonOcrCrudo.Sanear(json).ShouldBe((json, JsonOcrCrudo.Resultado.Aceptado));
     }
 

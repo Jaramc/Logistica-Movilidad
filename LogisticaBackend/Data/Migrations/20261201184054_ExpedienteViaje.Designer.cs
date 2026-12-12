@@ -1532,28 +1532,28 @@ namespace LogisticaBackend.Data.Migrations
                         {
                             Id = 1,
                             Activo = true,
-                            Placa = "JYP108",
+                            Placa = "FKP217",
                             Tipo = "Tractomula"
                         },
                         new
                         {
                             Id = 2,
                             Activo = true,
-                            Placa = "JYP052",
+                            Placa = "FKP364",
                             Tipo = "Tractomula"
                         },
                         new
                         {
                             Id = 3,
                             Activo = true,
-                            Placa = "NNN977",
+                            Placa = "GGG831",
                             Tipo = "Tractomula"
                         },
                         new
                         {
                             Id = 4,
                             Activo = true,
-                            Placa = "STW514",
+                            Placa = "FTW925",
                             Tipo = "Tractomula"
                         });
                 });

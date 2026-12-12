@@ -183,6 +183,7 @@ Está aplicada en [`infra/produccion/Caddyfile`](infra/produccion/Caddyfile) y l
 Se revisó que la app **no necesita `unsafe-inline` ni `unsafe-eval`**:
 
 - El build de Vite solo genera `<script type="module" src="/assets/…">`. No hay scripts en línea, `eval` ni `new Function`.
+- Las fuentes (Plus Jakarta Sans y JetBrains Mono) van en el build, en `/assets/*.woff2` (paquetes `@fontsource`): no se pide nada a Google. Zod corre con `jitless`, porque si no prueba `new Function` y la CSP lo registra como violación.
 - Los estilos salen de un archivo CSS (Tailwind). React aplica los `style={{…}}` por CSSOM, y la CSP no los bloquea.
 - La vista previa de imágenes usa `blob:` (de ahí `img-src 'self' blob:`). Los PDF se abren en una pestaña nueva con `blob:`; eso es una navegación, no un `frame`.
 - El QR del 2FA se dibuja localmente como SVG (`qrcode.react`), sin servicios externos.
@@ -221,4 +222,4 @@ Se revisó que la app **no necesita `unsafe-inline` ni `unsafe-eval`**:
 - gitleaks 8.30.1 sobre todas las ramas y el directorio de trabajo: **sin hallazgos**.
 - Nunca se versionó ningún Excel, CSV, PDF ni imagen de planilla. `liquidaciones_de_gastos_2025.xlsx` está en `.gitignore`.
 - `ExcelInspector.cs` (commit `7b363fa`, eliminado en `1cec573`) solo tenía código: leía el Excel local en tiempo de ejecución. Contenía la ruta `C:\Users\<usuario>\…` del equipo de desarrollo, pero ningún dato de conductores.
-- Las pruebas usan placas y montos de una planilla de ejemplo (`WCN410`, `TLX890`, 6.976.800…). Si corresponden a vehículos reales, conviene reemplazarlos por datos ficticios.
+- El NIT de la empresa, las placas y el nombre del conductor que aparecían en pruebas, fixtures y migraciones se reemplazaron por datos ficticios (rama `fix/ajustes-post-despliegue`). **Siguen en los commits antiguos**: se decidió no reescribir el historial (`docs/e2e-hallazgos.md`).

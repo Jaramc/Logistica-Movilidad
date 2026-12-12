@@ -443,7 +443,7 @@ public class PlanillasController : ControllerBase
         return Ok(ConceptoNormalizer.ObtenerCatalogo());
     }
 
-    /// <summary>Mayúsculas y espacios simples: "  pedro  perez " y "PEDRO PEREZ" son el mismo conductor.</summary>
+    /// <summary>Mayúsculas y espacios simples: "  mario  prueba " y "MARIO PRUEBA" son el mismo conductor.</summary>
     public static string NormalizarConductor(string conductor) =>
         string.Join(' ', conductor.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).ToUpperInvariant();
 

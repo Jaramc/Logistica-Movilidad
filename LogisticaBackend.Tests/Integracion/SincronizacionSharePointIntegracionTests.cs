@@ -332,7 +332,7 @@ public class SincronizacionSharePointIntegracionTests
         viaje.Planilla.CreadoPorUsuarioId.ShouldBeNull();
         viaje.Planilla.Anticipo.ShouldBe(2_800_000m); // del OCR falso
         viaje.Planilla.Gastos.Count.ShouldBe(2);
-        viaje.Planilla.Placa.ShouldNotBe("WCN410"); // la placa sale del viaje, no del OCR
+        viaje.Planilla.Placa.ShouldNotBe("HCN640"); // la placa sale del viaje, no del OCR
 
         var archivo = await DbAsync(db => db.SoporteArchivos.AsNoTracking().SingleAsync(a => a.ViajeId == viajeId));
         archivo.SoporteId.ShouldBeNull();

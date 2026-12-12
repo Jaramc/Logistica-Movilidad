@@ -77,7 +77,7 @@ public sealed record PlanillaInterpretada(
     IReadOnlyList<GastoLeido> Gastos,
     IReadOnlyList<string> Advertencias,
     IReadOnlyList<string> CamposNoEncontrados,
-    /// <summary>Nombre escrito junto a los saldos a favor del conductor ("69.200 Pedro" → "Pedro"). Suele ser solo el nombre de pila.</summary>
+    /// <summary>Nombre escrito junto a los saldos a favor del conductor ("69.200 Mario" → "Mario"). Suele ser solo el nombre de pila.</summary>
     string? ConductorEnSaldos = null);
 
 /// <summary>
@@ -482,7 +482,7 @@ public static partial class LectorPlanilla
         {
             placa = Placa.Normalizar(placaLeida);
             if (!Placa.EsValida(placa))
-                advertencias.Add($"Placa con formato inválido: el OCR leyó «{placaLeida}». Debe tener 3 letras y 3 números (p. ej. STW514).");
+                advertencias.Add($"Placa con formato inválido: el OCR leyó «{placaLeida}». Debe tener 3 letras y 3 números (p. ej. FTW925).");
         }
         else
         {
@@ -582,7 +582,7 @@ public static partial class LectorPlanilla
         return antes != (viaje, anterior, nuevo);
     }
 
-    /// <summary>"69.200 Pedro" → "Pedro"; "63.500 Empresa", "5.700" o texto sin nombre → null.</summary>
+    /// <summary>"69.200 Mario" → "Mario"; "63.500 Empresa", "5.700" o texto sin nombre → null.</summary>
     public static string? NombreEnSaldo(string? texto)
     {
         if (string.IsNullOrWhiteSpace(texto)) return null;
@@ -595,7 +595,7 @@ public static partial class LectorPlanilla
         return TextoPlanilla.Limpiar(string.Join(' ', palabras));
     }
 
-    /// <summary>"63.500 Empresa" → -63.500 a favor de la empresa; "69.200 Pedro" → +69.200 a favor del conductor.</summary>
+    /// <summary>"63.500 Empresa" → -63.500 a favor de la empresa; "69.200 Mario" → +69.200 a favor del conductor.</summary>
     public static SaldoDeclarado? Saldo(string? texto)
     {
         if (string.IsNullOrWhiteSpace(texto)) return null;

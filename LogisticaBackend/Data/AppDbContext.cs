@@ -93,13 +93,15 @@ public class AppDbContext : IdentityDbContext<Usuario, IdentityRole<Guid>, Guid>
         // crear conductores en paralelo; ConductoresController la usa para formatear el código.
         modelBuilder.HasSequence<int>("seq_conductores_codigo").StartsAt(1);
 
-        // Las 4 placas reales se siembran aquí; los conductores reales los crea la administradora
-        // desde el panel (el repositorio es público, no se siembran cédulas ni nombres reales).
+        // Cuatro vehículos FICTICIOS de ejemplo. Los vehículos y conductores reales los crea la administradora desde
+        // el panel: el repositorio es público y no lleva placas, cédulas ni nombres reales. Las bases migradas antes
+        // de diciembre de 2026 conservan las placas que ya tenían: no hay migración que las cambie, y no debe haberla
+        // (no toque este HasData: una migración generada a partir de él actualizaría los vehículos 1 a 4 en producción).
         modelBuilder.Entity<Vehiculo>().HasData(
-            new Vehiculo { Id = 1, Placa = "JYP108", Tipo = "Tractomula", CategoriaPeaje = null, Activo = true },
-            new Vehiculo { Id = 2, Placa = "JYP052", Tipo = "Tractomula", CategoriaPeaje = null, Activo = true },
-            new Vehiculo { Id = 3, Placa = "NNN977", Tipo = "Tractomula", CategoriaPeaje = null, Activo = true },
-            new Vehiculo { Id = 4, Placa = "STW514", Tipo = "Tractomula", CategoriaPeaje = null, Activo = true });
+            new Vehiculo { Id = 1, Placa = "FKP217", Tipo = "Tractomula", CategoriaPeaje = null, Activo = true },
+            new Vehiculo { Id = 2, Placa = "FKP364", Tipo = "Tractomula", CategoriaPeaje = null, Activo = true },
+            new Vehiculo { Id = 3, Placa = "GGG831", Tipo = "Tractomula", CategoriaPeaje = null, Activo = true },
+            new Vehiculo { Id = 4, Placa = "FTW925", Tipo = "Tractomula", CategoriaPeaje = null, Activo = true });
 
         // Tablas de Identity con nombres en español y snake_case.
         modelBuilder.Entity<IdentityRole<Guid>>().ToTable("roles");

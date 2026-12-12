@@ -105,11 +105,13 @@ jobs:
           shellcheck --version | head -n 2
           shellcheck -x -P SCRIPTDIR infra/produccion/*.sh infra/produccion/api/*.sh infra/produccion/postgres/*.sh \
             infra/produccion/respaldo/*.sh infra/produccion/pruebas/*.sh
+      - name: Revisión del .env (verificar-env.sh)
+        run: bash infra/produccion/pruebas/verificar-env.sh
       - name: Construir las tres imágenes (sin publicarlas)
         run: |
-          docker build -f LogisticaBackend/Dockerfile --target api -t logistica-api:local .
-          docker build -f LogisticaBackend/Dockerfile --target migraciones -t logistica-migraciones:local .
-          docker build -f infra/produccion/caddy/Dockerfile -t logistica-caddy:local .
+          docker build -f LogisticaBackend/Dockerfile --target api -t logistica-api:prueba .
+          docker build -f LogisticaBackend/Dockerfile --target migraciones -t logistica-migraciones:prueba .
+          docker build -f infra/produccion/caddy/Dockerfile -t logistica-caddy:prueba .
           docker image ls 'logistica-*'
       - name: Levantar el stack de producción en el runner (DOMINIO=localhost, secretos de prueba al azar)
         run: bash infra/produccion/pruebas/levantar.sh --sin-compilar

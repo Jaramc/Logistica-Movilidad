@@ -71,9 +71,7 @@ public static class InicializadorBaseDatos
         var resultado = await userManager.CreateAsync(admin, password);
         if (!resultado.Succeeded)
         {
-            // Solo se registran los códigos de error, nunca la contraseña.
-            logger.LogError("No se pudo crear el administrador inicial: {Errores}",
-                string.Join(", ", resultado.Errors.Select(e => e.Code)));
+            logger.LogError("No se pudo crear el administrador inicial: {Errores}", Describir(resultado));
             return;
         }
         await userManager.AddToRoleAsync(admin, Roles.Administrador);
@@ -104,12 +102,18 @@ public static class InicializadorBaseDatos
         var resultado = await userManager.ResetPasswordAsync(admin, token, password);
         if (!resultado.Succeeded)
         {
-            logger.LogError("No se pudo renovar la contraseña del administrador inicial: {Errores}",
-                string.Join(", ", resultado.Errors.Select(e => e.Code)));
+            logger.LogError("No se pudo renovar la contraseña del administrador inicial: {Errores}", Describir(resultado));
             return;
         }
         admin.IniciarPasswordTemporal(ahora, vigencia);
         await userManager.UpdateAsync(admin);
         logger.LogWarning("Contraseña temporal del administrador inicial renovada por 24 horas.");
     }
+
+    /// <summary>
+    /// "PasswordComun (La contraseña es demasiado común…)": el código y el motivo, para saber qué corregir desde el log.
+    /// Las descripciones de Identity y de PasswordProhibidaValidator explican la regla; nunca traen la contraseña.
+    /// </summary>
+    private static string Describir(IdentityResult resultado) =>
+        string.Join("; ", resultado.Errors.Select(e => $"{e.Code} ({e.Description})"));
 }

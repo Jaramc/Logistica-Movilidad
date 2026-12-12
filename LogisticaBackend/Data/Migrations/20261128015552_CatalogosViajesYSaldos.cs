@@ -236,10 +236,10 @@ namespace LogisticaBackend.Data.Migrations
                 columns: new[] { "id", "activo", "categoria_peaje", "placa", "tipo" },
                 values: new object[,]
                 {
-                    { 1, true, null, "JYP108", "Tractomula" },
-                    { 2, true, null, "JYP052", "Tractomula" },
-                    { 3, true, null, "NNN977", "Tractomula" },
-                    { 4, true, null, "STW514", "Tractomula" }
+                    { 1, true, null, "FKP217", "Tractomula" },
+                    { 2, true, null, "FKP364", "Tractomula" },
+                    { 3, true, null, "GGG831", "Tractomula" },
+                    { 4, true, null, "FTW925", "Tractomula" }
                 });
 
             migrationBuilder.CreateIndex(

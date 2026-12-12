@@ -7,8 +7,9 @@ import { test, expect } from '../../soporte/fixtures';
 import { abrirDetalleViaje, ApiPanel, irA, pestana } from '../../soporte/panel';
 
 /**
- * Bloque 10: encabezados y errores. En producción los archivos del frontend los sirve Caddy, que no está
- * en el repositorio: de ellos se prueba que el panel funcione con la CSP que recomienda SECURITY.md.
+ * Bloque 10: encabezados y errores. En producción los archivos del frontend los sirve Caddy
+ * (infra/produccion/pruebas/encabezados.sh prueba sus encabezados). Aquí se prueba que el panel funcione con la CSP de
+ * SECURITY.md y que no pida nada a otro origen.
  */
 
 test.use({ semillaPorPrueba: true });
@@ -98,6 +99,17 @@ async function conCspDeProduccion(page: Page): Promise<string[]> {
   return violaciones;
 }
 
+/** Anota todo lo que pide la página: lo que sale del origen del panel y las fuentes que descarga. */
+function vigilarOrigenes(page: Page) {
+  const urls: { url: string; tipo: string }[] = [];
+  page.on('request', (r) => urls.push({ url: r.url(), tipo: r.resourceType() }));
+  const propio = new URL(leerEntorno().urlFrontend).origin;
+  return {
+    ajenos: () => [...new Set(urls.map((u) => u.url).filter((u) => /^(https?|wss?):/.test(u) && new URL(u).origin !== propio))],
+    fuentes: () => [...new Set(urls.filter((u) => u.tipo === 'font').map((u) => u.url))],
+  };
+}
+
 async function recorrerPanel(page: Page): Promise<void> {
   await page.goto('/');
   await abrirDetalleViaje(page, 'EEA101');
@@ -114,10 +126,38 @@ test.describe('panel', () => {
     await viajeDeApp(conductor(1), api, panel, { placa: 'EEA101', conPlanilla: true });
     const violaciones = await conCspDeProduccion(page);
     await recorrerPanel(page);
-    const distintas = [...new Set(violaciones)];
-    // Lo que sí se cumple: el recorrido completo funciona y no hay más violaciones que las del hallazgo.
-    if (distintas.some((v) => !/fonts\.googleapis\.com|^script-src eval$/.test(v))) throw new Error(`Violaciones nuevas: ${distintas.join(', ')}`);
-    test.fail(marcarHallazgo, 'H46: index.css importa las fuentes de fonts.googleapis.com y Zod prueba new Function; la CSP recomendada bloquea las dos cosas.');
-    expect(distintas).toEqual([]);
+    expect([...new Set(violaciones)]).toEqual([]);
   });
+
+  test('el panel no pide nada a otro origen: las fuentes salen de la propia app', async ({ page, api, guardias, conductor }) => {
+    const panel = new ApiPanel(page, guardias);
+    await viajeDeApp(conductor(1), api, panel, { placa: 'EEA101', conPlanilla: true });
+    const pedidos = vigilarOrigenes(page);
+    await recorrerPanel(page);
+    expect(pedidos.ajenos()).toEqual([]);
+    // Que no pida nada afuera no basta: las fuentes propias tienen que existir, llegar y poder usarse.
+    expect(pedidos.fuentes(), 'fuentes descargadas').not.toEqual([]);
+    for (const f of pedidos.fuentes()) expect(new URL(f).pathname).toMatch(/^\/assets\/.+\.woff2$/);
+    const cargadas = await page.evaluate(async () => {
+      const pesos = { 'Plus Jakarta Sans': [300, 400, 500, 600, 700, 800], 'JetBrains Mono': [400, 500, 600] };
+      const faltan: string[] = [];
+      for (const [familia, lista] of Object.entries(pesos)) {
+        for (const peso of lista) {
+          const caras = await document.fonts.load(`${peso} 16px "${familia}"`, 'Año');
+          if (!caras.some((c) => c.weight === String(peso) && c.status === 'loaded')) faltan.push(`${familia} ${peso}`);
+        }
+      }
+      return faltan;
+    });
+    expect(cargadas, 'pesos que no cargaron').toEqual([]);
+    expect(pedidos.ajenos()).toEqual([]);
+  });
+});
+
+test('el inicio de sesión no pide nada a otro origen', async ({ page }) => {
+  const pedidos = vigilarOrigenes(page);
+  await page.goto('/');
+  await expect(page.locator('input[type="password"]')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  expect(pedidos.ajenos()).toEqual([]);
 });

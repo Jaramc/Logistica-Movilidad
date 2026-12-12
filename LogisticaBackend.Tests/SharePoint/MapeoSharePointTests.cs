@@ -155,7 +155,7 @@ public class MapeoSharePointTests
             Id = "15",
             CreatedBy = new IdentitySet { User = new Identity { Id = Conductor1.ToString() } },
             CreatedDateTime = new DateTimeOffset(2026, 11, 20, 15, 0, 0, TimeSpan.Zero),
-            Fields = new FieldValueSet { AdditionalData = new Dictionary<string, object> { ["Title"] = new UntypedString("JYP108") } },
+            Fields = new FieldValueSet { AdditionalData = new Dictionary<string, object> { ["Title"] = new UntypedString("FKP217") } },
         };
         var e = SitioViajesGraph.AElemento(item);
 
@@ -163,7 +163,7 @@ public class MapeoSharePointTests
         e.Id.ShouldBe(15);
         e.CreadoPor.ShouldBe(Conductor1);
         e.Eliminado.ShouldBeFalse();
-        e.Campos["Title"].ShouldBe("JYP108");
+        e.Campos["Title"].ShouldBe("FKP217");
 
         var borrado = SitioViajesGraph.AElemento(new ListItem { Id = "16", Deleted = new Deleted { State = "deleted" } });
         borrado!.Eliminado.ShouldBeTrue();

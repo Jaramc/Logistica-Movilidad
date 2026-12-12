@@ -55,9 +55,9 @@ public class PlanillaReal01Tests
         p.FechaInicial.ShouldBe(new DateOnly(2026, 6, 13));
         p.FechaFinal.ShouldBe(new DateOnly(2026, 6, 19));
         p.Manifiesto.ShouldBeNull();
-        // En papel dice STW 514. Azure lee "Siw 514": tiene formato válido pero letras equivocadas.
+        // En papel dice FTW 925. Azure lee "Fiw 925": tiene formato válido pero letras equivocadas.
         // Es un error de lectura del modelo (pendiente de reentrenar); el revisor lo corrige en la UI.
-        p.Placa.ShouldBe("SIW514");
+        p.Placa.ShouldBe("FIW925");
         // En papel dice 6'976.800 (no 6.976.000): por eso sale la advertencia del 10 %.
         p.Flete.ShouldBe(6_976_800m);
         p.Anticipo.ShouldBe(2_800_000m);
@@ -123,10 +123,10 @@ public class PlanillaReal01Tests
     {
         var p = await PlanillaReal01.ProcesarAsync();
 
-        // El modelo no tiene campo Conductor; en la planilla aparece como "69.200 Pedro".
-        p.Conductor.ShouldBe("Pedro");
-        p.Advertencias!.ShouldContain(a => a.StartsWith("Conductor tomado del nombre escrito en los saldos («Pedro»)"));
-        // Los saldos traían "Empresa" y "Pedro": no hubo que deducir la dirección.
+        // El modelo no tiene campo Conductor; en la planilla aparece como "69.200 Mario".
+        p.Conductor.ShouldBe("Mario");
+        p.Advertencias!.ShouldContain(a => a.StartsWith("Conductor tomado del nombre escrito en los saldos («Mario»)"));
+        // Los saldos traían "Empresa" y "Mario": no hubo que deducir la dirección.
         p.Advertencias!.ShouldNotContain(a => a.Contains("se dedujo de las sumas"));
     }
 

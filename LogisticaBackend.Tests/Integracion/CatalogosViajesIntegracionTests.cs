@@ -31,10 +31,10 @@ public class CatalogosViajesIntegracionTests
         var placas = await Sembrador.EnScopeAsync(_fabrica, sp => sp.GetRequiredService<AppDbContext>()
             .Vehiculos.AsNoTracking().Select(v => v.Placa).ToListAsync());
 
-        placas.ShouldContain("JYP052");
-        placas.ShouldContain("JYP108");
-        placas.ShouldContain("NNN977");
-        placas.ShouldContain("STW514");
+        placas.ShouldContain("FKP364");
+        placas.ShouldContain("FKP217");
+        placas.ShouldContain("GGG831");
+        placas.ShouldContain("FTW925");
     }
 
     [Fact]
@@ -68,9 +68,10 @@ public class CatalogosViajesIntegracionTests
     public async Task Viaje_SegundoAbiertoDelMismoConductor_Rechazado()
     {
         var cedula = CedulaPrueba();
-        // ZZZ/YYY: nunca chocan con las 4 placas reales sembradas (JYP108, JYP052, NNN977, STW514).
-        var placaUno = "ZZZ" + Random.Shared.Next(100, 999);
-        var placaDos = "YYY" + Random.Shared.Next(100, 999);
+        // Prefijos solo de esta prueba: la base es compartida, y con ZZZ/YYY (los de ConductoresVehiculosIntegracionTests)
+        // el número al azar a veces coincidía. Tampoco chocan con las 4 placas ficticias sembradas.
+        var placaUno = "ZZY" + Random.Shared.Next(100, 999);
+        var placaDos = "YYZ" + Random.Shared.Next(100, 999);
 
         var error = await Sembrador.EnScopeAsync(_fabrica, async sp =>
         {

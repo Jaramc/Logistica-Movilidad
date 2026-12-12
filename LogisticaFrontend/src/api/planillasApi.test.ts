@@ -31,7 +31,7 @@ describe('planillasApi.ts - Rutas Canónicas del Backend', () => {
             mensaje: 'Planilla procesada',
             advertencias: [],
             data: {
-              placa: 'WCN410',
+              placa: 'HCN640',
               origen: 'BOGOTA',
               destino: 'MEDELLIN',
               flete: 4500000,
@@ -54,7 +54,7 @@ describe('planillasApi.ts - Rutas Canónicas del Backend', () => {
       const fd = capturedBody as unknown as FormData;
       expect(fd.has('file')).toBe(true);
       expect(fd.has('imagen')).toBe(false); // Eliminado campo legacy redundante
-      expect(resultado.data?.placa).toBe('WCN410');
+      expect(resultado.data?.placa).toBe('HCN640');
       expect(resultado.data?.flete).toBe(4500000);
       expect(resultado.data?.detalleGastos).toHaveLength(1);
       // Sin los campos nuevos (backend anterior): valores neutros, no rompe.
@@ -64,7 +64,7 @@ describe('planillasApi.ts - Rutas Canónicas del Backend', () => {
     });
 
     it('expone confianzaPromedio, camposNoEncontrados y jsonOcrCrudo del OCR', async () => {
-      const jsonOcrCrudo = '[{"nombre":"Placa","content":"WCN410","confidence":0.9}]';
+      const jsonOcrCrudo = '[{"nombre":"Placa","content":"HCN640","confidence":0.9}]';
       globalThis.fetch = vi.fn().mockResolvedValue({
         ok: true,
         status: 200,
@@ -72,7 +72,7 @@ describe('planillasApi.ts - Rutas Canónicas del Backend', () => {
         json: async () => ({
           mensaje: 'ok',
           data: {
-            placa: 'WCN410', origen: 'BOGOTA', destino: null, flete: 0, anticipo: 0,
+            placa: 'HCN640', origen: 'BOGOTA', destino: null, flete: 0, anticipo: 0,
             totalGastos: 0, saldoViaje: 0, detalleGastos: [],
             confianzaPromedio: 0.87, camposNoEncontrados: ['Destino', 'Flete'], jsonOcrCrudo,
           },
@@ -94,7 +94,7 @@ describe('planillasApi.ts - Rutas Canónicas del Backend', () => {
         json: async () => ({
           mensaje: 'ok',
           data: {
-            placa: 'STW514', flete: 6976800, anticipo: 2800000, totalGastos: 2819200, saldoViaje: 19200, detalleGastos: [],
+            placa: 'FTW925', flete: 6976800, anticipo: 2800000, totalGastos: 2819200, saldoViaje: 19200, detalleGastos: [],
             totalGastosDeclarado: 2869200,
             saldoViajeDeclarado: { valor: 69200, aFavorDe: 'Conductor' },
             saldoAnteriorDeclarado: { valor: -63500, aFavorDe: 'Empresa' },
@@ -125,7 +125,7 @@ describe('planillasApi.ts - Rutas Canónicas del Backend', () => {
       const jsonOcrCrudo = '[{"nombre":"Flete","content":"$ 6.976.800","confidence":0.71}]';
 
       await guardarPlanillaApi({
-        viajeId: 10, placa: 'WCN410', origen: 'BOGOTA', destino: 'CALI',
+        viajeId: 10, placa: 'HCN640', origen: 'BOGOTA', destino: 'CALI',
         fechaInicial: '2026-11-01', fechaFinal: '2026-11-02', flete: 6976800, anticipo: 0,
         gastos: [{ concepto: 'PEAJES', valor: 45000 }],
         jsonOcrCrudo,
@@ -152,7 +152,7 @@ describe('planillasApi.ts - Rutas Canónicas del Backend', () => {
           json: async () => ({
             mensaje: 'Planilla guardada exitosamente.',
             id: 42,
-            placa: 'TLX890',
+            placa: 'HLX750',
             saldoViaje: 69200
           }),
         };
@@ -160,7 +160,7 @@ describe('planillasApi.ts - Rutas Canónicas del Backend', () => {
 
       const dto: GuardarPlanillaDto = {
         viajeId: 10,
-        placa: 'TLX890',
+        placa: 'HLX750',
         origen: 'BUENAVENTURA',
         destino: 'MEDELLIN',
         fechaInicial: '2026-11-01',
@@ -175,7 +175,7 @@ describe('planillasApi.ts - Rutas Canónicas del Backend', () => {
       const res = await guardarPlanillaApi(dto);
       expect(capturedUrl).toContain('/api/planillas');
       expect(capturedMethod).toBe('POST');
-      expect(JSON.parse(capturedBody).placa).toBe('TLX890');
+      expect(JSON.parse(capturedBody).placa).toBe('HLX750');
       // Los totales nunca se envían: el servidor los calcula.
       const enviado = JSON.parse(capturedBody);
       expect(enviado).not.toHaveProperty('totalGastos');
@@ -226,7 +226,7 @@ describe('planillasApi.ts - Rutas Canónicas del Backend', () => {
                 {
                   id: 1,
                   numeroPlanilla: 'PL-100',
-                  placa: 'WCN410',
+                  placa: 'HCN640',
                   conductor: 'JUAN VALDEZ',
                   origen: 'BOGOTA',
                   destino: 'MEDELLIN',
@@ -245,10 +245,10 @@ describe('planillasApi.ts - Rutas Canónicas del Backend', () => {
         };
       });
 
-      const res = await obtenerHistorialApi(1, 20, { placa: 'WCN410', conductor: '' });
-      expect(capturedUrl).toBe('/api/planillas?pagina=1&tamano=20&placa=WCN410');
+      const res = await obtenerHistorialApi(1, 20, { placa: 'HCN640', conductor: '' });
+      expect(capturedUrl).toBe('/api/planillas?pagina=1&tamano=20&placa=HCN640');
       expect(res.items).toHaveLength(1);
-      expect(res.items[0]!.placa).toBe('WCN410');
+      expect(res.items[0]!.placa).toBe('HCN640');
       expect(res.totalItems).toBe(1);
       expect(res.totalPages).toBe(1);
     });

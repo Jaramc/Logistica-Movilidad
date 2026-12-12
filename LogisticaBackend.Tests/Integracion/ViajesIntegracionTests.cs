@@ -54,7 +54,7 @@ public class ViajesIntegracionTests
             db.Planillas.Add(new PlanillaViaje
             {
                 ViajeId = viajeId,
-                Placa = "STW514",
+                Placa = "FTW925",
                 Conductor = "CONDUCTOR PRUEBA VIAJE",
                 Origen = "BOGOTA",
                 Destino = "MEDELLIN",

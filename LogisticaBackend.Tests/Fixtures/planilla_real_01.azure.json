@@ -1,5 +1,5 @@
 {
- "_fuente": "Respuesta real de Azure Document Intelligence (modelo planillas-gastos-v1, api-version 2023-07-31, la que usa el SDK) para la planilla Cliente Ejemplo del 13 al 19-06-26, analizada el 2026-11-20. Se conservan solo tables y documents (sin polígonos ni spans).",
+ "_fuente": "Respuesta real de Azure Document Intelligence (modelo planillas-gastos-v1, api-version 2023-07-31, la que usa el SDK) para la planilla Cliente Ejemplo del 13 al 19-06-26, analizada el 2026-11-20. Se conservan solo tables y documents (sin polígonos ni spans). El NIT, la placa y el nombre del conductor se cambiaron por datos ficticios.",
  "apiVersion": "2023-07-31",
  "modelId": "planillas-gastos-v1",
  "tables": [
@@ -13,7 +13,7 @@
      "columnIndex": 0,
      "rowSpan": 1,
      "columnSpan": 4,
-     "content": "LOGISTICA Y MOVILIDAD S.A.S NIT 901.577.535-3"
+     "content": "LOGISTICA Y MOVILIDAD S.A.S NIT 900.123.456-8"
     },
     {
      "kind": "content",
@@ -173,7 +173,7 @@
      "columnIndex": 1,
      "rowSpan": 1,
      "columnSpan": 1,
-     "content": "Siw 514"
+     "content": "Fiw 925"
     },
     {
      "kind": "content",
@@ -845,7 +845,7 @@
      "columnIndex": 1,
      "rowSpan": 1,
      "columnSpan": 1,
-     "content": "69.200 Pedro"
+     "content": "69.200 Mario"
     },
     {
      "kind": "content",
@@ -861,7 +861,7 @@
      "columnIndex": 3,
      "rowSpan": 1,
      "columnSpan": 1,
-     "content": "5.700 Pedro"
+     "content": "5.700 Mario"
     }
    ]
   }
@@ -1003,9 +1003,9 @@
         },
         "Valor": {
          "type": "string",
-         "content": "514",
+         "content": "925",
          "confidence": null,
-         "valueString": "514"
+         "valueString": "925"
         }
        }
       },

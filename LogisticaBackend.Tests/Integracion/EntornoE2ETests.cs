@@ -225,7 +225,7 @@ public class EntornoE2ETests(PostgresFixture postgres)
         var r = await SubirPlanillaAsync(cliente, planilla);
         r.StatusCode.ShouldBe(HttpStatusCode.OK, await r.Content.ReadAsStringAsync());
         var datos = (await r.JsonAsync()).GetProperty("data");
-        datos.GetProperty("placa").GetString().ShouldBe("SIW514"); // lo mismo que PlanillaReal01Tests
+        datos.GetProperty("placa").GetString().ShouldBe("FIW925"); // lo mismo que PlanillaReal01Tests
         datos.GetProperty("detalleGastos").GetArrayLength().ShouldBe(17);
 
         var desconocido = await e2e.GetByteArrayAsync("/api/_e2e/archivos/desconocido_01.jpg");

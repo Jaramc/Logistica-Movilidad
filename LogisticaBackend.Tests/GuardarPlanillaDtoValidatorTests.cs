@@ -26,7 +26,7 @@ public class GuardarPlanillaDtoValidatorTests
             new("PARQUEO", 178000m),
             new("PEAJES", 1500000m)
         },
-        Placa: "WCN410",
+        Placa: "HCN640",
         Manifiesto: "MAN-1234",
         EmpresaTransportadora: "LOGISTICA S.A.S."
     );
@@ -50,7 +50,7 @@ public class GuardarPlanillaDtoValidatorTests
     [Theory]
     [InlineData("Pago bodegaje contenedor")]
     [InlineData("2 codos vigias")]
-    [InlineData("Retirada contenedor TKS")]
+    [InlineData("Retirada contenedor XYZ")]
     public void Validar_GastoLegitimo_NoChocaConLaListaNegra(string descripcion)
     {
         var dto = CrearDtoValido() with { Gastos = new List<GastoItemDto> { new("COMISION", 30_000m, "COMISION", descripcion, "COMISION") } };
@@ -70,7 +70,7 @@ public class GuardarPlanillaDtoValidatorTests
     [InlineData("0", false)]
     [InlineData("123", false)]
     [InlineData("$ -", false)]
-    [InlineData("JR", true)]
+    [InlineData("AB", true)]
     [InlineData("Cliente Ejemplo", true)]
     [InlineData(null, true)]
     public void Validar_EmpresaDebeTenerLetras(string? empresa, bool valida)
@@ -173,12 +173,12 @@ public class GuardarPlanillaDtoValidatorTests
     }
 
     [Theory]
-    [InlineData("WCN410", true)]
-    [InlineData("wcn 410", true)]   // se normaliza
-    [InlineData("WCN-410", true)]
+    [InlineData("HCN640", true)]
+    [InlineData("hcn 640", true)]   // se normaliza
+    [InlineData("HCN-640", true)]
     [InlineData("WC4100", false)]
-    [InlineData("WCNA10", false)]
-    [InlineData("WCN41", false)]
+    [InlineData("HCNA10", false)]
+    [InlineData("HCN64", false)]
     public void Validar_FormatoDePlaca(string placa, bool esperado)
     {
         _validator.Validate(CrearDtoValido() with { Placa = placa }).IsValid.ShouldBe(esperado);

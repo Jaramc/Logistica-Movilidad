@@ -111,10 +111,10 @@ public class SincronizacionUnitTests
         var ocr = new PlanillaOcrDataDto(null, null, null, 0m, 0m, 0m, 0m,
             [new GastoDetalleOcrDto("Peaje Pescadero", 45_000m), new GastoDetalleOcrDto("ACPM", 1_000_000m, CategoriaPropuesta: "NO EXISTE")]);
 
-        var p = PlanillaDesdeApp.Crear(ocr, ViajeDePrueba(), "JYP108", "  conductor   uno ", 10_000m, 60, new DateTime(2026, 11, 5, 0, 0, 0, DateTimeKind.Utc));
+        var p = PlanillaDesdeApp.Crear(ocr, ViajeDePrueba(), "FKP217", "  conductor   uno ", 10_000m, 60, new DateTime(2026, 11, 5, 0, 0, 0, DateTimeKind.Utc));
 
         p.ViajeId.ShouldBe(9);
-        p.Placa.ShouldBe("JYP108");
+        p.Placa.ShouldBe("FKP217");
         p.Conductor.ShouldBe("CONDUCTOR UNO");
         p.Origen.ShouldBe("BOGOTA");
         p.FechaInicial.ShouldBe(new DateOnly(2026, 11, 1));
@@ -134,7 +134,7 @@ public class SincronizacionUnitTests
     {
         var ocr = new PlanillaOcrDataDto("X", "CALI", "PASTO", 2_000_000m, 300_000m, 0m, 0m, [],
             FechaInicial: new DateOnly(2026, 11, 10), FechaFinal: new DateOnly(2026, 11, 2));
-        var p = PlanillaDesdeApp.Crear(ocr, ViajeDePrueba(), "JYP108", "C", 0m, 60, DateTime.UtcNow);
+        var p = PlanillaDesdeApp.Crear(ocr, ViajeDePrueba(), "FKP217", "C", 0m, 60, DateTime.UtcNow);
         p.FechaFinal.ShouldBe(p.FechaInicial);
         p.Origen.ShouldBe("CALI");
         p.Flete.ShouldBe(2_000_000m);

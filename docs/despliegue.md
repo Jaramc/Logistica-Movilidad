@@ -20,6 +20,7 @@ Todo lo de producción está en [`infra/produccion/`](../infra/produccion):
 | `.env.example` | Plantilla de la configuración que **no** es secreta (dominio, NIT, SharePoint…). |
 | `crear-secretos.sh` | Crea `/etc/logistica/secretos` y las contraseñas de PostgreSQL al azar. |
 | `poner-secreto.sh` | Pone o cambia un secreto sin que quede en pantalla ni en el historial. |
+| `verificar-env.sh` | Dice qué variables del `.env` faltan o siguen con el valor de ejemplo, sin mostrar los valores. Lo corren primero `migrar.sh` y `actualizar.sh`. |
 | `migrar.sh` | Aplica las migraciones como `logistica_owner` y vuelve a fijar los permisos mínimos de `logistica_app`. |
 | `actualizar.sh` | Respaldo previo, código nuevo, imágenes, migraciones y arranque. |
 | `Caddyfile` | HTTPS, encabezados de seguridad del panel (SECURITY.md §4), `/api` hacia la API, límite de tamaño y log sin cookies. |
@@ -65,6 +66,23 @@ Caddy no puede sacar el certificado mientras el nombre no apunte al servidor. Mi
 
 ## 3. Preparar el servidor
 
+**Antes de conectarse**, configure SSH en su computador para que mantenga viva la sesión. Contabo corta las que pasan un rato sin
+actividad, y eso puede dejar un paso a medias (por ejemplo, la construcción del paso 7). Se hace una sola vez.
+
+En Windows (PowerShell):
+
+```powershell
+New-Item -ItemType Directory -Force "$env:USERPROFILE\.ssh" | Out-Null
+Add-Content "$env:USERPROFILE\.ssh\config" "`nHost *`n    ServerAliveInterval 30"
+```
+
+En Linux o macOS:
+
+```bash
+mkdir -p ~/.ssh && chmod 700 ~/.ssh
+printf '\nHost *\n    ServerAliveInterval 30\n' >> ~/.ssh/config && chmod 600 ~/.ssh/config
+```
+
 Entre como root con su llave y corra el script. Todavía no ha clonado el repositorio, así que descárguelo solo a él y **léalo
 antes de correrlo**:
 
@@ -77,6 +95,29 @@ bash preparar-servidor.sh
 
 Si el repositorio es privado, copie el archivo desde su computador: `scp infra/produccion/preparar-servidor.sh root@<IP>:`.
 
+**Si al conectarse le pide la contraseña de root**, su llave no quedó en el servidor (no se pegó al comprarlo) y el archivo
+`/root/.ssh/authorized_keys` está vacío. Instálela **antes** de correr el script, porque de ahí saca la llave de `despliegue`. Cada
+comando de conexión pide la contraseña de root.
+
+1. Desde su computador, en Windows (PowerShell):
+
+   ```powershell
+   type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh root@<IP> "mkdir -p ~/.ssh && chmod 700 ~/.ssh && tr -d '\r' >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
+   ```
+
+   En Linux o macOS: `ssh-copy-id -i ~/.ssh/id_ed25519.pub root@<IP>`.
+2. Compruebe que es la misma llave: las dos huellas (`SHA256:...`) deben ser iguales.
+
+   ```powershell
+   ssh-keygen -lf $env:USERPROFILE\.ssh\id_ed25519.pub
+   ssh root@<IP> "ssh-keygen -lf ~/.ssh/authorized_keys"
+   ```
+
+3. Vuelva a entrar con `ssh root@<IP>`. Ya no debe pedir la contraseña de root (sí la de la llave, si le puso una).
+
+> **No acepte `do-release-upgrade`.** Al entrar, el servidor ofrece pasar a Ubuntu 26.04. No lo haga: `preparar-servidor.sh` y toda
+> esta guía están hechos para 24.04, que tiene soporte hasta 2029. Las actualizaciones de seguridad de 24.04 se instalan solas.
+
 El script crea el usuario `despliegue` con la misma llave de root (o la de `--llave archivo.pub`), instala Docker y deja el
 firewall abierto solo en 22, 80 y 443. Al final muestra un resumen: lo que hizo (**hecho**) y lo que ya estaba (**ya estaba**).
 
@@ -84,9 +125,12 @@ firewall abierto solo en 22, 80 y 443. Al final muestra un resumen: lo que hizo 
 
 ```bash
 ssh despliegue@<IP>
-sudo -v        # no debe pedir contraseña
+sudo -n whoami # debe responder: root
 docker ps      # no debe dar error de permisos (si lo da, salga y vuelva a entrar)
 ```
+
+No use `sudo -v` para esto: `despliegue` está en el grupo `sudo`, y `sudo -v` pide contraseña si alguna regla la pide, aunque la de
+`/etc/sudoers.d/despliegue` no la pida.
 
 Si funciona, ya puede cerrar la de root. Desde aquí todo se hace como `despliegue`. `ssh root@<IP>` ya no debe dejarlo entrar.
 
@@ -137,8 +181,16 @@ Cambie como mínimo:
 
 Deje `SHAREPOINT_HABILITADO=false` hasta el [paso 11](#11-cuando-llegue-microsoft-365). Lo demás se puede quedar como está.
 
-> Con los valores de ejemplo, la API **se niega a arrancar** y dice por qué en `dc logs api`. Así se nota si a algo le faltó
-> cambiarse.
+Compruebe que no faltó nada **antes de construir las imágenes** (paso 7):
+
+```bash
+./verificar-env.sh
+```
+
+Marca cada variable obligatoria como `ok` o `FALTA` (vacía, o todavía con `local`, `*.invalid` o `<...>`) y no muestra los valores.
+`migrar.sh` y `actualizar.sh` lo corren primero y se detienen si falta algo.
+
+> Con los valores de ejemplo, la API también **se niega a arrancar** y dice por qué en `dc logs api`.
 
 ## 6. Secretos
 
@@ -148,15 +200,29 @@ sudo ./crear-secretos.sh
 
 Crea `/etc/logistica/secretos` (de root y del grupo docker) con un archivo por secreto. Las tres contraseñas de PostgreSQL
 (`postgres_password`, `db_owner_password` y `db_app_password`) se generan al azar y **nadie necesita saberlas**. Los demás quedan
-vacíos. Llene estos dos; el valor se pide sin mostrarse:
+vacíos. Llene estos dos.
+
+> **Ejecute cada comando solo, no en bloque con otros.** El que pide un valor toma como secreto el renglón siguiente de lo que se
+> pegue, aunque sea otro comando. Espere la pregunta, pegue el valor y presione Enter.
+
+La clave de Azure se pide sin mostrarse:
 
 ```bash
 sudo ./poner-secreto.sh azure_api_key
-sudo ./poner-secreto.sh admin_inicial_password
 ```
 
-Para `admin_inicial_password` use una frase de 12 o más caracteres, sin el nombre de la empresa. Es temporal: dura 24 horas y
-sirve una sola vez (SECURITY.md §2). Désela al administrador por un canal seguro.
+Para la contraseña del primer administrador, deje que el script la genere:
+
+```bash
+sudo ./poner-secreto.sh admin_inicial_password --generar
+```
+
+La muestra **una sola vez**: cópiela en ese momento en el gestor de contraseñas. Es temporal: dura 24 horas desde que la API crea
+el usuario (paso 8) y sirve una sola vez (SECURITY.md §2). Désela al administrador por un canal seguro.
+
+Si prefiere escribirla usted (sin `--generar`), use una frase de 12 o más caracteres, con varias palabras y sin el nombre de la
+empresa, el correo ni el nombre del usuario. La regla: se quitan los números y los símbolos, y las letras que quedan no pueden ser
+una palabra común ni menos de 6 (`Colombia#8841` no sirve: queda "colombia").
 
 `sharepoint.pfx` y `sharepoint_pfx_password` se quedan vacíos hasta el paso 11.
 
@@ -171,6 +237,9 @@ dc up -d --wait postgres                 # la primera vez crea los roles logisti
 `migrar.sh` termina con "Migraciones aplicadas.". La API se conecta siempre como `logistica_app`, que solo puede leer y
 escribir: no puede cambiar tablas ni borrar la auditoría. Nunca aplica migraciones sola (`BaseDatos:AplicarMigraciones=false`).
 
+> La **primera vez** sale un error `Failed executing DbCommand ... "__EFMigrationsHistory"`. Es normal: la herramienta consulta la
+> tabla de migraciones, que todavía no existe, y enseguida la crea. Lo que cuenta es que termine en "Migraciones aplicadas.".
+
 ## 8. Arrancar todo y crear el primer administrador
 
 ```bash
@@ -179,6 +248,17 @@ dc ps                                     # los tres "healthy"
 ```
 
 Como la base no tiene usuarios, la API crea el administrador con el correo de `ADMIN_INICIAL_EMAIL` y la contraseña temporal.
+
+Compruebe que lo creó:
+
+```bash
+dc logs api | grep -i inicial
+```
+
+Debe decir "Administrador inicial creado". Si dice "No se pudo crear el administrador inicial", la misma línea trae el motivo (por
+ejemplo, `PasswordComun` y su explicación) y el login va a fallar, porque el usuario no existe: ponga otra contraseña con
+`--generar` (paso 6) y corra `dc up -d --force-recreate --wait api`. El log está en JSON y las tildes salen como códigos
+(`contrase\u00F1a` es "contraseña").
 
 1. El administrador abre `https://<DOMINIO>` y entra con su correo y la contraseña temporal.
 2. Configura el 2FA: escanea el QR con la app autenticadora y escribe el código.
@@ -192,8 +272,11 @@ sudo ./poner-secreto.sh admin_inicial_password --vaciar
 dc up -d --force-recreate --wait api
 ```
 
-Si la temporal vence antes de terminar, ponga una nueva con `poner-secreto.sh` y reinicie la API. Solo se renueva si ese
-administrador es el único usuario y sigue sin activar.
+Si la temporal vence antes de terminar, ponga una nueva con `poner-secreto.sh admin_inicial_password --generar` y reinicie la API.
+Solo se renueva si ese administrador es el único usuario y sigue sin activar.
+
+En una instalación nueva, *Vehículos* trae cuatro placas **ficticias** de ejemplo (`FKP217`, `FKP364`, `GGG831` y `FTW925`): el
+repositorio es público y no lleva las reales. Desactívelas y cree los vehículos de la empresa.
 
 ## 9. Respaldos
 
@@ -315,7 +398,7 @@ cd /opt/logistica/infra/produccion
 ./actualizar.sh <tag o commit>   # una versión específica
 ```
 
-El script hace, en orden:
+El script revisa primero el `.env` con `verificar-env.sh` y se detiene si falta algo. Después hace, en orden:
 
 1. Un respaldo cifrado, el mismo de la noche.
 2. Trae el código.
@@ -418,6 +501,7 @@ Desde **su computador** (no desde el servidor), con `D=<DOMINIO>` e `IP=<IP>`:
 | --- | --- |
 | Caddy no saca el certificado | `dc logs caddy`. El DNS debe apuntar a la IP (`nslookup`) y los puertos 80/443 deben estar abiertos (también en el firewall del panel de Contabo, si lo activó). Let's Encrypt limita los reintentos: arregle la causa antes de reiniciar muchas veces. |
 | La API se reinicia sin parar | `dc logs api`. Casi siempre es un valor de ejemplo o vacío en `.env` o en un secreto: el mensaje dice cuál. |
+| El primer administrador no puede entrar | `dc logs api \| grep -i inicial`. Si la contraseña fue rechazada, el usuario no se creó y la línea dice por qué (paso 8). |
 | `400 Bad Request` en todo | `DOMINIO` en `.env` no coincide con el nombre que se usa en el navegador (la API solo acepta ese `Host`). |
 | Las IP del log de auditoría son todas iguales | `CADDY_IP` no coincide con la IP que tiene Caddy en la red `frontal`. No cambie `RED_FRONTAL_SUBNET` ni `CADDY_IP` sin cambiar los dos. |
 | `bind source path does not exist` al iniciar | Falta un archivo en `/etc/logistica/secretos`. Corra de nuevo `sudo ./crear-secretos.sh`: crea solo los que faltan. |
@@ -436,6 +520,7 @@ servidor ni usa valores reales. Los datos quedan en `~/.logistica-prueba`.
 
 ```bash
 bash infra/produccion/pruebas/levantar.sh               # construye, migra, levanta y activa un admin de prueba con 2FA
+bash infra/produccion/pruebas/verificar-env.sh          # revisión del .env (sin Docker)
 bash infra/produccion/pruebas/encabezados.sh            # encabezados de Caddy y de la API
 bash infra/produccion/pruebas/arranque-ejemplo.sh       # la API se niega a arrancar con valores de ejemplo
 bash infra/produccion/pruebas/sembrar-viaje.sh          # viaje con 2 soportes, aprobado, con su expediente PDF
@@ -444,5 +529,5 @@ bash infra/produccion/pruebas/bajar.sh --borrar         # baja todo y borra los 
 ```
 
 El panel queda en `https://localhost:8443`. El navegador avisa del certificado: es el interno de Caddy. Los puertos son 8088 y
-8443 para no chocar con otros proyectos (`PUERTO_HTTP` y `PUERTO_HTTPS` los cambian). El CI corre `levantar.sh`,
-`encabezados.sh` y `arranque-ejemplo.sh` en cada PR (job *Imágenes de producción*).
+8443 para no chocar con otros proyectos (`PUERTO_HTTP` y `PUERTO_HTTPS` los cambian). El CI corre `verificar-env.sh`,
+`levantar.sh`, `encabezados.sh` y `arranque-ejemplo.sh` en cada PR (job *Imágenes de producción*).

@@ -18,14 +18,14 @@ using Soporte = LogisticaBackend.Domain.Entities.Soporte;
 
 /// <summary>
 /// Bloque 9 de la fase 2: punta a punta con el falso de SharePoint y el falso de Azure. C01 abre un
-/// viaje en JYP108 desde la app, sube tres soportes, edita uno, C02 intenta colarse en su viaje, la
+/// viaje en FKP217 desde la app, sube tres soportes, edita uno, C02 intenta colarse en su viaje, la
 /// administración revisa y aprueba, y se verifica lo publicado en los elementos de los dos.
 /// Datos ficticios: el repositorio es público.
 /// </summary>
 [Collection(ColeccionIntegracion.Nombre)]
 public class Fase2E2ETests
 {
-    private const string PlacaSembrada = "JYP108";
+    private const string PlacaSembrada = "FKP217";
 
     private readonly FabricaApi _fabrica;
     private readonly SitioViajesFalso _sitio;
@@ -89,7 +89,7 @@ public class Fase2E2ETests
         await CicloAsync(); // la lista Placas del falso ya tiene las placas sembradas
         var escriturasAntes = _sitio.Escrituras.Count;
 
-        // 1. C01 (vinculado) crea su perfil y abre un viaje en JYP108 desde la app.
+        // 1. C01 (vinculado) crea su perfil y abre un viaje en FKP217 desde la app.
         var c01 = await ConductorVinculadoAsync("CONDUCTOR C01", "conductor1@ejemplo.com");
         var placaItem = (await _sitio.ListarPlacasAsync())[PlacaSembrada];
         var perfilC01 = _sitio.CrearComo(c01.Oid, ListaSitio.Perfiles, new Dictionary<string, object?>());

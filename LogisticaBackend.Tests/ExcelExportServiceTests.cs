@@ -60,13 +60,13 @@ public class ExcelExportServiceTests
         context.Planillas.AddRange(
             new PlanillaViaje
             {
-                Id = 201, Placa = "STW514", Conductor = "PEDRO", FechaInicial = new DateOnly(2026, 6, 13), FechaFinal = new DateOnly(2026, 6, 19),
+                Id = 201, Placa = "FTW925", Conductor = "MARIO", FechaInicial = new DateOnly(2026, 6, 13), FechaFinal = new DateOnly(2026, 6, 19),
                 TotalGastos = 2_819_200m, TotalGastosDeclarado = 2_869_200m, TieneDiferencias = true,
                 EstadoRevision = EstadoRevision.Aprobado, CreadoEn = DateTime.UtcNow,
             },
             new PlanillaViaje
             {
-                Id = 202, Placa = "STW514", Conductor = "PEDRO", FechaInicial = new DateOnly(2026, 6, 1), FechaFinal = new DateOnly(2026, 6, 2),
+                Id = 202, Placa = "FTW925", Conductor = "MARIO", FechaInicial = new DateOnly(2026, 6, 1), FechaFinal = new DateOnly(2026, 6, 2),
                 TotalGastos = 120_000m, EstadoRevision = EstadoRevision.Aprobado, CreadoEn = DateTime.UtcNow,
             });
         await context.SaveChangesAsync();
@@ -94,7 +94,7 @@ public class ExcelExportServiceTests
         var planilla = new PlanillaViaje
         {
             Id = 101,
-            Placa = "WCN410",
+            Placa = "HCN640",
             Conductor = "JUAN VALDEZ",
             Origen = "BOGOTA",
             Destino = "MEDELLIN",
@@ -126,7 +126,7 @@ public class ExcelExportServiceTests
         // Fila 2 contiene los datos
         worksheet.Cell(2, 1).GetDouble().ShouldBe(101);
         worksheet.Cell(2, 4).GetString().ShouldBe("JUAN VALDEZ");
-        worksheet.Cell(2, 5).GetString().ShouldBe("WCN410");
+        worksheet.Cell(2, 5).GetString().ShouldBe("HCN640");
 
         // Columna PEAJES (J = 10)
         worksheet.Cell(2, 10).GetDouble().ShouldBe(1500000);
