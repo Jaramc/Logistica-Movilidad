@@ -5,14 +5,15 @@
 #   infra/produccion/migrar.sh                # migra a la última versión de la imagen de migraciones
 #   infra/produccion/migrar.sh <Migracion>    # vuelve (o avanza) hasta esa migración (ver docs/despliegue.md)
 #
+# Antes revisa el .env con verificar-env.sh y se detiene si falta algo.
 # Usa la imagen logistica-migraciones:$VERSION (de .env). Constrúyala antes con:
 #   docker compose -f docker-compose.prod.yml --profile herramientas build migraciones
 set -euo pipefail
 
 cd "$(dirname "$0")"
 ENV_FILE="${LOGISTICA_ENV_FILE:-.env}"
-compose=(docker compose -f docker-compose.prod.yml)
-[[ -f "$ENV_FILE" ]] && compose+=(--env-file "$ENV_FILE")
+bash ./verificar-env.sh "$ENV_FILE"
+compose=(docker compose -f docker-compose.prod.yml --env-file "$ENV_FILE")
 
 echo "1/2 Migraciones (rol logistica_owner)"
 "${compose[@]}" --profile herramientas run --rm migraciones "$@"

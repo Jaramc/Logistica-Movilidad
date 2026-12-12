@@ -4,6 +4,7 @@
 #   infra/produccion/actualizar.sh                 # la última de main
 #   infra/produccion/actualizar.sh <rama|tag|commit>
 #
+# 0. Revisa el .env (verificar-env.sh) y se detiene si falta algo.
 # 1. Respaldo cifrado ANTES de tocar nada (el mismo del timer).
 # 2. git pull / checkout de la versión pedida.
 # 3. Construye las imágenes con la etiqueta del commit (VERSION en .env). Las anteriores se conservan:
@@ -13,7 +14,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 ENV_FILE="${LOGISTICA_ENV_FILE:-.env}"
-[[ -f "$ENV_FILE" ]] || { echo "Falta $ENV_FILE (copie .env.example)." >&2; exit 1; }
+bash ./verificar-env.sh "$ENV_FILE"
 compose=(docker compose -f docker-compose.prod.yml --env-file "$ENV_FILE")
 destino="${1:-main}"
 

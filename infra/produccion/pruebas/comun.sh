@@ -33,7 +33,8 @@ esperar() { # esperar <descripción> <segundos> <comando...>
 # psql como superusuario dentro del contenedor (sin contraseña: socket local).
 psql_bd() { "${COMPOSE[@]}" exec -T postgres psql -U postgres -d logistica_db -v ON_ERROR_STOP=1 -qAtX "$@"; }
 
-# .env y secretos de prueba (DOMINIO=localhost: Caddy usa su CA interna, sin Let's Encrypt).
+# .env y secretos de prueba (DOMINIO=localhost: Caddy usa su CA interna, sin Let's Encrypt). Los valores tienen que
+# pasar verificar-env.sh, que corre al principio de migrar.sh: por eso no son "local" ni "*.invalid".
 preparar_entorno() {
   mkdir -p "$PRUEBA_DIR"
   chmod 700 "$PRUEBA_DIR"
@@ -41,18 +42,18 @@ preparar_entorno() {
   umask 077
   cat >"$LOGISTICA_ENV_FILE" <<EOF
 DOMINIO=localhost
-ACME_EMAIL=pruebas@ejemplo.invalid
+ACME_EMAIL=pruebas@ejemplo.test
 SECRETOS_DIR=$PRUEBA_DIR/secretos
-VERSION=local
+VERSION=prueba
 POSTGRES_DB=logistica_db
 RED_FRONTAL_SUBNET=172.30.10.0/24
 CADDY_IP=172.30.10.10
 PUERTO_HTTP=$PUERTO_HTTP
 PUERTO_HTTPS=$PUERTO_HTTPS
-AZURE_ENDPOINT=https://azure-de-prueba.invalid/
+AZURE_ENDPOINT=https://azure-de-prueba.test/
 AZURE_MODEL_ID=planillas-gastos-v1
 EMPRESA_NIT=999999999
-ADMIN_INICIAL_EMAIL=admin@prueba.invalid
+ADMIN_INICIAL_EMAIL=admin@prueba.test
 SHAREPOINT_HABILITADO=false
 EOF
   umask 022
