@@ -24,7 +24,8 @@ Para reportar una vulnerabilidad, escriba al responsable técnico del proyecto. 
 | Bloqueo de 15 min tras 5 fallos, también para usuarios nuevos y también en el segundo factor | Frena la fuerza bruta. |
 | Mensaje de login único: "Usuario o contraseña incorrectos." y tiempo de respuesta igualado (hash ficticio) | No se puede averiguar si un correo existe, si está bloqueado o si está inactivo. |
 | **2FA TOTP obligatorio** | Una contraseña robada no basta. Sin 2FA, la sesión solo permite `me`, `logout`, `cambiar-password`, `2fa/configurar` y `2fa/verificar`; todo lo demás responde 403. |
-| `amr=mfa` solo tras el segundo factor, conservado al revalidar la sesión | Las políticas exigen ese claim. |
+| **"Recordar este equipo"**: casilla desmarcada por defecto que evita el código (nunca la contraseña) en ese navegador durante `Seguridad:DiasRecordarEquipo` (30, de 1 a 90) | Pedir el código en cada ingreso era una carga diaria. Ver abajo el riesgo aceptado. |
+| `amr=mfa` solo tras el segundo factor o desde un equipo recordado, conservado al revalidar la sesión | Las políticas exigen ese claim. |
 | TOTP propio (`TotpSinReutilizacionProvider`): ±30 s y **sin reutilización** | Se guarda el último time-step aceptado por usuario. Un código interceptado no sirve una segunda vez. El `ConcurrencyStamp` impide aceptar el mismo código en dos peticiones simultáneas. |
 | Clave TOTP **cifrada con ASP.NET Data Protection** | Un volcado de la base de datos no permite generar códigos. Ver la sección 4. |
 | 10 códigos de recuperación, mostrados una vez y guardados como **hash SHA-256** | Identity los guarda en texto plano por defecto. |
@@ -34,6 +35,17 @@ Para reportar una vulnerabilidad, escriba al responsable técnico del proyecto. 
 | De cada sesión se guarda la red (IPv4 /24, IPv6 /48) y el navegador y sistema; se borran 30 días después de vencer o revocarse | Datos mínimos para reconocer una sesión ajena. |
 | Security stamp revalidado cada ≤ 5 min (configurable) | Segunda capa: los mismos cambios también lo rotan. |
 | **Contraseña temporal** de 24 h y un solo uso | El administrador la entrega por un canal seguro. Si vence o ya se usó, el login falla con el mensaje genérico y el administrador ve "vencida o usada" y genera otra. El usuario queda "pendiente de activación" hasta configurar el 2FA. |
+
+#### Equipo recordado: riesgo aceptado
+
+- **El riesgo:** quien use ese navegador y conozca la contraseña entra sin el código. Por eso **la casilla no se debe marcar en un equipo compartido**, y la pantalla lo advierte.
+- Cookie `__Host-logistica-recordar` cifrada, con los mismos atributos que la de sesión. Identifica a un solo usuario: otro en el mismo navegador escribe su propio código.
+- El plazo se cuenta desde que se escribió el código, no se renueva con el uso, y lo comprueba el servidor.
+- **Deja de valer al instante** si se cambia la contraseña, el administrador genera una temporal, reinicia el 2FA, cambia el rol o desactiva al usuario: guarda el security stamp y se compara en **cada** uso. El validador de Identity lo haría solo cada 5 minutos y, al rechazarlo, cerraría también la sesión abierta; por eso se reemplazó (`ValidarEquipoRecordadoAsync`).
+- "Olvidar este equipo", en el menú, borra la cookie de ese navegador. Cerrar sesión no la borra, y cerrar las sesiones desde Usuarios tampoco.
+- **Equipo perdido o robado:** cambie la contraseña del usuario (o genere una temporal). Eso invalida todos sus equipos recordados, también una copia de la cookie.
+- No se ofrece al entrar con un código de recuperación.
+- La auditoría registra `SegundoFactorOmitido` en cada ingreso sin código, `EquipoOlvidado`, y en `SegundoFactorExitoso` los días si se marcó la casilla.
 
 ### Autorización
 

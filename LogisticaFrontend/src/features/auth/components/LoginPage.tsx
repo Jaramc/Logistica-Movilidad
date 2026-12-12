@@ -20,6 +20,8 @@ export function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [codigo, setCodigo] = useState('');
+  const [recordar, setRecordar] = useState(false);
+  const [diasRecordar, setDiasRecordar] = useState(30);
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
@@ -31,9 +33,11 @@ export function LoginPage() {
       const r = await iniciarSesion(email.trim(), password);
       setPassword(''); // no se conserva la contraseña en memoria más de lo necesario
       if (r.requiere2fa) {
+        setRecordar(false); // siempre empieza desmarcada
+        setDiasRecordar(r.diasRecordarEquipo);
         setPaso('codigo');
       } else {
-        await refrescar(); // sesión limitada: la app mostrará la configuración del 2FA
+        await refrescar(); // equipo recordado, o sesión limitada: la app mostrará la configuración del 2FA
       }
     } catch (err) {
       setPassword('');
@@ -48,7 +52,7 @@ export function LoginPage() {
     setError(null);
     setEnviando(true);
     try {
-      if (paso === 'codigo') await verificarCodigo2fa(codigo);
+      if (paso === 'codigo') await verificarCodigo2fa(codigo, recordar);
       else await usarCodigoRecuperacion(codigo);
       setCodigo('');
       await refrescar();
@@ -126,6 +130,22 @@ export function LoginPage() {
           autoFocus
           required
         />
+        {!esRecuperacion && (
+          <div>
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                checked={recordar}
+                onChange={(e) => setRecordar(e.target.checked)}
+                aria-describedby="ayuda-recordar"
+              />
+              Recordar este equipo por {diasRecordar} días
+            </label>
+            <p id="ayuda-recordar" className="mt-1 pl-6 text-xs text-slate-600">
+              No pedirá el código en este navegador. No la marque en un equipo compartido.
+            </p>
+          </div>
+        )}
         <Button type="submit" className="w-full" isLoading={enviando} disabled={!codigo.trim()}>
           Verificar
         </Button>

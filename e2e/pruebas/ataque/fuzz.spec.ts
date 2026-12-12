@@ -19,9 +19,10 @@ const gasto = { concepto: 'PEAJES', valor: 10_000, etiqueta: 'PEAJES', descripci
 /** Un cuerpo válido por endpoint. null = no recibe cuerpo (o recibe un archivo: Bloque 7). */
 const CUERPOS: Record<string, Cuerpo | null> = {
   'POST /api/auth/login': { email: 'nadie@e2e.example', password: claveAlAzar() },
-  'POST /api/auth/login-2fa': { codigo: '000000' },
+  'POST /api/auth/login-2fa': { codigo: '000000', recordarEquipo: true },
   'POST /api/auth/login-recuperacion': { codigo: 'ABCDE-FGHIJ' },
   'POST /api/auth/logout': null,
+  'POST /api/auth/olvidar-equipo': null,
   'POST /api/auth/cambiar-password': { passwordActual: claveAlAzar(), passwordNueva: claveAlAzar() },
   'POST /api/auth/2fa/configurar': null,
   'POST /api/auth/2fa/verificar': { codigo: '000000' },

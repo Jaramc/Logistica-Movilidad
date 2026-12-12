@@ -33,6 +33,15 @@ public class CodigoDtoValidator : AbstractValidator<CodigoDto>
     }
 }
 
+public class Login2faDtoValidator : AbstractValidator<Login2faDto>
+{
+    public Login2faDtoValidator()
+    {
+        RuleFor(x => x.Codigo).NotEmpty().WithMessage("Ingrese el código.")
+            .MaximumLength(LimitesTexto.Codigo).WithMessage("El código es demasiado largo.");
+    }
+}
+
 public class RegenerarCodigosDtoValidator : AbstractValidator<RegenerarCodigosDto>
 {
     public RegenerarCodigosDtoValidator()

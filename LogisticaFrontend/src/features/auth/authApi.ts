@@ -11,10 +11,14 @@ export interface UsuarioActual {
   tiene2fa: boolean;
   sesionConMfa: boolean;
   debeCambiarPassword: boolean;
+  /** Este navegador no pide el código del 2FA al usuario de la sesión. */
+  equipoRecordado: boolean;
 }
 
 export interface LoginRespuesta {
   requiere2fa: boolean;
+  /** Plazo que ofrece la casilla "Recordar este equipo". */
+  diasRecordarEquipo: number;
 }
 
 export interface Configurar2faRespuesta {
@@ -40,8 +44,8 @@ export async function iniciarSesion(email: string, password: string): Promise<Lo
   return apiClient<LoginRespuesta>('/api/auth/login', { method: 'POST', body: { email, password } });
 }
 
-export async function verificarCodigo2fa(codigo: string): Promise<UsuarioActual> {
-  return apiClient<UsuarioActual>('/api/auth/login-2fa', { method: 'POST', body: { codigo } });
+export async function verificarCodigo2fa(codigo: string, recordarEquipo: boolean): Promise<UsuarioActual> {
+  return apiClient<UsuarioActual>('/api/auth/login-2fa', { method: 'POST', body: { codigo, recordarEquipo } });
 }
 
 export async function usarCodigoRecuperacion(codigo: string): Promise<UsuarioActual> {
@@ -55,6 +59,11 @@ export async function cerrarSesionApi(): Promise<void> {
     // El token antiforgery va ligado al usuario: se pide uno nuevo (anónimo).
     await renovarTokenCsrf().catch(() => undefined);
   }
+}
+
+/** El próximo inicio de sesión en este navegador vuelve a pedir el código. No cierra la sesión actual. */
+export async function olvidarEquipo(): Promise<void> {
+  await apiClient<void>('/api/auth/olvidar-equipo', { method: 'POST' });
 }
 
 export async function cambiarPassword(passwordActual: string, passwordNueva: string): Promise<void> {

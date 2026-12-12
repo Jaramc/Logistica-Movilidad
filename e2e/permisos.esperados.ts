@@ -24,6 +24,7 @@ export const PERMISOS_ESPERADOS: Record<string, Acceso> = {
   'POST /api/auth/login-recuperacion': 'publico',
   'GET /api/auth/me': 'sesion',
   'POST /api/auth/logout': 'sesion',
+  'POST /api/auth/olvidar-equipo': 'sesion',
   'POST /api/auth/cambiar-password': 'sesion',
   'POST /api/auth/2fa/configurar': 'sesion',
   'POST /api/auth/2fa/verificar': 'sesion',
