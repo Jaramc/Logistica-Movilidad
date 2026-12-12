@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { toApiDecimalNumber } from '../utils/money';
 
+// Antes de crear cualquier esquema: sin esto, Zod prueba `new Function` y la CSP (script-src 'self') lo bloquea y lo
+// registra como violación (H46). El único efecto es que valida sin compilar los esquemas.
+z.config({ jitless: true });
+
 /** Las 16 categorías del consolidado (mismo orden que ConceptoNormalizer.CategoriasCanonicas). */
 export const CATEGORIAS_GASTO = [
   'PEAJES', 'PORCENTAJE', 'COMISION', 'PARQUEO', 'ACPM', 'ENGRASE', 'TENSIONADA', 'ASEO',

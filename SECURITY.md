@@ -183,6 +183,7 @@ Está aplicada en [`infra/produccion/Caddyfile`](infra/produccion/Caddyfile) y l
 Se revisó que la app **no necesita `unsafe-inline` ni `unsafe-eval`**:
 
 - El build de Vite solo genera `<script type="module" src="/assets/…">`. No hay scripts en línea, `eval` ni `new Function`.
+- Las fuentes (Plus Jakarta Sans y JetBrains Mono) van en el build, en `/assets/*.woff2` (paquetes `@fontsource`): no se pide nada a Google. Zod corre con `jitless`, porque si no prueba `new Function` y la CSP lo registra como violación.
 - Los estilos salen de un archivo CSS (Tailwind). React aplica los `style={{…}}` por CSSOM, y la CSP no los bloquea.
 - La vista previa de imágenes usa `blob:` (de ahí `img-src 'self' blob:`). Los PDF se abren en una pestaña nueva con `blob:`; eso es una navegación, no un `frame`.
 - El QR del 2FA se dibuja localmente como SVG (`qrcode.react`), sin servicios externos.

@@ -9,14 +9,14 @@ pantalla rota), **Baja** (texto, accesibilidad, comodidad).
 
 ## Resumen
 
-48 hallazgos: 47 en los 10 bloques de pruebas (H43 es un duplicado de H02 y no cuenta) y H49, que salió de la medición de H15. 34 siguen abiertos.
+48 hallazgos: 47 en los 10 bloques de pruebas (H43 es un duplicado de H02 y no cuenta) y H49, que salió de la medición de H15. 33 siguen abiertos.
 
 | Severidad | Cuántos | IDs |
 |---|---|---|
 | Crítica | 1 (corregido en el PR #24) | H12 |
 | Alta | 10 (todos corregidos) | H04, H08, H10, H15, H24, H31, H36, H37, H38, H39 |
 | Media | 18 (H05, H09 y H35 corregidos) | H01, H05, H06, H09, H11, H17, H18, H19, H20, H21, H22, H25, H32, H33, H35, H40, H44, H45 |
-| Baja | 19 | H02, H03, H07, H13, H14, H16, H23, H26, H27, H28, H29, H30, H34, H41, H42, H46, H47, H48, H49 |
+| Baja | 19 (H46 corregido) | H02, H03, H07, H13, H14, H16, H23, H26, H27, H28, H29, H30, H34, H41, H42, H46, H47, H48, H49 |
 
 **Regla de despliegue:** No se despliega a producción mientras haya hallazgos Críticos o Altos abiertos.
 
@@ -90,7 +90,7 @@ Ordenados por severidad y, dentro de cada una, por ID.
 | H34 | Baja | La app adjunta `factura.html` con firma de JPEG y script. | Se sirve con la extensión del tipo detectado (`.jpg`). | Se sirve como `image/jpeg` y no se ejecuta en el navegador, pero con el nombre `factura.html`: "Guardar como" deja un HTML con script en el equipo del revisor. | `ataque/archivos.spec.ts` › H34 |
 | H41 | Baja | Con el reloj de la app adelantado 60 días, aprobar un viaje y correr la tarea diaria. | Sin A13: se acaba de aprobar. | A13 abierta al momento. `CreadoEn` de `movimientos_saldo` (y de traslados, soportes y otros) usa la hora real y no el reloj de la app, y A13 cuenta los días desde ahí. En producción los dos relojes son el mismo: solo se ve en pruebas. | `ataque/reglas.spec.ts` › H41 |
 | H42 | Baja | Detalle del viaje → Soportes, con un soporte en estado Recibido. | La pantalla explica que todavía se está leyendo. | No salen los botones Aceptar y Rechazar, y nada dice por qué. Por el código, tampoco lo explican las pestañas Soportes y Conciliación de un viaje aprobado. Una pantalla vieja sí muestra el motivo que da la API. | `ataque/reglas.spec.ts` › H42 |
-| H46 | Baja | Abrir el panel con la CSP que SECURITY.md recomienda para Caddy. | Ninguna violación. | Dos: `index.css` importa las fuentes de `fonts.googleapis.com` (bloqueadas: el panel sale con la fuente del sistema) y Zod prueba `new Function` (la excepción se captura y todo funciona, pero SECURITY.md dice que no hay ninguno). Sin la CSP, cada visita le da a Google la IP del usuario. El recorrido del panel funciona completo. **Corrección propuesta:** fuentes servidas desde la app y Zod en modo jitless (`z.config({ jitless: true })`). | `ataque/encabezados.spec.ts` › H46 |
+| H46 | Baja · **corregido (rama `fix/ajustes-post-despliegue`)** | Abrir el panel con la CSP que SECURITY.md recomienda para Caddy. | Ninguna violación. | Dos: `index.css` importa las fuentes de `fonts.googleapis.com` (bloqueadas: el panel sale con la fuente del sistema) y Zod prueba `new Function` (la excepción se captura y todo funciona, pero SECURITY.md dice que no hay ninguno). Sin la CSP, cada visita le da a Google la IP del usuario. El recorrido del panel funciona completo. **Corrección propuesta:** fuentes servidas desde la app y Zod en modo jitless (`z.config({ jitless: true })`). **Corrección:** esa. Las fuentes van en el build con `@fontsource` (solo latin y los pesos que pedía el `@import`), y otra prueba falla si el panel pide algo a otro origen. | `ataque/encabezados.spec.ts` › H46 |
 | H47 | Baja | axe en Soportes, Alertas y Conductores. | Sin violaciones serias o críticas. | Contraste insuficiente (seria, WCAG AA): botón "Aceptar" (3,65), tarjetas de alertas resueltas por `opacity-70` (2,75 a 4,37) y los textos de ayuda `text-slate-400` (2,63). El mínimo es 4,5. No hay otras violaciones graves, y el inicio de sesión, la bandeja, Resumen, Conciliación y Auditoría salen limpios. | `ataque/accesibilidad.spec.ts` › H47 |
 | H48 | Baja | Detalle de un viaje abierto → "Viajes" en el menú. | Vuelve a la bandeja. | No pasa nada: la vista activa ya es Viajes. Hay que usar "← Volver". | `ataque/navegacion.spec.ts` › H48 |
 | H49 | Baja | Un conductor pasa dos veces el mismo día por la misma caseta y sube los dos tiquetes (mismo valor, mismo día); el lector no trae el número del tiquete. | Sin alerta: son dos tiquetes distintos. | A05 roja "Foto casi idéntica…, con el mismo valor y fecha." Con la regla de H15, sin número leído solo cuentan el valor y la fecha, y los dos coinciden. En la medición de H15 (20 tiquetes de la misma plantilla) pasó en 4 de 190 pares. **Corrección propuesta:** comparar también la hora del tiquete si se leyó: con más de 10 minutos de diferencia, sin alerta. | `MedicionA05Tests` (sin prueba E2E) |

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Pruebas de encabezados contra Caddy (pendiente de docs/e2e-hallazgos.md): con el stack de levantar.sh.
 #   - Frontend: los encabezados EXACTOS de SECURITY.md §4 (CSP, HSTS, etc.), también en rutas de la SPA.
+#   - El index.html y el CSS no cargan nada de otro origen, y las fuentes salen de /assets con caché larga.
 #   - /api: conserva la CSP propia de la API (Caddy no la pisa).
 #   - Ninguna respuesta lleva el encabezado Server.
 #   - HTTP redirige a HTTPS, el límite de tamaño de petición y /health no se publica.
@@ -70,6 +71,24 @@ es "$asset: Cache-Control" "$(valor asset Cache-Control)" "public, max-age=31536
 pedir asset404 "$URL/assets/no-existe-$$.js"
 es "/assets inexistente: 404 (no el index.html)" "$(estado asset404)" "404"
 sin asset404 Server
+
+paso "Frontend: nada de otros orígenes (la CSP lo bloquearía)"
+css="$(grep -o '/assets/[^"]*\.css' "$TMP/raiz.b" | head -n1)"
+[[ -n "$css" ]] || falla "el index.html no referencia ningún /assets/*.css"
+pedir css "$URL$css"
+es "$css: estado" "$(estado css)" "200"
+# Lo que el navegador cargaría solo: @import y url() del CSS, y src/href del HTML. El aviso de licencia de Tailwind no cuenta.
+externos="$({ grep -oiE "(@import[^;]*|url\([\"']?)(https?:)?//[^)\"' ;]+" "$TMP/css.b"; grep -oiE "(src|href)=\"(https?:)?//[^\"]+" "$TMP/raiz.b"; } || true)"
+es "ni el index.html ni el CSS cargan nada de afuera" "$externos" ""
+fuentes="$(grep -oE '/assets/[^)"]+\.woff2' "$TMP/css.b" | sort -u)"
+es "el CSS trae las 9 fuentes propias (.woff2)" "$(grep -c . <<<"$fuentes")" "9"
+malas=""
+while read -r f; do
+  pedir fuente "$URL$f"
+  [[ "$(estado fuente)" == 200 && "$(valor fuente Content-Type)" == font/woff2 && "$(head -c4 "$TMP/fuente.b")" == wOF2 &&
+     "$(valor fuente Cache-Control)" == "public, max-age=31536000, immutable" ]] || malas+="$f "
+done <<<"$fuentes"
+es "las fuentes llegan como font/woff2 y con caché larga" "$malas" ""
 
 paso "API: conserva su propia CSP"
 pedir api "$URL/api/auth/antiforgery"
