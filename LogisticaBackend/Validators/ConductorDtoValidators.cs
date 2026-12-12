@@ -84,7 +84,7 @@ public class CrearVehiculoDtoValidator : AbstractValidator<CrearVehiculoDto>
     public CrearVehiculoDtoValidator()
     {
         RuleFor(x => x.Placa).NotEmpty().WithMessage("La placa es obligatoria.")
-            .Must(p => Domain.Services.Placa.EsValida(p)).WithMessage("La placa debe tener 3 letras y 3 números (p. ej. WCN410).");
+            .Must(p => Domain.Services.Placa.EsValida(p)).WithMessage("La placa debe tener 3 letras y 3 números (p. ej. HCN640).");
         RuleFor(x => x.Tipo).MaximumLength(30).WithMessage("El tipo no puede exceder 30 caracteres.");
     }
 }

@@ -33,9 +33,9 @@ public class LectorPlanillaTests
     private static FilaOcr F(params string?[] celdas) => new(celdas);
 
     /// <summary>Planilla mínima con las secciones de la planilla impresa.</summary>
-    private static List<FilaOcr> Planilla(string empresa = "Cliente Ejemplo", string placa = "STW 514") => new()
+    private static List<FilaOcr> Planilla(string empresa = "Cliente Ejemplo", string placa = "FTW 925") => new()
     {
-        F("LOGISTICA Y MOVILIDAD S.A.S NIT 901.577.535-3"),
+        F("LOGISTICA Y MOVILIDAD S.A.S NIT 900.123.456-8"),
         F(null, "PLANILLA DE GASTOS CONDUCTOR"),
         F("EMPRESA TRANSPORTADORA", empresa),
         F("ORIGEN", "Buenaventura", "DESTINO", "Medellín"),
@@ -54,7 +54,7 @@ public class LectorPlanillaTests
         F("Se hace entrega de 2 contenedores"),
         F("SALDOS"),
         F("TOTAL GASTOS", "2'869. 200", "SALDO ANTERIOR", "63.500 Empresa"),
-        F("SALDO VIAJE", "69.200 Pedro", "SALDO NUEVO", "5.700 Pedro"),
+        F("SALDO VIAJE", "69.200 Mario", "SALDO NUEVO", "5.700 Mario"),
     };
 
     [Fact]
@@ -68,7 +68,7 @@ public class LectorPlanillaTests
         p.FechaInicial.ShouldBe(new DateOnly(2026, 6, 13));
         p.FechaFinal.ShouldBe(new DateOnly(2026, 6, 19));
         p.Manifiesto.ShouldBeNull();
-        p.Placa.ShouldBe("STW514");
+        p.Placa.ShouldBe("FTW925");
         p.Flete.ShouldBe(6_976_800m);
         p.Anticipo.ShouldBe(2_800_000m);
 
@@ -120,8 +120,8 @@ public class LectorPlanillaTests
     }
 
     [Theory]
-    [InlineData("JR")]
-    [InlineData("TKS")]
+    [InlineData("AB")]
+    [InlineData("XYZ")]
     [InlineData("Cliente Ejemplo")]
     public void Interpretar_EmpresaConLetras_SeConserva(string empresa) =>
         LectorPlanilla.Interpretar(Planilla(empresa: empresa)).EmpresaTransportadora.ShouldBe(empresa);
@@ -129,9 +129,9 @@ public class LectorPlanillaTests
     [Fact]
     public void Interpretar_PlacaSinLetras_SeConservaConAdvertencia()
     {
-        var p = LectorPlanilla.Interpretar(Planilla(placa: "514"));
+        var p = LectorPlanilla.Interpretar(Planilla(placa: "925"));
 
-        p.Placa.ShouldBe("514");
+        p.Placa.ShouldBe("925");
         p.Advertencias.ShouldContain(a => a.StartsWith("Placa con formato inválido"));
     }
 
@@ -143,7 +143,7 @@ public class LectorPlanillaTests
         {
             F("EMPRESA TRANSPORTADORA", "Cliente Ejemplo"),
             F("FECHA INICIO", "13-06-26"),
-            F("PLACA", "514"),
+            F("PLACA", "925"),
             F("FLETE", "6'976.800"),
             F("PARQUEO", "178.000"),
             F(null, "32.900"),
@@ -186,16 +186,16 @@ public class LectorPlanillaTests
 
     [Theory]
     [InlineData("63.500 Empresa", -63_500, "Empresa")]
-    [InlineData("69.200 Pedro", 69_200, "Conductor")]
-    [InlineData("1'134.400 Pedro", 1_134_400, "Conductor")]
+    [InlineData("69.200 Mario", 69_200, "Conductor")]
+    [InlineData("1'134.400 Mario", 1_134_400, "Conductor")]
     [InlineData("179.000 Emprisa", -179_000, "Empresa")]
     [InlineData("120.000", 120_000, null)]
     public void Saldo_LeeElValorConSignoYAFavorDeQuien(string texto, int valor, string? aFavor) =>
         LectorPlanilla.Saldo(texto).ShouldBe(new SaldoDeclarado(valor, aFavor));
 
     [Theory]
-    [InlineData("69.200 Pedro", "Pedro")]
-    [InlineData("5.700 Andrés Felipe", "Andrés Felipe")]
+    [InlineData("69.200 Mario", "Mario")]
+    [InlineData("5.700 Mario Alberto", "Mario Alberto")]
     [InlineData("63.500 Empresa", null)]
     [InlineData("179.000 Emprisa", null)]
     [InlineData("5.700", null)]
@@ -206,7 +206,7 @@ public class LectorPlanillaTests
 
     [Fact]
     public void Interpretar_ProponeElConductorEscritoEnLosSaldos() =>
-        LectorPlanilla.Interpretar(Planilla()).ConductorEnSaldos.ShouldBe("Pedro");
+        LectorPlanilla.Interpretar(Planilla()).ConductorEnSaldos.ShouldBe("Mario");
 
     [Fact]
     public void DeducirDireccionSaldos_SinAFavorDe_LaDeduceDeLasSumas()
@@ -259,7 +259,7 @@ public class LectorPlanillaTests
     [InlineData("N° Manifiesto", true)]
     [InlineData("Empresa", true)]
     [InlineData("Pago bodegaje", false)]
-    [InlineData("Retirada contenedor TKS", false)]
+    [InlineData("Retirada contenedor XYZ", false)]
     [InlineData("COMISION", false)]
     public void ListaNegra_ReconoceDatosQueNoSonGastos(string texto, bool esperado) =>
         ListaNegraConceptos.Coincide(texto).ShouldBe(esperado);

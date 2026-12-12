@@ -10,7 +10,7 @@ public class ExpedienteTests
 {
     public static DatosExpediente Datos(string justificacion = "Revisado.") => new(
         JsonExpediente.VersionFormato, 1,
-        new ExpedienteDatosViaje(10, 501, new ExpedienteConductor(3, "C01", "CONDUCTOR DE PRUEBA ÑANDÚ"), 4, "JYP108", "BOGOTA", "MEDELLIN",
+        new ExpedienteDatosViaje(10, 501, new ExpedienteConductor(3, "C01", "CONDUCTOR DE PRUEBA ÑANDÚ"), 4, "FKP217", "BOGOTA", "MEDELLIN",
             "CLIENTE EJEMPLO", "MAN-01", 6_976_800m, new DateOnly(2026, 6, 13), new DateOnly(2026, 6, 19), "Soportes"),
         [new ExpedienteSoporte(21, 601, "FacturaElectronica", "ACPM", "ACPM", 1_500_000m, 1_500_000m, 1_500_000m, null, "ESTACION",
             "900123456", "8", new string('c', 96), "FE-1", new DateOnly(2026, 6, 14), "QR", false, Guid.Empty,

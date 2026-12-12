@@ -24,7 +24,7 @@ public class GuardarPlanillaDtoValidator : AbstractValidator<GuardarPlanillaDto>
         RuleFor(x => x.Placa)
             .MaximumLength(10).WithMessage("La placa no puede exceder 10 caracteres.")
             .Must(p => string.IsNullOrWhiteSpace(p) || Placa.EsValida(p))
-            .WithMessage("La placa debe tener 3 letras y 3 números (p. ej. WCN410).");
+            .WithMessage("La placa debe tener 3 letras y 3 números (p. ej. HCN640).");
 
         RuleFor(x => x.Origen)
             .NotEmpty().WithMessage("La ciudad de origen es obligatoria.")

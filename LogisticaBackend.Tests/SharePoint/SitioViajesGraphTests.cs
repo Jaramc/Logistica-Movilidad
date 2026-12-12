@@ -144,17 +144,17 @@ public class SitioViajesGraphTests
     {
         var siguiente = $"https://graph.microsoft.com/v1.0/sites/{Sitio}/lists/{ListaPlacas}/items?$skiptoken=2";
         var graph = new ManejadorHttpFalso(
-            () => ManejadorHttpFalso.Json($$"""{ "@odata.nextLink": "{{siguiente}}", "value": [ { "id": "1", "fields": { "Title": "JYP108" } } ] }"""),
-            () => ManejadorHttpFalso.Json("""{ "value": [ { "id": "2", "fields": { "Title": "JYP052" } } ] }"""),
-            () => ManejadorHttpFalso.Json("""{ "id": "3", "fields": { "Title": "NNN977" } }""", HttpStatusCode.Created));
+            () => ManejadorHttpFalso.Json($$"""{ "@odata.nextLink": "{{siguiente}}", "value": [ { "id": "1", "fields": { "Title": "FKP217" } } ] }"""),
+            () => ManejadorHttpFalso.Json("""{ "value": [ { "id": "2", "fields": { "Title": "FKP364" } } ] }"""),
+            () => ManejadorHttpFalso.Json("""{ "id": "3", "fields": { "Title": "GGG831" } }""", HttpStatusCode.Created));
         var sitio = Sitio_(graph);
 
         var placas = await sitio.ListarPlacasAsync();
-        placas.ShouldBe(new Dictionary<string, int> { ["JYP108"] = 1, ["JYP052"] = 2 }, ignoreOrder: true);
+        placas.ShouldBe(new Dictionary<string, int> { ["FKP217"] = 1, ["FKP364"] = 2 }, ignoreOrder: true);
 
-        (await sitio.CrearPlacaAsync("NNN977")).ShouldBe(3);
+        (await sitio.CrearPlacaAsync("GGG831")).ShouldBe(3);
         graph.Peticiones[2].Metodo.ShouldBe(HttpMethod.Post);
-        graph.Peticiones[2].Cuerpo!.ShouldContain("\"Title\":\"NNN977\"");
+        graph.Peticiones[2].Cuerpo!.ShouldContain("\"Title\":\"GGG831\"");
     }
 
     [Fact]

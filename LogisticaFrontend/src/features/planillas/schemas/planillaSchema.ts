@@ -133,7 +133,7 @@ export type PlanillaOcrResponse = z.infer<typeof PlanillaOcrResponseSchema>;
  * Esquema del formulario completo de edición y liquidación (React Hook Form).
  * Tipos directos para perfecta compatibilidad con useForm sin divergencia input/output.
  */
-/** "STW 514" / "stw-514" → "STW514" (igual que Placa.Normalizar en el backend). */
+/** "FTW 925" / "ftw-925" → "FTW925" (igual que Placa.Normalizar en el backend). */
 export const normalizarPlaca = (placa: string) => placa.replace(/[\s-]/g, '').toUpperCase();
 
 /** yyyy-MM-dd que además es una fecha real (rechaza 2026-02-30). */

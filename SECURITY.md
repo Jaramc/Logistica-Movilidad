@@ -222,4 +222,4 @@ Se revisó que la app **no necesita `unsafe-inline` ni `unsafe-eval`**:
 - gitleaks 8.30.1 sobre todas las ramas y el directorio de trabajo: **sin hallazgos**.
 - Nunca se versionó ningún Excel, CSV, PDF ni imagen de planilla. `liquidaciones_de_gastos_2025.xlsx` está en `.gitignore`.
 - `ExcelInspector.cs` (commit `7b363fa`, eliminado en `1cec573`) solo tenía código: leía el Excel local en tiempo de ejecución. Contenía la ruta `C:\Users\<usuario>\…` del equipo de desarrollo, pero ningún dato de conductores.
-- Las pruebas usan placas y montos de una planilla de ejemplo (`WCN410`, `TLX890`, 6.976.800…). Si corresponden a vehículos reales, conviene reemplazarlos por datos ficticios.
+- El NIT de la empresa, las placas y el nombre del conductor que aparecían en pruebas, fixtures y migraciones se reemplazaron por datos ficticios (rama `fix/ajustes-post-despliegue`). **Siguen en los commits antiguos**: se decidió no reescribir el historial (`docs/e2e-hallazgos.md`).

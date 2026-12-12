@@ -11,9 +11,9 @@ const VIAJE = {
   id: 1,
   conductorId: 5,
   conductorCodigo: 'C05',
-  conductorNombre: 'PEDRO PEREZ',
+  conductorNombre: 'MARIO PRUEBA',
   vehiculoId: 9,
-  placa: 'STW514',
+  placa: 'FTW925',
   origen: 'Buenaventura',
   destino: 'Medellín',
   cliente: 'Cliente Ejemplo',
@@ -30,7 +30,7 @@ const VIAJE = {
 };
 
 function conductorConSaldo(saldo: number) {
-  return { id: 5, codigo: 'C05', nombreCompleto: 'PEDRO PEREZ', cedula: '••••1234', cuentaMicrosoft: null, cuentaVinculada: false, activo: true, creadoEn: '2026-01-01', saldo, tieneMovimientos: true, partidasPendientes: [] };
+  return { id: 5, codigo: 'C05', nombreCompleto: 'MARIO PRUEBA', cedula: '••••1234', cuentaMicrosoft: null, cuentaVinculada: false, activo: true, creadoEn: '2026-01-01', saldo, tieneMovimientos: true, partidasPendientes: [] };
 }
 
 /** Lo que devuelve /extraer para la planilla real (PEAJES ya corregido a 82.900: la suma cuadra). */
@@ -38,7 +38,7 @@ function respuestaOcr(origen: string | null = 'Buenaventura') {
   return {
     mensaje: 'Planilla procesada exitosamente.',
     data: {
-      placa: 'STW514',
+      placa: 'FTW925',
       origen,
       destino: 'Medellín',
       flete: 6_976_800,
@@ -49,7 +49,7 @@ function respuestaOcr(origen: string | null = 'Buenaventura') {
         { concepto: 'PEAJES', valor: 82_900, etiqueta: 'PEAJES', descripcion: null, categoriaPropuesta: 'PEAJES', confianza: 0.9 },
         { concepto: 'OTROS', valor: 2_786_300, etiqueta: 'OTROS', descripcion: 'Pago tecnico mecanica', categoriaPropuesta: 'OTROS', confianza: 0.9 },
       ],
-      conductor: 'Pedro',
+      conductor: 'Mario',
       fechaInicial: '2026-06-13',
       fechaFinal: '2026-06-19',
       manifiesto: null,
@@ -105,7 +105,7 @@ describe('ProcesadorLiquidaciones: recibe el viaje y guarda la planilla ligada a
       http.post('/api/planillas', async ({ request }) => {
         cuerpoGuardado = (await request.json()) as Record<string, unknown>;
         return HttpResponse.json(
-          { mensaje: 'Planilla aprobada y guardada.', id: 7, data: { placa: 'STW514', totalGastos: 2_869_200, saldoViaje: 69_200, saldoAnterior: -63_500, saldoTotal: 5_700 } },
+          { mensaje: 'Planilla aprobada y guardada.', id: 7, data: { placa: 'FTW925', totalGastos: 2_869_200, saldoViaje: 69_200, saldoAnterior: -63_500, saldoTotal: 5_700 } },
           { status: 201 }
         );
       })
@@ -113,7 +113,7 @@ describe('ProcesadorLiquidaciones: recibe el viaje y guarda la planilla ligada a
 
     const user = userEvent.setup();
     montar(-63_500);
-    await screen.findByText(/C05 · PEDRO PEREZ/i);
+    await screen.findByText(/C05 · MARIO PRUEBA/i);
     await subirPlanilla();
 
     // No hay ningún campo de texto para editar conductor o placa.
@@ -123,7 +123,7 @@ describe('ProcesadorLiquidaciones: recibe el viaje y guarda la planilla ligada a
     await user.click(screen.getByRole('button', { name: /Aprobar y Guardar en BD/i }));
 
     await waitFor(() => expect(cuerpoGuardado).not.toBeNull());
-    expect(cuerpoGuardado).toMatchObject({ viajeId: 1, placa: 'STW514', empresaTransportadora: 'Cliente Ejemplo' });
+    expect(cuerpoGuardado).toMatchObject({ viajeId: 1, placa: 'FTW925', empresaTransportadora: 'Cliente Ejemplo' });
     expect(cuerpoGuardado).not.toHaveProperty('conductor');
     expect(cuerpoGuardado).not.toHaveProperty('usarSaldoAnteriorDeclarado');
   });

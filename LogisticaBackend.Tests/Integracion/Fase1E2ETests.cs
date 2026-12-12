@@ -34,10 +34,10 @@ public class Fase1E2ETests
             rSaldoInicial.StatusCode.ShouldBe(HttpStatusCode.Created, await rSaldoInicial.Content.ReadAsStringAsync());
             (await rSaldoInicial.JsonAsync()).GetProperty("saldoResultante").GetDecimal().ShouldBe(-63_500m);
 
-            // 2. Abre el viaje en STW514 (una de las 4 placas sembradas).
+            // 2. Abre el viaje en FTW925 (una de las 4 placas sembradas).
             var rVehiculos = await cliente.GetAsync("/api/vehiculos");
             var vehiculoId = (await rVehiculos.JsonAsync()).EnumerateArray()
-                .Single(v => v.GetProperty("placa").GetString() == "STW514").GetProperty("id").GetInt32();
+                .Single(v => v.GetProperty("placa").GetString() == "FTW925").GetProperty("id").GetInt32();
 
             var rViaje = await cliente.PostAsync("/api/viajes", new
             {

@@ -63,7 +63,7 @@ namespace LogisticaBackend.Data.Migrations
                 maxLength: 60,
                 nullable: true);
 
-            // 1. Placas existentes: mayúsculas, sin espacios ni guiones ("wcn-410" → "WCN410").
+            // 1. Placas existentes: mayúsculas, sin espacios ni guiones ("hcn-640" → "HCN640").
             migrationBuilder.Sql(@"
 UPDATE planillas_viaje
 SET placa = upper(regexp_replace(placa, '[\s-]', '', 'g'))

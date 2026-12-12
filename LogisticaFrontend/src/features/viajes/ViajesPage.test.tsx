@@ -38,7 +38,7 @@ function montar() {
 }
 
 const VIAJE_BASE = {
-  id: 1, conductorId: 5, conductorCodigo: 'C05', conductorNombre: 'PEDRO PEREZ', vehiculoId: 9, placa: 'STW514',
+  id: 1, conductorId: 5, conductorCodigo: 'C05', conductorNombre: 'MARIO PRUEBA', vehiculoId: 9, placa: 'FTW925',
   origen: 'Buenaventura', destino: 'Medellín', cliente: 'Cliente Ejemplo', manifiesto: null, flete: 6_976_800,
   fechaInicio: '2026-06-13', fechaFin: null, estado: 'Abierto', saldoViaje: null, pendiente: null,
   anticipoTraslados: 0, planillaId: null, traslados: [],
@@ -49,8 +49,8 @@ describe('ViajesPage: abrir un viaje', () => {
     let cuerpoEnviado: Record<string, unknown> | null = null;
     servidor.use(
       http.get('/api/viajes', () => HttpResponse.json({ items: [], totalCount: 0, page: 1, pageSize: 20, totalPages: 0 })),
-      http.get('/api/conductores', () => HttpResponse.json([{ id: 5, codigo: 'C05', nombreCompleto: 'PEDRO PEREZ', cedula: '••••1234', cuentaMicrosoft: null, cuentaVinculada: false, activo: true, creadoEn: '2026-01-01', saldo: 0, tieneMovimientos: false, partidasPendientes: [] }])),
-      http.get('/api/vehiculos', () => HttpResponse.json([{ id: 9, placa: 'STW514', tipo: 'Tractomula', categoriaPeaje: null, activo: true }])),
+      http.get('/api/conductores', () => HttpResponse.json([{ id: 5, codigo: 'C05', nombreCompleto: 'MARIO PRUEBA', cedula: '••••1234', cuentaMicrosoft: null, cuentaVinculada: false, activo: true, creadoEn: '2026-01-01', saldo: 0, tieneMovimientos: false, partidasPendientes: [] }])),
+      http.get('/api/vehiculos', () => HttpResponse.json([{ id: 9, placa: 'FTW925', tipo: 'Tractomula', categoriaPeaje: null, activo: true }])),
       http.post('/api/viajes', async ({ request }) => {
         cuerpoEnviado = (await request.json()) as Record<string, unknown>;
         return HttpResponse.json({ ...VIAJE_BASE }, { status: 201 });
@@ -131,7 +131,7 @@ describe('ViajesPage: viaje que llegó de la app', () => {
     fotosPlanilla: [{ id: 9, nombreArchivo: 'planilla.jpg', contentType: 'image/jpeg', tamanoBytes: 3, url: '/api/viajes/1/archivos/9', original: true }],
   };
   const BORRADOR = {
-    id: 77, placa: 'STW514', conductor: 'PEDRO PEREZ', origen: 'BOGOTA', destino: 'CALI', fechaInicial: '2026-06-13', fechaFinal: '2026-06-15',
+    id: 77, placa: 'FTW925', conductor: 'MARIO PRUEBA', origen: 'BOGOTA', destino: 'CALI', fechaInicial: '2026-06-13', fechaFinal: '2026-06-15',
     manifiesto: null, empresaTransportadora: null, flete: 1_000_000, anticipo: 2_800_000, totalGastos: 45_000, estadoRevision: 'Pendiente',
     gastos: [{ id: 1, concepto: 'Peaje Pescadero', conceptoCanonico: 'PEAJES', valor: 45_000, orden: 1, etiqueta: null, descripcion: 'Peaje Pescadero' }],
   };
@@ -174,12 +174,12 @@ describe('ViajesPage: viaje que llegó de la app', () => {
     let cuerpo: Record<string, unknown> | null = null;
     servidor.use(
       ...handlersBase(),
-      http.get('/api/conductores/5', () => HttpResponse.json({ id: 5, codigo: 'C05', nombreCompleto: 'PEDRO PEREZ', cedula: '••••1234', cuentaMicrosoft: null, cuentaVinculada: false, activo: true, creadoEn: '2026-01-01', saldo: 0, tieneMovimientos: false, partidasPendientes: [] })),
+      http.get('/api/conductores/5', () => HttpResponse.json({ id: 5, codigo: 'C05', nombreCompleto: 'MARIO PRUEBA', cedula: '••••1234', cuentaMicrosoft: null, cuentaVinculada: false, activo: true, creadoEn: '2026-01-01', saldo: 0, tieneMovimientos: false, partidasPendientes: [] })),
       http.get('/api/planillas/77', () => HttpResponse.json(BORRADOR)),
       http.get('/api/viajes/1/archivos/9', () => new HttpResponse(new Uint8Array([0xff, 0xd8, 0xff]), { headers: { 'Content-Type': 'image/jpeg' } })),
       http.post('/api/planillas', async ({ request }) => {
         cuerpo = (await request.json()) as Record<string, unknown>;
-        return HttpResponse.json({ mensaje: 'ok', id: 77, data: { placa: 'STW514', totalGastos: 45_000, saldoViaje: 0, saldoAnterior: 0, saldoTotal: 0 } }, { status: 201 });
+        return HttpResponse.json({ mensaje: 'ok', id: 77, data: { placa: 'FTW925', totalGastos: 45_000, saldoViaje: 0, saldoAnterior: 0, saldoTotal: 0 } }, { status: 201 });
       })
     );
     const user = userEvent.setup();

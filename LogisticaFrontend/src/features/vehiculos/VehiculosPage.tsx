@@ -61,7 +61,7 @@ export function VehiculosPage() {
           label="Placa"
           value={placa}
           onChange={(e) => setPlaca(e.target.value.toUpperCase())}
-          placeholder="Ej. STW514"
+          placeholder="Ej. FTW925"
           maxLength={10}
           required
         />

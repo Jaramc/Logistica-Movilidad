@@ -101,9 +101,11 @@ Ordenados por severidad y, dentro de cada una, por ID.
 - ~~**Caddyfile de producción.**~~ Hecho en `infra/produccion/Caddyfile` (rama `infra/despliegue-produccion`). Las pruebas
   de encabezados contra Caddy están en `infra/produccion/pruebas/encabezados.sh` y corren en el CI (job *Imágenes de
   producción*). La CSP del frontend en el E2E se sigue simulando en el navegador.
-- **NIT de los fixtures (PR aparte, al terminar esta rama, sin reescribir el historial).** Hay que reemplazar por uno
-  ficticio el NIT de la empresa que aparece en `LogisticaBackend.Tests/Fixtures/planilla_real_01.azure.json`,
-  `LogisticaBackend.Tests/LectorPlanillaTests.cs` y `docs/ocr/planilla_real_01.campos.json`.
+- ~~**NIT de los fixtures.**~~ Hecho en la rama `fix/ajustes-post-despliegue`: el NIT de la empresa es ahora el ficticio
+  900.123.456-8 (DV válido). También se reemplazaron las placas de los vehículos y el nombre del conductor de la
+  planilla, en pruebas, fixtures, documentos y en la semilla de vehículos de las migraciones (las bases ya migradas no
+  cambian). **Los datos reales siguen en los commits antiguos del repositorio, que es público:** se decidió no
+  reescribir el historial, así que quien lo revise todavía puede verlos.
 
 - **La tarea diaria de alertas solo reevalúa los viajes aprobados.** Las alertas de un viaje abierto o en revisión
   se reevalúan solo cuando algo cambia en él. Por eso una A05 creada con la regla anterior a H15 queda como estaba

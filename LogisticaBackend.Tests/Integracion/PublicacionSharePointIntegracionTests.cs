@@ -410,7 +410,7 @@ public class PublicacionSharePointIntegracionTests
         var placas = await _sitio.ListarPlacasAsync();
         placas.ShouldContainKey(activa);
         placas.ShouldNotContainKey(inactiva);
-        placas.ShouldContainKey("JYP108"); // las sembradas también
+        placas.ShouldContainKey("FKP217"); // las sembradas también
         _sitio.Escrituras.Count(x => x.Lista == ListaSitio.Placas && Equals(x.Campos[CamposSp.Titulo], activa)).ShouldBe(1); // sin duplicar
 
         // Si el vehículo se desactiva, su placa no se borra de la lista.

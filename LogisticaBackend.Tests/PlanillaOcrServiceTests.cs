@@ -101,7 +101,7 @@ public class PlanillaOcrServiceTests
     {
         var fields = new Dictionary<string, DocumentField>
         {
-            ["Placa"] = CrearCampoString("WCN410"),
+            ["Placa"] = CrearCampoString("HCN640"),
             ["Flete"] = CrearCampoDouble(0),
             ["Anticipo"] = CrearCampoDouble(2800000)
         };
@@ -165,7 +165,7 @@ public class PlanillaOcrServiceTests
     {
         var fields = new Dictionary<string, DocumentField>
         {
-            ["Placa"] = CrearCampoString("WCN410"),
+            ["Placa"] = CrearCampoString("HCN640"),
             ["Flete"] = CrearCampoDouble(5000000),
             ["Anticipo"] = CrearCampoDouble(2000000)
         };
@@ -258,7 +258,7 @@ public class PlanillaOcrServiceTests
 
         var fields = new Dictionary<string, DocumentField>
         {
-            ["placa"] = CrearCampo(DocumentFieldType.String, DocumentAnalysisModelFactory.DocumentFieldValueWithStringFieldType("wcn410"), "wcn410", 0.8f),
+            ["placa"] = CrearCampo(DocumentFieldType.String, DocumentAnalysisModelFactory.DocumentFieldValueWithStringFieldType("hcn640"), "hcn640", 0.8f),
             ["Origen"] = CrearCampo(DocumentFieldType.String, DocumentAnalysisModelFactory.DocumentFieldValueWithStringFieldType("Buenaventura"), "Buenaventura", 1.0f),
             // String con montos: lo convierte MontoParser.
             ["Anticipo"] = CrearCampo(DocumentFieldType.String, DocumentAnalysisModelFactory.DocumentFieldValueWithStringFieldType("$ 2.800.000"), "$ 2.800.000", 0.7f),
@@ -269,7 +269,7 @@ public class PlanillaOcrServiceTests
 
         var data = await ProcesarAsync(fields);
 
-        data.Placa.ShouldBe("WCN410");
+        data.Placa.ShouldBe("HCN640");
         data.Anticipo.ShouldBe(2800000m);
         data.DetalleGastos.ShouldHaveSingleItem();
         data.DetalleGastos[0].Valor.ShouldBe(45000m);

@@ -31,10 +31,10 @@ public class CatalogosViajesIntegracionTests
         var placas = await Sembrador.EnScopeAsync(_fabrica, sp => sp.GetRequiredService<AppDbContext>()
             .Vehiculos.AsNoTracking().Select(v => v.Placa).ToListAsync());
 
-        placas.ShouldContain("JYP052");
-        placas.ShouldContain("JYP108");
-        placas.ShouldContain("NNN977");
-        placas.ShouldContain("STW514");
+        placas.ShouldContain("FKP364");
+        placas.ShouldContain("FKP217");
+        placas.ShouldContain("GGG831");
+        placas.ShouldContain("FTW925");
     }
 
     [Fact]
@@ -68,7 +68,7 @@ public class CatalogosViajesIntegracionTests
     public async Task Viaje_SegundoAbiertoDelMismoConductor_Rechazado()
     {
         var cedula = CedulaPrueba();
-        // ZZZ/YYY: nunca chocan con las 4 placas reales sembradas (JYP108, JYP052, NNN977, STW514).
+        // ZZZ/YYY: nunca chocan con las 4 placas sembradas (ficticias) (FKP217, FKP364, GGG831, FTW925).
         var placaUno = "ZZZ" + Random.Shared.Next(100, 999);
         var placaDos = "YYY" + Random.Shared.Next(100, 999);
 

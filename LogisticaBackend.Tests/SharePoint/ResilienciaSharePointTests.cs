@@ -89,9 +89,9 @@ public class ResilienciaSharePointTests
             () => ManejadorHttpFalso.Codigo(HttpStatusCode.TooManyRequests, TimeSpan.Zero),
             () => ManejadorHttpFalso.Json("{}", HttpStatusCode.Created));
 
-        (await Cliente(manejador).PostAsync("x", new StringContent("""{"Title":"JYP108"}"""))).StatusCode.ShouldBe(HttpStatusCode.Created);
+        (await Cliente(manejador).PostAsync("x", new StringContent("""{"Title":"FKP217"}"""))).StatusCode.ShouldBe(HttpStatusCode.Created);
         manejador.Peticiones.Count.ShouldBe(2);
-        manejador.Peticiones[1].Cuerpo.ShouldBe("""{"Title":"JYP108"}""");
+        manejador.Peticiones[1].Cuerpo.ShouldBe("""{"Title":"FKP217"}""");
     }
 
     [Fact]

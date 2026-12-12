@@ -32,7 +32,7 @@ using Soporte = LogisticaBackend.Domain.Entities.Soporte;
 [Collection(ColeccionIntegracion.Nombre)]
 public partial class Fase3E2ETests
 {
-    private const string PlacaSembrada = "JYP052";
+    private const string PlacaSembrada = "FKP364";
     private const string NitEmpresa = "900123456"; // Empresa:Nit de las pruebas
 
     private readonly FabricaApi _fabrica;

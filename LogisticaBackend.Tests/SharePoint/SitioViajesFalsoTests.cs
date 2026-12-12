@@ -131,8 +131,8 @@ public class SitioViajesFalsoTests
     public async Task Placas_SeCreanComoLaAplicacionYSeListan()
     {
         var sitio = new SitioViajesFalso();
-        var id = await sitio.CrearPlacaAsync("JYP108");
-        (await sitio.ListarPlacasAsync()).ShouldBe(new Dictionary<string, int> { ["JYP108"] = id });
+        var id = await sitio.CrearPlacaAsync("FKP217");
+        (await sitio.ListarPlacasAsync()).ShouldBe(new Dictionary<string, int> { ["FKP217"] = id });
         sitio.Autor(ListaSitio.Placas, id).ShouldBe(SitioViajesFalso.IdAplicacion);
     }
 

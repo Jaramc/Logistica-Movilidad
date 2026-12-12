@@ -74,7 +74,7 @@ public class PlanillasControllerTests
 
     /// <summary>Siembra un conductor, un vehículo y un viaje Abierto (bloques 1 y 4 de la fase 1).</summary>
     private static async Task<(int ViajeId, int ConductorId)> SembrarViajeAsync(
-        AppDbContext context, string placa = "WCN410", string conductorNombre = "PEDRO PEREZ")
+        AppDbContext context, string placa = "HCN640", string conductorNombre = "MARIO PRUEBA")
     {
         var conductor = new Conductor { Codigo = "C01", NombreCompleto = conductorNombre, Cedula = "1000000001" };
         var vehiculo = new Vehiculo { Placa = placa, Tipo = "Tractomula" };
@@ -124,8 +124,8 @@ public class PlanillasControllerTests
 
         var planilla = await context.Planillas.Include(p => p.Gastos).SingleAsync();
         // Placa y conductor salen del viaje, no del cuerpo de la petición (el DTO ya no los trae).
-        planilla.Placa.ShouldBe("WCN410");
-        planilla.Conductor.ShouldBe("PEDRO PEREZ");
+        planilla.Placa.ShouldBe("HCN640");
+        planilla.Conductor.ShouldBe("MARIO PRUEBA");
         planilla.ViajeId.ShouldBe(viajeId);
         planilla.TotalGastos.ShouldBe(2869200m);
         planilla.SaldoAnterior.ShouldBe(0m); // ObtenerSaldoAsync mockeado en 0 (conductor sin movimientos)
@@ -188,13 +188,13 @@ public class PlanillasControllerTests
     public async Task GuardarPlanilla_PlacaLeidaPorElOcrDistintaDeLaDelViaje_Advierte()
     {
         var (controller, context) = CrearControllerConDb();
-        var (viajeId, _) = await SembrarViajeAsync(context, placa: "WCN410");
+        var (viajeId, _) = await SembrarViajeAsync(context, placa: "HCN640");
 
         var result = await controller.GuardarPlanilla(DtoPlanillaReal(viajeId) with { Placa = "ZZZ999" }, CancellationToken.None);
 
         var cuerpo = result.ShouldBeOfType<CreatedAtActionResult>().Value.ShouldBeOfType<PlanillaGuardadaDto>();
-        cuerpo.Advertencias!.ShouldContain(a => a.Contains("ZZZ999") && a.Contains("WCN410"));
-        (await context.Planillas.SingleAsync()).Placa.ShouldBe("WCN410"); // la del viaje manda, no la del OCR
+        cuerpo.Advertencias!.ShouldContain(a => a.Contains("ZZZ999") && a.Contains("HCN640"));
+        (await context.Planillas.SingleAsync()).Placa.ShouldBe("HCN640"); // la del viaje manda, no la del OCR
     }
 
     [Fact]

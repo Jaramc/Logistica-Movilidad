@@ -14,7 +14,7 @@ afterAll(() => servidor.close());
 type Roles = UsuarioActual['roles'];
 
 const RESUMEN = {
-  id: 7, conductorId: 5, conductorCodigo: 'C01', conductorNombre: 'CONDUCTOR UNO', vehiculoId: 9, placa: 'JYP108',
+  id: 7, conductorId: 5, conductorCodigo: 'C01', conductorNombre: 'CONDUCTOR UNO', vehiculoId: 9, placa: 'FKP217',
   origen: 'BOGOTA', destino: 'MEDELLIN', cliente: 'CLIENTE EJEMPLO', flete: 6_976_800, fechaInicio: '2026-06-13', fechaFin: null,
   estado: 'EnRevision', saldoViaje: null, aprobadoEn: null, semaforo: 'Rojo', alertasAbiertas: 2,
 };
@@ -88,7 +88,7 @@ describe('Bandeja de viajes con semáforo', () => {
     await user.selectOptions(await screen.findByLabelText('Filtrar por semáforo'), 'Rojo');
     await user.selectOptions(screen.getByLabelText('Filtrar por estado'), 'EnRevision');
     await user.selectOptions(await screen.findByLabelText('Filtrar por conductor'), '5');
-    await user.type(screen.getByLabelText('Filtrar por placa'), 'jyp108');
+    await user.type(screen.getByLabelText('Filtrar por placa'), 'fkp217');
     await user.type(screen.getByLabelText('Filtrar desde la fecha'), '2026-06-01');
     await user.type(screen.getByLabelText('Filtrar hasta la fecha'), '2026-06-30');
 
@@ -97,7 +97,7 @@ describe('Bandeja de viajes con semáforo', () => {
       expect(ultimo.get('semaforo')).toBe('Rojo');
       expect(ultimo.get('estado')).toBe('EnRevision');
       expect(ultimo.get('conductorId')).toBe('5');
-      expect(ultimo.get('placa')).toBe('JYP108');
+      expect(ultimo.get('placa')).toBe('FKP217');
       expect(ultimo.get('desde')).toBe('2026-06-01');
       expect(ultimo.get('hasta')).toBe('2026-06-30');
     });
