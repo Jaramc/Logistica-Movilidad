@@ -68,9 +68,10 @@ public class CatalogosViajesIntegracionTests
     public async Task Viaje_SegundoAbiertoDelMismoConductor_Rechazado()
     {
         var cedula = CedulaPrueba();
-        // ZZZ/YYY: nunca chocan con las 4 placas sembradas (ficticias) (FKP217, FKP364, GGG831, FTW925).
-        var placaUno = "ZZZ" + Random.Shared.Next(100, 999);
-        var placaDos = "YYY" + Random.Shared.Next(100, 999);
+        // Prefijos solo de esta prueba: la base es compartida, y con ZZZ/YYY (los de ConductoresVehiculosIntegracionTests)
+        // el número al azar a veces coincidía. Tampoco chocan con las 4 placas ficticias sembradas.
+        var placaUno = "ZZY" + Random.Shared.Next(100, 999);
+        var placaDos = "YYZ" + Random.Shared.Next(100, 999);
 
         var error = await Sembrador.EnScopeAsync(_fabrica, async sp =>
         {
