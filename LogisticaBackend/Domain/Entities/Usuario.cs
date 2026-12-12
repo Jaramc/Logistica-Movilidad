@@ -26,6 +26,9 @@ public class Usuario : IdentityUser<Guid>
     /// <summary>Primer uso de la contraseña temporal. Sirve una sola vez: después se rechaza.</summary>
     public DateTime? PasswordTemporalUsadaEn { get; set; }
 
+    /// <summary>Nombre aleatorio del archivo de la foto de perfil en el almacén. Null: se muestran las iniciales.</summary>
+    public string? Foto { get; set; }
+
     /// <summary>Pendiente de activación: aún no configura el 2FA.</summary>
     public bool PendienteActivacion => !TwoFactorEnabled;
 
