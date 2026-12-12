@@ -3,6 +3,7 @@
 #
 #   sudo infra/produccion/poner-secreto.sh azure_api_key            # pide el valor sin mostrarlo
 #   sudo infra/produccion/poner-secreto.sh sharepoint.pfx ~/app.pfx # copia un archivo (el certificado)
+#   sudo infra/produccion/poner-secreto.sh admin_inicial_password --generar  # una al azar, que se muestra UNA vez
 #   sudo infra/produccion/poner-secreto.sh admin_inicial_password --vaciar
 #
 # Después reinicie el servicio que lo usa: docker compose -f docker-compose.prod.yml up -d api
@@ -13,8 +14,13 @@ NOMBRES="postgres_password db_owner_password db_app_password azure_api_key share
 
 nombre="${1:-}"
 if [[ -z "$nombre" || " $NOMBRES " != *" $nombre "* ]]; then
-  echo "Uso: $0 <nombre> [archivo|--vaciar]" >&2
+  echo "Uso: $0 <nombre> [archivo|--vaciar|--generar]" >&2
   echo "Nombres: $NOMBRES" >&2
+  echo "--generar es solo para admin_inicial_password." >&2
+  exit 2
+fi
+if [[ "${2:-}" == "--generar" && "$nombre" != admin_inicial_password ]]; then
+  echo "--generar es solo para admin_inicial_password: los demás secretos los da otro sistema (o crear-secretos.sh)." >&2
   exit 2
 fi
 if [[ ! -d "$DIR" ]]; then
@@ -26,12 +32,30 @@ case "$nombre" in
     echo "Aviso: cambiar este archivo NO cambia la contraseña dentro de PostgreSQL. Siga SECURITY.md §3 (ALTER ROLE)." >&2 ;;
 esac
 
+# 20 caracteres al azar que siempre pasan PasswordProhibidaValidator: sin vocales, "l" ni "y" no se puede formar
+# ninguna palabra común ni de la empresa, y se exigen al menos 10 letras (el validador pide 6 sin contar números).
+# Tampoco lleva caracteres que se confundan al copiarla (0/O, 1/I/l) ni símbolos.
+generar_password() {
+  local clave letras
+  while :; do
+    clave="$(head -c 1024 /dev/urandom | LC_ALL=C tr -dc 'BCDFGHJKMNPQRSTVWXZbcdfghjkmnpqrstvwxz256789')"
+    clave="${clave:0:20}"
+    letras="${clave//[0-9]/}"
+    if (( ${#clave} == 20 && ${#letras} >= 10 )) && [[ "$clave" == *[0-9]* && "$clave" == *[[:lower:]]* && "$clave" == *[[:upper:]]* ]]; then
+      printf '%s' "$clave"
+      return 0
+    fi
+  done
+}
+
 destino="$DIR/$nombre"
 temporal="$(mktemp "$DIR/.nuevo.XXXXXX")"
 trap 'rm -f "$temporal"' EXIT
 
 if [[ "${2:-}" == "--vaciar" ]]; then
   : >"$temporal"
+elif [[ "${2:-}" == "--generar" ]]; then
+  generar_password >"$temporal"
 elif [[ -n "${2:-}" ]]; then
   cp -- "$2" "$temporal"
 else
@@ -52,4 +76,13 @@ chmod u+w "$destino"
 cat "$temporal" >"$destino"
 chmod 444 "$destino"
 echo "Listo: $destino"
+if [[ "${2:-}" == "--generar" ]]; then
+  echo
+  echo "Contraseña temporal del primer administrador (dura 24 horas y sirve una sola vez):"
+  echo
+  echo "    $(cat "$destino")"
+  echo
+  echo "CÓPIELA AHORA en el gestor de contraseñas: no se vuelve a mostrar. Si la pierde, genere otra con --generar."
+  echo
+fi
 echo "Aplíquelo recreando el contenedor: docker compose -f docker-compose.prod.yml up -d --force-recreate api"

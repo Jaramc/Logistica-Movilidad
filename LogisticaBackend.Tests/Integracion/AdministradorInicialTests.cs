@@ -1,8 +1,10 @@
 using System.Net;
 using LogisticaBackend.Data;
 using LogisticaBackend.Tests.Integracion.Infraestructura;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Shouldly;
 
 namespace LogisticaBackend.Tests.Integracion;
@@ -15,6 +17,40 @@ public class AdministradorInicialTests
     private readonly PostgresFixture _postgres;
 
     public AdministradorInicialTests(PostgresFixture postgres) => _postgres = postgres;
+
+    /// <summary>
+    /// Caso real del primer despliegue: el log solo decía "PasswordComun" y no se entendía qué corregir. Debe traer el
+    /// motivo, en la misma línea, y nunca la contraseña.
+    /// </summary>
+    [Fact]
+    public async Task PasswordRechazada_ElLogExplicaElMotivoYNoMuestraLaPassword()
+    {
+        // Larga y con símbolos, pero al quitar números y símbolos queda "colombia".
+        const string rechazada = "Colombia#8841#2207";
+        var registros = new RegistrosEnMemoria();
+        using var fabrica = Arrancar("admin_rechazada_" + Guid.NewGuid().ToString("N")[..8], rechazada)
+            .WithWebHostBuilder(b => b.ConfigureLogging(l => l.AddProvider(registros)));
+        _ = fabrica.Server;
+
+        var error = registros.Mensajes.Single(m => m.Contains("administrador inicial"));
+        error.ShouldStartWith("No se pudo crear el administrador inicial: PasswordComun (La contraseña es demasiado común");
+        registros.Mensajes.ShouldNotContain(m => m.Contains(rechazada));
+        using var scope = fabrica.Services.CreateScope();
+        (await scope.ServiceProvider.GetRequiredService<AppDbContext>().Users.AnyAsync()).ShouldBeFalse();
+    }
+
+    /// <summary>Todo lo que la API escribe en el log (mensaje ya armado, más la excepción si la hay).</summary>
+    private sealed class RegistrosEnMemoria : ILoggerProvider, ILogger
+    {
+        private readonly System.Collections.Concurrent.ConcurrentQueue<string> _mensajes = new();
+        public IReadOnlyCollection<string> Mensajes => _mensajes;
+        public ILogger CreateLogger(string categoryName) => this;
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            _mensajes.Enqueue(formatter(state, exception) + exception);
+        public void Dispose() { }
+    }
 
     private FabricaApi Arrancar(string baseDeDatos, string password) =>
         new(_postgres, baseDeDatos, new()
