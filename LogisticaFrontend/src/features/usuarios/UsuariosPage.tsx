@@ -149,6 +149,18 @@ export function UsuariosPage() {
                       <div>
                         <div className="font-medium text-slate-900">{u.nombreCompleto}</div>
                         <div className="text-xs text-texto-suave">{u.email}</div>
+                        {u.foto && (
+                          <button
+                            type="button"
+                            className="boton-texto -ml-2 text-xs"
+                            disabled={fotoMut.isPending}
+                            onClick={() => {
+                              if (window.confirm(`¿Quitar la foto de ${u.email}?`)) fotoMut.mutate(u.id);
+                            }}
+                          >
+                            Quitar foto
+                          </button>
+                        )}
                       </div>
                     </div>
                   </td>
@@ -225,18 +237,6 @@ export function UsuariosPage() {
                     >
                       Sesiones
                     </Button>
-                    {u.foto && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={fotoMut.isPending}
-                        onClick={() => {
-                          if (window.confirm(`¿Quitar la foto de ${u.email}?`)) fotoMut.mutate(u.id);
-                        }}
-                      >
-                        Quitar foto
-                      </Button>
-                    )}
                   </td>
                 </tr>
                 {conSesiones === u.id && (
