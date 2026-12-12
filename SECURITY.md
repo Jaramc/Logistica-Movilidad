@@ -78,16 +78,23 @@ Como la sesión es una cookie, todo POST, PUT, PATCH y DELETE (el login incluido
 - **Límite de peticiones:**
   - login, 2FA y recuperación: 5/min por IP y 5/min por usuario;
   - OCR: 10/min por usuario (Azure cobra por análisis);
+  - foto de perfil: 10 subidas/min por usuario (cada una se decodifica);
   - global: 120/min por usuario o IP.
 
   Las respuestas son 429 con `Retry-After`.
 - **IP real:** `ForwardedHeaders` solo confía en loopback y en `Proxy:ProxiesConocidos`.
-- **Tamaño:** 1 MB global (Kestrel y FormOptions) y 10 MB solo en `POST /api/planillas/extraer`. Cada archivo se verifica por magic bytes (`%PDF-`, PNG, JPEG), además del MIME y la extensión. El nombre original solo se usa, sanitizado, para mostrarlo.
+- **Tamaño:** 1 MB global (Kestrel y FormOptions); solo suben más `POST /api/planillas/extraer` (10 MB) y la foto de perfil (2 MB). Cada archivo se verifica por magic bytes (`%PDF-`, PNG, JPEG), además del MIME y la extensión. El nombre original solo se usa, sanitizado, para mostrarlo.
 - **Imágenes:** un archivo de pocos KB puede declarar cientos de megapixeles y agotar la memoria. El encabezado se revisa antes de decodificar (`Imagenes:MaxMegapixeles`, 120, para el JPEG normal; `Imagenes:MaxMegapixelesSinEscalado`, 40, para el PNG y el JPEG progresivo, que piden más memoria) y las fotos se decodifican ya reducidas (`ImagenSegura`), una sola a la vez en todo el backend. Cada apertura se cuenta antes en `aperturas_imagen`: al tercer intento sin terminar, la imagen no se vuelve a abrir y el soporte queda con la alerta A17.
+- **Foto de perfil** (`/api/usuarios/{id}/foto`):
+  - solo JPEG, PNG o WebP por magic bytes, 2 MB y el mismo límite de megapixeles;
+  - siempre se recodifica a WebP de 256 × 256, así que se pierden los metadatos (EXIF, GPS) y cualquier contenido pegado al archivo;
+  - se guarda con nombre aleatorio en `perfiles/` del almacén, y la anterior se borra;
+  - la ve cualquier usuario con sesión completa; la sube solo su dueño, y la quita su dueño o un Administrador;
+  - cada cambio queda en la auditoría, sin la imagen.
 - **Encabezados de la API:**
   - `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` y `Referrer-Policy: no-referrer`;
   - `Permissions-Policy` restrictiva y CSP `default-src 'none'; frame-ancestors 'none'`;
-  - COOP/CORP `same-origin` y `Cache-Control: no-store`;
+  - COOP/CORP `same-origin` y `Cache-Control: no-store` (la foto de perfil, `private, max-age=3600`: la guarda solo el navegador de quien la pidió y su URL cambia con cada foto);
   - HSTS fuera de Development y sin encabezado `Server`.
 - **CORS:** orígenes desde `Cors:OrigenesPermitidos`, sin comodines. El despliegue previsto es en el **mismo origen** (Caddy sirve el frontend y reenvía `/api`), así que la lista puede quedar vacía.
 
