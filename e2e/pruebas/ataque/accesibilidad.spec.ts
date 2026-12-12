@@ -8,8 +8,6 @@ import { abrirDetalleViaje, ApiPanel, irA, pestana } from '../../soporte/panel';
 
 test.use({ rol: 'administrador', semillaPorPrueba: true });
 
-const marcarHallazgo = !process.env.E2E_VER_HALLAZGOS;
-
 /** Reglas de impacto serio o crítico que no cumple la pantalla, con cuántos elementos. */
 async function graves(page: Page): Promise<string[]> {
   await page.waitForTimeout(400); // transiciones de color
@@ -55,10 +53,6 @@ for (const pantalla of ['Soportes', 'Alertas', 'Conductores'] as const) {
       await pestana(page, pantalla);
     }
     await expect(page.getByTestId(/^soporte-/).or(page.getByRole('listitem', { name: /^Alerta/ })).or(page.getByRole('row').filter({ hasText: /CONDUCTOR/ })).first()).toBeVisible();
-    const malas = await graves(page);
-    const otras = malas.filter((m) => !m.startsWith('serious color-contrast'));
-    if (otras.length > 0) throw new Error(`Violaciones que no son de contraste: ${otras.join('\n')}`);
-    test.fail(marcarHallazgo, 'H47: contraste de color insuficiente (WCAG AA) en textos y botones.');
-    expect(malas).toEqual([]);
+    expect(await graves(page)).toEqual([]);
   });
 }
