@@ -1,13 +1,19 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '../../api/types';
+import { ShieldCheck } from 'lucide-react';
+import { useConSalida } from '../../lib/movimiento';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
+import { FilaEsqueleto, FilaVacia } from '../../components/ui/Estados';
 import { Input } from '../../components/ui/Input';
+import { Presencia } from '../../components/ui/Presencia';
 import type { FiltroEntidad } from '../auditoria/auditoriaApi';
 import { liberarElemento, listarDetenidos, type ElementoDetenido } from './detenidosApi';
 
 const CLAVE = ['elementos-detenidos'];
+const NINGUNO: ElementoDetenido[] = [];
+const claveDe = (d: ElementoDetenido) => `${d.lista}-${d.itemId}`;
 
 function textoError(error: unknown): string {
   if (error instanceof ApiError) {
@@ -25,13 +31,14 @@ export function ElementosDetenidosPage({ onVerAuditoria }: { onVerAuditoria: (fi
   const queryClient = useQueryClient();
   const [liberando, setLiberando] = useState<ElementoDetenido | null>(null);
   const [liberado, setLiberado] = useState<string | null>(null);
-  const { data: detenidos = [], isLoading, error } = useQuery({ queryKey: CLAVE, queryFn: listarDetenidos });
+  const { data: detenidos = NINGUNO, isLoading, error } = useQuery({ queryKey: CLAVE, queryFn: listarDetenidos });
+  const filas = useConSalida(detenidos, claveDe);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       <div>
         <h2 className="text-2xl font-bold text-slate-900">Elementos detenidos</h2>
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-texto-suave">
           Elementos de SharePoint que alguien distinto del dueño editó, o que no se pudieron guardar. Los editados no se
           procesan hasta que los liberes; los que fallaron entran solos si el dueño los corrige, o puedes liberarlos para
           reintentarlos.
@@ -44,9 +51,9 @@ export function ElementosDetenidosPage({ onVerAuditoria }: { onVerAuditoria: (fi
           {liberado} quedó liberado. Se procesa en el siguiente ciclo de sincronización.
         </Alert>
       )}
-      {liberando && (
-        <FormularioLiberar
-          key={`${liberando.lista}-${liberando.itemId}`}
+      <Presencia abierto={liberando !== null}>
+        {liberando && <FormularioLiberar
+          key={claveDe(liberando)}
           elemento={liberando}
           onCerrar={() => setLiberando(null)}
           onLiberado={() => {
@@ -55,12 +62,12 @@ export function ElementosDetenidosPage({ onVerAuditoria }: { onVerAuditoria: (fi
             void queryClient.invalidateQueries({ queryKey: CLAVE });
           }}
           onError={() => void queryClient.invalidateQueries({ queryKey: CLAVE })}
-        />
-      )}
+        />}
+      </Presencia>
 
-      <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+      <div className="tarjeta overflow-x-auto">
         <table className="min-w-full text-sm">
-          <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+          <thead className="bg-slate-50 text-left text-xs uppercase text-texto-suave">
             <tr>
               <th className="px-4 py-2">Lista</th>
               <th className="px-4 py-2">Elemento</th>
@@ -69,16 +76,15 @@ export function ElementosDetenidosPage({ onVerAuditoria }: { onVerAuditoria: (fi
               <th className="px-4 py-2">Acciones</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
-            {(isLoading || detenidos.length === 0) && (
-              <tr>
-                <td colSpan={5} className="px-4 py-6 text-center text-slate-500">
-                  {isLoading ? 'Cargando…' : 'No hay elementos detenidos.'}
-                </td>
-              </tr>
+          <tbody className="filas">
+            {isLoading && <FilaEsqueleto columnas={5} filas={3} />}
+            {!isLoading && !error && filas.length === 0 && (
+              <FilaVacia columnas={5} icono={ShieldCheck} titulo="No hay elementos detenidos.">
+                Todo lo que llegó de SharePoint se procesó.
+              </FilaVacia>
             )}
-            {detenidos.map((d) => (
-              <tr key={`${d.lista}-${d.itemId}`} data-testid={`detenido-${d.lista}-${d.itemId}`}>
+            {filas.map(({ item: d, saliendo }) => (
+              <tr key={claveDe(d)} inert={saliendo} className={saliendo ? 'animate-salir!' : undefined} data-testid={`detenido-${d.lista}-${d.itemId}`}>
                 <td className="px-4 py-2">{d.lista}</td>
                 <td className="px-4 py-2 font-mono">#{d.itemId}</td>
                 <td className="px-4 py-2">{d.dueno ?? `Cuenta sin vincular (${d.duenoId})`}</td>

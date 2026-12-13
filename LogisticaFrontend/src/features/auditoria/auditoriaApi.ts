@@ -5,6 +5,8 @@ export interface RegistroAuditoria {
   fechaUtc: string;
   usuarioId: string | null;
   usuarioEmail: string | null;
+  usuarioNombre?: string | null;
+  usuarioFoto?: string | null;
   accion: string;
   entidad: string | null;
   entidadId: string | null;
@@ -23,7 +25,7 @@ export interface Pagina<T> {
 
 export const ACCIONES = [
   'LoginExitoso', 'LoginFallido', 'CuentaBloqueada', 'SegundoFactorExitoso', 'SegundoFactorFallido', 'SegundoFactorOmitido',
-  'EquipoOlvidado', 'Logout',
+  'EquipoOlvidado', 'Logout', 'FotoPerfilCambiada', 'FotoPerfilQuitada',
   'CambioPassword', 'DosFactoresConfigurado', 'DosFactoresReiniciado', 'CodigosRecuperacionRegenerados',
   'UsuarioCreado', 'PasswordTemporalRegenerada', 'RolCambiado', 'UsuarioDesactivado', 'UsuarioActivado', 'PlanillaGuardada', 'ConsolidadoDescargado',
 ];

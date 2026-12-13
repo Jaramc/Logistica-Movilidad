@@ -8,13 +8,14 @@
  * - lectura: Consulta, Revisor y Administrador (política PuedeLeer).
  * - revision: Revisor y Administrador (PuedeRevisar).
  * - admin: solo Administrador (SoloAdministrador).
+ * - propio: solo el dueño del recurso. La matriz usa el id de otra persona: 403 para todos los roles.
  *
  * Decidido con la dueña del proyecto: pagos y descuentos, y crear, editar, saldo inicial y desactivar
  * conductores y vehículos, son solo del Administrador (docs/e2e-hallazgos.md).
  * Las reglas que dependen de los datos (una alerta roja solo la acepta un Administrador, aprobar en
  * rojo, etc.) no son de esta tabla: se prueban aparte con datos reales.
  */
-export type Acceso = 'publico' | 'sesion' | 'lectura' | 'revision' | 'admin';
+export type Acceso = 'publico' | 'sesion' | 'lectura' | 'revision' | 'admin' | 'propio';
 
 export const PERMISOS_ESPERADOS: Record<string, Acceso> = {
   // Autenticación
@@ -93,6 +94,9 @@ export const PERMISOS_ESPERADOS: Record<string, Acceso> = {
   'POST /api/usuarios/{id}/password-temporal': 'admin',
   'POST /api/usuarios/{id}/reiniciar-2fa': 'admin',
   'GET /api/usuarios/{id}/sesiones': 'admin',
+  'GET /api/usuarios/{id}/foto': 'lectura',
+  'PUT /api/usuarios/{id}/foto': 'propio',
+  'DELETE /api/usuarios/{id}/foto': 'admin', // y cada quien la suya (foto-perfil.spec.ts)
   'POST /api/usuarios/{id}/sesiones/cerrar': 'admin',
   'POST /api/usuarios/{id}/sesiones/{sesionId}/cerrar': 'admin',
   'GET /api/auditoria': 'admin',

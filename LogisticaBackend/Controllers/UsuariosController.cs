@@ -298,7 +298,7 @@ public class UsuariosController : ControllerBase
         var temporalInutilizable = u.DebeCambiarPassword && !u.PasswordTemporalVigente(ahora.UtcDateTime);
         return new UsuarioDto(u.Id, u.Email!, u.NombreCompleto, rol, u.Activo, u.TwoFactorEnabled,
             u.DebeCambiarPassword, bloqueado, u.CreadoEn, u.UltimoAcceso,
-            u.PendienteActivacion, u.PasswordTemporalExpiraEn, temporalInutilizable);
+            u.PendienteActivacion, u.PasswordTemporalExpiraEn, temporalInutilizable, u.Foto);
     }
 
     private Guid? IdActual() => Guid.TryParse(_userManager.GetUserId(User), out var id) ? id : null;

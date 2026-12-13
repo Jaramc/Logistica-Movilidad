@@ -7,6 +7,7 @@ import { formatCOP } from '../features/planillas/utils/money';
 import DescargarReporte from './DescargarReporte';
 import { Button } from './ui/Button';
 import { Alert } from './ui/Alert';
+import { EstadoVacio, FilaEsqueleto } from './ui/Estados';
 
 export const HistorialLiquidaciones: React.FC<{ puedeDescargar?: boolean }> = ({ puedeDescargar = false }) => {
   const [page, setPage] = useState(1);
@@ -29,7 +30,7 @@ export const HistorialLiquidaciones: React.FC<{ puedeDescargar?: boolean }> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-6 border-b border-slate-200 mb-8 gap-4">
         <div>
           <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Historial de Liquidaciones</h2>
-          <p className="text-slate-500 text-sm mt-1">Registros aprobados y persistidos en PostgreSQL.</p>
+          <p className="text-texto-suave text-sm mt-1">Registros aprobados y persistidos en PostgreSQL.</p>
         </div>
 
         {/* Acciones del encabezado: Refrescar y Descargar Consolidado Excel */}
@@ -56,18 +57,16 @@ export const HistorialLiquidaciones: React.FC<{ puedeDescargar?: boolean }> = ({
       )}
 
       {liquidaciones.length === 0 && !isLoading ? (
-        <div className="text-center py-16 bg-white border border-slate-200 rounded-2xl">
-          <FileText className="w-12 h-12 text-slate-400 mx-auto mb-3 opacity-50" aria-hidden="true" />
-          <p className="text-slate-700 font-semibold text-base">Aún no hay liquidaciones registradas</p>
-          <p className="text-slate-500 text-sm mt-1">
-            Sube un comprobante en la pestaña "Digitalizar Liquidación" y presiona "Aprobar y Guardar".
-          </p>
+        <div className="tarjeta">
+          <EstadoVacio icono={FileText} titulo="Aún no hay liquidaciones registradas">
+            Aparecen aquí cuando se guarda la planilla de un viaje.
+          </EstadoVacio>
         </div>
       ) : (
-        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
+        <div className="tarjeta overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm text-slate-600">
-              <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase font-semibold text-slate-500">
+              <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase font-semibold text-texto-suave">
                 <tr>
                   <th scope="col" className="py-3.5 px-4">ID</th>
                   <th scope="col" className="py-3.5 px-4">Vehículo / Placa</th>
@@ -78,11 +77,12 @@ export const HistorialLiquidaciones: React.FC<{ puedeDescargar?: boolean }> = ({
                   <th scope="col" className="py-3.5 px-4 text-center">Estado</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="filas">
+                {isLoading && <FilaEsqueleto columnas={7} />}
                 {liquidaciones.map((liq, index) => {
                   const claveUnica = liq.id ? `liq_${liq.id}` : `fila_${index}`;
                   return (
-                    <tr key={claveUnica} className="hover:bg-slate-50/70 transition">
+                    <tr key={claveUnica}>
                       <td className="py-3 px-4 font-mono font-medium text-slate-900">#{liq.id ?? index + 1}</td>
                       <td className="py-3 px-4 font-mono font-bold text-slate-900 flex items-center gap-1.5">
                         <Truck className="w-4 h-4 text-blue-600" aria-hidden="true" />
@@ -114,7 +114,7 @@ export const HistorialLiquidaciones: React.FC<{ puedeDescargar?: boolean }> = ({
           {/* Barra de Paginación */}
           {totalPages > 1 && (
             <div className="flex items-center justify-between px-4 py-3 bg-slate-50 border-t border-slate-200 sm:px-6">
-              <div className="text-xs text-slate-500">
+              <div className="text-xs text-texto-suave">
                 Página <span className="font-semibold text-slate-700">{page}</span> de{' '}
                 <span className="font-semibold text-slate-700">{totalPages}</span> ({totalItems} planillas registradas)
               </div>

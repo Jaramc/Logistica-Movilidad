@@ -30,7 +30,7 @@ export default function DescargarReporte() {
             value={desde}
             max={hoy}
             onChange={(e) => setDesde(e.target.value)}
-            className="mt-0.5 rounded-md border border-slate-300 px-2 py-1 text-xs"
+            className="mt-0.5 campo px-2 py-1 text-xs"
           />
         </label>
         <label className="flex flex-col text-[11px] font-medium text-slate-600">
@@ -40,7 +40,7 @@ export default function DescargarReporte() {
             value={hasta}
             max={hoy}
             onChange={(e) => setHasta(e.target.value)}
-            className="mt-0.5 rounded-md border border-slate-300 px-2 py-1 text-xs"
+            className="mt-0.5 campo px-2 py-1 text-xs"
           />
         </label>
         <Button

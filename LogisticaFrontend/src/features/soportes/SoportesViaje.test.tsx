@@ -68,6 +68,18 @@ describe('SoportesViaje', () => {
     await waitFor(() => expect(cuerpo).toEqual({ valorAceptado: null, justificacion: null, version: 777 }));
   });
 
+  it('al pasar de un soporte a otro sin cerrar, el formulario trae el valor del segundo', async () => {
+    const otro: Soporte = { ...SOPORTE, id: 12, valorConductor: 50_000, valorLeido: 50_000 };
+    servidor.use(http.get('/api/viajes/1/soportes', () => HttpResponse.json(datos({ soportes: [SOPORTE, otro] }))));
+    const user = userEvent.setup();
+    montarConSesion(<SoportesViaje viajeId={1} puedeRevisar bloqueado={false} />);
+
+    await user.click(within(await screen.findByTestId('soporte-11')).getByRole('button', { name: 'Aceptar' }));
+    expect(screen.getByLabelText('Valor aceptado')).toHaveDisplayValue(/18\.?700/);
+    await user.click(within(screen.getByTestId('soporte-12')).getByRole('button', { name: 'Aceptar' }));
+    expect(screen.getByLabelText('Valor aceptado')).toHaveDisplayValue(/50\.?000/);
+  });
+
   it('aceptar otro valor exige la justificación', async () => {
     let cuerpo: Record<string, unknown> | null = null;
     servidor.use(

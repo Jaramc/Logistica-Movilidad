@@ -21,6 +21,9 @@ public class LimitePeticionesOptions
     /// <summary>Análisis OCR por usuario: cada llamada a Azure cuesta dinero.</summary>
     public int OcrPorUsuario { get; set; } = 10;
 
+    /// <summary>Subidas de la foto de perfil por usuario: cada una decodifica una imagen.</summary>
+    public int FotoPorUsuario { get; set; } = 10;
+
     /// <summary>Peticiones totales por usuario autenticado o por IP.</summary>
     public int GlobalPorCliente { get; set; } = 120;
 
@@ -64,12 +67,13 @@ public static class LimitesPeticiones
 {
     public const string PoliticaLogin = "login";
     public const string PoliticaOcr = "ocr";
+    public const string PoliticaFoto = "foto";
 
     public static IServiceCollection AddLimitesPeticiones(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<LimitePeticionesOptions>()
             .Bind(configuration.GetSection(LimitePeticionesOptions.SectionName))
-            .Validate(o => o.LoginPorIp > 0 && o.LoginPorUsuario > 0 && o.OcrPorUsuario > 0 && o.GlobalPorCliente > 0,
+            .Validate(o => o.LoginPorIp > 0 && o.LoginPorUsuario > 0 && o.OcrPorUsuario > 0 && o.FotoPorUsuario > 0 && o.GlobalPorCliente > 0,
                 "LimitePeticiones: todos los límites deben ser mayores que cero.")
             .ValidateOnStart();
         services.AddSingleton<LimitadorLoginPorUsuario>();
@@ -89,6 +93,9 @@ public static class LimitesPeticiones
 
             opciones.AddPolicy(PoliticaOcr, http =>
                 RateLimitPartition.GetFixedWindowLimiter(ClaveCliente(http), _ => Ventana(l.OcrPorUsuario, l.Ventana)));
+
+            opciones.AddPolicy(PoliticaFoto, http =>
+                RateLimitPartition.GetFixedWindowLimiter(ClaveCliente(http), _ => Ventana(l.FotoPorUsuario, l.Ventana)));
 
             opciones.OnRejected = async (ctx, token) =>
             {

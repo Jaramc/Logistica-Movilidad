@@ -2,10 +2,15 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '../../api/types';
 import { useClaveIdempotencia } from '../../api/idempotencia';
+import { ArrowLeftRight, Plus, Route } from 'lucide-react';
 import { Alert } from '../../components/ui/Alert';
+import { useAvisar } from '../../components/ui/avisosContext';
 import { Button } from '../../components/ui/Button';
+import { Contador } from '../../components/ui/Contador';
+import { Esqueleto, FilaEsqueleto, FilaVacia, Pastilla, type Tono } from '../../components/ui/Estados';
 import { Input } from '../../components/ui/Input';
 import { MoneyInput } from '../../components/ui/MoneyInput';
+import { Presencia } from '../../components/ui/Presencia';
 import ProcesadorLiquidaciones from '../../components/ProcesadorLiquidaciones';
 import { useSesion } from '../auth/sesionContext';
 import { describirSaldo, formatCOP } from '../planillas/utils/money';
@@ -34,8 +39,9 @@ import {
 
 const CLAVE = (pagina: number, filtros: FiltrosViajes) => ['viajes', pagina, filtros];
 const ESTADOS: EstadoViaje[] = ['Abierto', 'EnRevision', 'Aprobado', 'Saldado'];
+const TONO_ESTADO: Record<EstadoViaje, Tono> = { Abierto: 'azul', EnRevision: 'ambar', Aprobado: 'verde', Saldado: 'neutro' };
 const SEMAFOROS: Semaforo[] = ['Rojo', 'Amarillo', 'Verde'];
-const SELECT = 'mt-1 rounded-md border border-slate-300 px-2 py-1 text-sm';
+const SELECT = 'mt-1 campo px-2 py-1 text-sm';
 const MEDIOS: MedioTraslado[] = ['Transferencia', 'Efectivo', 'Giro'];
 
 function textoError(error: unknown): string {
@@ -47,6 +53,7 @@ function textoError(error: unknown): string {
 }
 
 export function ViajesPage() {
+  const avisar = useAvisar();
   const { usuario } = useSesion();
   const puedeEscribir = usuario?.roles.some((r) => r === 'Administrador' || r === 'Revisor') ?? false;
   const esAdministrador = usuario?.roles.includes('Administrador') ?? false;
@@ -107,9 +114,13 @@ export function ViajesPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-2xl font-bold text-slate-900">Viajes</h2>
-          <p className="text-sm text-slate-500">Un viaje por conductor y por vehículo mientras esté abierto o en revisión.</p>
+          <p className="text-sm text-texto-suave">Un viaje por conductor y por vehículo mientras esté abierto o en revisión.</p>
         </div>
-        {puedeEscribir && <Button onClick={() => setMostrarAbrir((v) => !v)}>Abrir viaje</Button>}
+        {puedeEscribir && (
+          <Button leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />} aria-expanded={mostrarAbrir} onClick={() => setMostrarAbrir((v) => !v)}>
+            Abrir viaje
+          </Button>
+        )}
       </div>
 
       <div className="flex flex-wrap items-end gap-3" role="search" aria-label="Filtros de viajes">
@@ -171,11 +182,13 @@ export function ViajesPage() {
 
       {error && <Alert variant="error">{textoError(error)}</Alert>}
 
-      {mostrarAbrir && <FormularioAbrirViaje onCerrar={() => setMostrarAbrir(false)} onCreado={() => { setMostrarAbrir(false); void refrescarLista(); }} />}
+      <Presencia abierto={mostrarAbrir}>
+        {mostrarAbrir && <FormularioAbrirViaje onCerrar={() => setMostrarAbrir(false)} onCreado={() => { setMostrarAbrir(false); avisar('Nuevo viaje creado'); void refrescarLista(); }} />}
+      </Presencia>
 
-      <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+      <div className="tarjeta overflow-x-auto">
         <table className="min-w-full text-sm">
-          <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+          <thead className="bg-slate-50 text-left text-xs uppercase text-texto-suave">
             <tr>
               <th className="px-4 py-2">Semáforo</th>
               <th className="px-4 py-2">Alertas abiertas</th>
@@ -188,13 +201,12 @@ export function ViajesPage() {
               <th className="px-4 py-2" />
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
-            {isLoading && (
-              <tr>
-                <td colSpan={9} className="px-4 py-6 text-center text-slate-500">
-                  Cargando…
-                </td>
-              </tr>
+          <tbody className="filas">
+            {isLoading && <FilaEsqueleto columnas={9} />}
+            {data?.items.length === 0 && (
+              <FilaVacia columnas={9} icono={Route} titulo={Object.values(filtros).some(Boolean) ? 'Ningún viaje coincide con los filtros' : 'Todavía no hay viajes'}>
+                {Object.values(filtros).some(Boolean) ? 'Pruebe a quitar alguno.' : 'Aparecen aquí al abrir uno o cuando un conductor lo inicia desde la app.'}
+              </FilaVacia>
             )}
             {data?.items.map((v) => (
               <tr key={v.id}>
@@ -208,7 +220,9 @@ export function ViajesPage() {
                 <td className="px-4 py-2 font-mono">{v.placa}</td>
                 <td className="px-4 py-2">{v.cliente}</td>
                 <td className="px-4 py-2 whitespace-nowrap">{v.fechaInicio}</td>
-                <td className="px-4 py-2 text-xs">{v.estado}</td>
+                <td className="px-4 py-2">
+                  <Pastilla tono={TONO_ESTADO[v.estado]}>{v.estado}</Pastilla>
+                </td>
                 <td className="px-4 py-2 font-mono">{v.saldoViaje !== null ? describirSaldo(v.saldoViaje) : '—'}</td>
                 <td className="px-4 py-2">
                   <Button size="sm" variant="outline" onClick={() => setViajeId(v.id)}>
@@ -273,10 +287,10 @@ function FormularioAbrirViaje({ onCerrar, onCreado }: { onCerrar: () => void; on
   };
 
   return (
-    <form onSubmit={enviar} className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+    <form onSubmit={enviar} className="tarjeta p-5 space-y-4">
       <div className="flex items-center justify-between">
         <h3 className="font-bold text-slate-900">Abrir viaje</h3>
-        <button type="button" onClick={onCerrar} className="text-slate-400 hover:text-slate-600 text-sm">
+        <button type="button" onClick={onCerrar} className="boton-texto">
           Cerrar
         </button>
       </div>
@@ -291,7 +305,7 @@ function FormularioAbrirViaje({ onCerrar, onCreado }: { onCerrar: () => void; on
           <select
             value={conductorId}
             onChange={(e) => setConductorId(e.target.value)}
-            className="mt-1.5 rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
+            className="mt-1.5 campo px-3 py-2.5 text-sm"
             required
           >
             <option value="">Seleccione…</option>
@@ -307,7 +321,7 @@ function FormularioAbrirViaje({ onCerrar, onCreado }: { onCerrar: () => void; on
           <select
             value={vehiculoId}
             onChange={(e) => setVehiculoId(e.target.value)}
-            className="mt-1.5 rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
+            className="mt-1.5 campo px-3 py-2.5 text-sm"
             required
           >
             <option value="">Seleccione…</option>
@@ -345,6 +359,7 @@ interface DetalleViajeProps {
 
 function DetalleViaje({ viajeId, puedeEscribir, esAdministrador, onVolver, onCargarPlanilla, onCambio }: DetalleViajeProps) {
   const queryClient = useQueryClient();
+  const avisar = useAvisar();
   const clave = ['viajes', 'detalle', viajeId];
   const { data: viaje, isLoading, error } = useQuery({ queryKey: clave, queryFn: () => obtenerViaje(viajeId) });
   const [mostrarTraslado, setMostrarTraslado] = useState(false);
@@ -364,6 +379,7 @@ function DetalleViaje({ viajeId, puedeEscribir, esAdministrador, onVolver, onCar
     onSuccess: (r) => {
       setAdvertenciasAprobar(r.advertencias?.length ? r.advertencias : null);
       setJustificacionRojo(null);
+      avisar('Viaje aprobado');
       refrescar();
     },
     onError: (e) => setErrorAccion(textoError(e)),
@@ -375,7 +391,7 @@ function DetalleViaje({ viajeId, puedeEscribir, esAdministrador, onVolver, onCar
     onError: (e) => setErrorAccion(textoError(e)),
   });
 
-  if (isLoading) return <p className="p-8 text-center text-slate-500">Cargando…</p>;
+  if (isLoading) return <Esqueleto className="mx-auto mt-8 max-w-5xl" lineas={8} />;
   if (error || !viaje) return <Alert variant="error">{textoError(error)}</Alert>;
 
   const enSoportes = viaje.modoLiquidacion === 'Soportes';
@@ -390,7 +406,7 @@ function DetalleViaje({ viajeId, puedeEscribir, esAdministrador, onVolver, onCar
         </Button>
         <div className="flex items-center gap-2">
           {enSoportes && <SemaforoViaje semaforo={viaje.semaforo} abiertas={viaje.alertasAbiertas} />}
-          <span className="text-xs font-semibold uppercase text-slate-500">{viaje.estado}</span>
+          <Pastilla tono={TONO_ESTADO[viaje.estado]}>{viaje.estado}</Pastilla>
         </div>
       </div>
 
@@ -417,7 +433,7 @@ function DetalleViaje({ viajeId, puedeEscribir, esAdministrador, onVolver, onCar
             role="tab"
             aria-selected={pestana === p}
             onClick={() => setPestana(p)}
-            className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px ${pestana === p ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}
+            className={`rounded-t-control px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${pestana === p ? 'border-marca text-marca-fuerte' : 'border-transparent text-texto-suave hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900'}`}
           >
             {NOMBRE_PESTANA[p]}
             {p === 'alertas' && (viaje.alertasAbiertas ?? 0) > 0 && (
@@ -427,6 +443,7 @@ function DetalleViaje({ viajeId, puedeEscribir, esAdministrador, onVolver, onCar
         ))}
       </div>
 
+      <div key={pestana} className="animate-aparecer space-y-6">
       {pestana === 'conciliacion' && (
         <ConciliacionViaje viajeId={viajeId} puedeJustificar={puedeEscribir && sinAprobar} onCambio={refrescar} />
       )}
@@ -441,42 +458,42 @@ function DetalleViaje({ viajeId, puedeEscribir, esAdministrador, onVolver, onCar
 
       {pestana === 'resumen' && (
       <>
-      <div className="bg-white border border-slate-200 rounded-xl p-5 grid gap-3 sm:grid-cols-2">
+      <div className="tarjeta p-5 grid gap-3 sm:grid-cols-2">
         <div>
-          <p className="text-xs uppercase text-slate-500">Conductor</p>
+          <p className="text-xs uppercase text-texto-suave">Conductor</p>
           <p className="font-semibold">{viaje.conductorCodigo} · {viaje.conductorNombre}</p>
         </div>
         <div>
-          <p className="text-xs uppercase text-slate-500">Placa</p>
+          <p className="text-xs uppercase text-texto-suave">Placa</p>
           <p className="font-semibold font-mono">{viaje.placa}</p>
         </div>
         <div>
-          <p className="text-xs uppercase text-slate-500">Ruta</p>
+          <p className="text-xs uppercase text-texto-suave">Ruta</p>
           <p className="font-semibold">{viaje.origen} → {viaje.destino}</p>
         </div>
         <div>
-          <p className="text-xs uppercase text-slate-500">Cliente</p>
+          <p className="text-xs uppercase text-texto-suave">Cliente</p>
           <p className="font-semibold">{viaje.cliente}</p>
         </div>
         <div>
-          <p className="text-xs uppercase text-slate-500">Flete</p>
+          <p className="text-xs uppercase text-texto-suave">Flete</p>
           <p className="font-semibold font-mono">{formatCOP(viaje.flete)}</p>
         </div>
         <div>
-          <p className="text-xs uppercase text-slate-500">Anticipo (traslados)</p>
-          <p className="font-semibold font-mono">{formatCOP(viaje.anticipoTraslados)}</p>
+          <p className="text-xs uppercase text-texto-suave">Anticipo (traslados)</p>
+          <p className="font-semibold font-mono"><Contador valor={viaje.anticipoTraslados} /></p>
         </div>
         <div>
-          <p className="text-xs uppercase text-slate-500">Saldo del viaje</p>
+          <p className="text-xs uppercase text-texto-suave">Saldo del viaje</p>
           <p className="font-semibold font-mono">{viaje.saldoViaje !== null ? describirSaldo(viaje.saldoViaje) : 'Sin aprobar'}</p>
         </div>
         <div>
-          <p className="text-xs uppercase text-slate-500">Pendiente</p>
-          <p className="font-semibold font-mono">{viaje.pendiente !== null ? describirSaldo(viaje.pendiente) : '—'}</p>
+          <p className="text-xs uppercase text-texto-suave">Pendiente</p>
+          <p className="font-semibold font-mono">{viaje.pendiente !== null ? <Contador valor={viaje.pendiente} formato={describirSaldo} /> : '—'}</p>
         </div>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+      <div className="tarjeta p-5 space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="font-bold text-slate-900">Traslados</h3>
           {puedeEscribir && (viaje.estado === 'Abierto' || viaje.estado === 'EnRevision') && (
@@ -485,17 +502,18 @@ function DetalleViaje({ viajeId, puedeEscribir, esAdministrador, onVolver, onCar
             </Button>
           )}
         </div>
-        {mostrarTraslado && (
-          <FormularioTraslado
+        <Presencia abierto={mostrarTraslado}>
+          {mostrarTraslado && <FormularioTraslado
             viajeId={viajeId}
             onCreado={() => {
               setMostrarTraslado(false);
+              avisar('Traslado guardado');
               refrescar();
             }}
-          />
-        )}
+          />}
+        </Presencia>
         <table className="min-w-full text-xs">
-          <thead className="bg-slate-50 text-left uppercase text-slate-500">
+          <thead className="bg-slate-50 text-left uppercase text-texto-suave">
             <tr>
               <th className="px-3 py-2">Fecha</th>
               <th className="px-3 py-2">Valor</th>
@@ -503,13 +521,9 @@ function DetalleViaje({ viajeId, puedeEscribir, esAdministrador, onVolver, onCar
               <th className="px-3 py-2">Nota</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="filas">
             {viaje.traslados.length === 0 && (
-              <tr>
-                <td colSpan={4} className="px-3 py-4 text-center text-slate-500">
-                  Sin traslados registrados.
-                </td>
-              </tr>
+              <FilaVacia columnas={4} icono={ArrowLeftRight} titulo="Sin traslados registrados." />
             )}
             {viaje.traslados.map((t) => (
               <tr key={t.id}>
@@ -523,7 +537,7 @@ function DetalleViaje({ viajeId, puedeEscribir, esAdministrador, onVolver, onCar
         </table>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+      <div className="tarjeta p-5 space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="font-bold text-slate-900">Planilla</h3>
           {puedeEscribir && (viaje.estado === 'Abierto' || viaje.estado === 'EnRevision') && viaje.planillaId === null && (
@@ -569,7 +583,7 @@ function DetalleViaje({ viajeId, puedeEscribir, esAdministrador, onVolver, onCar
       )}
 
       {puedeEscribir && sinAprobar && justificacionRojo !== null && (
-        <div className="bg-rose-50 border border-rose-200 rounded-xl p-4 space-y-2" role="region" aria-label="Aprobar en rojo">
+        <div className="animate-aparecer bg-rose-50 border border-rose-200 rounded-tarjeta p-4 space-y-2" role="region" aria-label="Aprobar en rojo">
           <p className="text-sm text-rose-900">El viaje está en rojo. Para aprobarlo, deja la justificación (queda en el viaje y en la auditoría).</p>
           <Input label="Justificación" value={justificacionRojo} onChange={(e) => setJustificacionRojo(e.target.value)} maxLength={500} />
           <div className="flex justify-end gap-2">
@@ -618,18 +632,20 @@ function DetalleViaje({ viajeId, puedeEscribir, esAdministrador, onVolver, onCar
         )}
       </div>
 
-      {mostrarPago && (
-        <FormularioPago
+      <Presencia abierto={mostrarPago}>
+        {mostrarPago && <FormularioPago
           conductorId={viaje.conductorId}
           viajeId={viajeId}
           onCreado={() => {
             setMostrarPago(false);
+            avisar('Movimiento registrado');
             refrescar();
           }}
-        />
-      )}
+        />}
+      </Presencia>
       </>
       )}
+      </div>
     </div>
   );
 }
@@ -719,7 +735,7 @@ function FormularioTraslado({ viajeId, onCreado }: { viajeId: number; onCreado: 
         <MoneyInput label="Valor" value={valor} onChange={setValor} />
         <label className="flex flex-col text-xs font-bold text-slate-600 uppercase tracking-wider">
           Medio
-          <select value={medio} onChange={(e) => setMedio(e.target.value as MedioTraslado)} className="mt-1.5 rounded-xl border border-slate-200 px-3 py-2.5 text-sm">
+          <select value={medio} onChange={(e) => setMedio(e.target.value as MedioTraslado)} className="mt-1.5 campo px-3 py-2.5 text-sm">
             {MEDIOS.map((m) => (
               <option key={m} value={m}>
                 {m}
@@ -766,7 +782,7 @@ function FormularioPago({ conductorId, viajeId, onCreado }: { conductorId: numbe
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="flex flex-col text-xs font-bold text-slate-600 uppercase tracking-wider">
           Tipo
-          <select value={tipo} onChange={(e) => setTipo(e.target.value as typeof tipo)} className="mt-1.5 rounded-xl border border-slate-200 px-3 py-2.5 text-sm">
+          <select value={tipo} onChange={(e) => setTipo(e.target.value as typeof tipo)} className="mt-1.5 campo px-3 py-2.5 text-sm">
             <option value="PagoEmpresa">La empresa le paga</option>
             <option value="DescuentoNomina">Se le descuenta de nómina</option>
           </select>

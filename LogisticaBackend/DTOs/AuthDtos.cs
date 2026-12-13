@@ -26,7 +26,8 @@ public sealed record UsuarioActualDto(
     bool Tiene2fa,
     bool SesionConMfa,
     bool DebeCambiarPassword,
-    bool EquipoRecordado);
+    bool EquipoRecordado,
+    string? Foto);
 
 public sealed record Configurar2faRespuestaDto(string Clave, string UriOtpauth);
 

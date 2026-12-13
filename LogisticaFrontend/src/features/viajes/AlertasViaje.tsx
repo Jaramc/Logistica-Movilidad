@@ -1,9 +1,13 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '../../api/types';
+import { ShieldCheck } from 'lucide-react';
 import { Alert } from '../../components/ui/Alert';
+import { useAvisar } from '../../components/ui/avisosContext';
 import { Button } from '../../components/ui/Button';
+import { EstadoVacio, Esqueleto } from '../../components/ui/Estados';
 import { Input } from '../../components/ui/Input';
+import { Presencia } from '../../components/ui/Presencia';
 import { listarSoportesViaje } from '../soportes/soportesApi';
 import { decidirAlerta, listarAlertas, NOMBRE_ALERTA, type AlertaViaje } from './alertasApi';
 import { SemaforoViaje } from './SemaforoViaje';
@@ -31,12 +35,13 @@ interface Props {
 /** Pestaña Alertas (fase 3): nivel, detalle, soporte relacionado, estado y decisión. */
 export function AlertasViaje({ viajeId, puedeDecidir, esAdministrador, onCambio }: Props) {
   const queryClient = useQueryClient();
+  const avisar = useAvisar();
   const clave = ['viajes', 'alertas', viajeId];
   const { data, isLoading, error } = useQuery({ queryKey: clave, queryFn: () => listarAlertas(viajeId) });
   const { data: soportes } = useQuery({ queryKey: ['soportes', viajeId], queryFn: () => listarSoportesViaje(viajeId) });
   const [decidiendo, setDecidiendo] = useState<{ alerta: AlertaViaje; decision: 'Aceptar' | 'Rechazar' } | null>(null);
 
-  if (isLoading) return <p className="p-6 text-center text-slate-500">Cargando alertas…</p>;
+  if (isLoading) return <Esqueleto texto="Cargando alertas…" lineas={6} />;
   if (error || !data) return <Alert variant="error">{textoError(error)}</Alert>;
 
   const fotoDe = (soporteId: number) => soportes?.soportes.find((s) => s.id === soporteId)?.archivos[0]?.url;
@@ -50,7 +55,11 @@ export function AlertasViaje({ viajeId, puedeDecidir, esAdministrador, onCambio 
         </span>
       </div>
 
-      {data.alertas.length === 0 && <p className="text-sm text-slate-500">Este viaje no tiene alertas.</p>}
+      {data.alertas.length === 0 && (
+        <div className="tarjeta">
+          <EstadoVacio icono={ShieldCheck} titulo="Este viaje no tiene alertas." />
+        </div>
+      )}
 
       <ul className="space-y-3">
         {data.alertas.map((a) => {
@@ -60,7 +69,7 @@ export function AlertasViaje({ viajeId, puedeDecidir, esAdministrador, onCambio 
             <li
               key={a.id}
               aria-label={`Alerta ${a.codigo}`}
-              className={`bg-white border rounded-xl p-4 space-y-2 ${resuelta ? 'border-slate-200 opacity-70' : a.nivel === 'Roja' ? 'border-rose-300' : 'border-amber-300'}`}
+              className={`tarjeta tarjeta-viva p-4 space-y-2 ${resuelta ? 'bg-slate-50 shadow-none' : a.nivel === 'Roja' ? 'border-rose-300' : 'border-amber-300'}`}
             >
               <div className="flex flex-wrap items-center gap-2">
                 <span
@@ -68,9 +77,9 @@ export function AlertasViaje({ viajeId, puedeDecidir, esAdministrador, onCambio 
                 >
                   {a.nivel}
                 </span>
-                <span className="font-mono text-xs text-slate-500">{a.codigo}</span>
+                <span className="font-mono text-xs text-texto-suave">{a.codigo}</span>
                 <span className="font-semibold text-slate-800 text-sm">{NOMBRE_ALERTA[a.codigo] ?? a.codigo}</span>
-                <span className="ml-auto text-xs font-semibold uppercase text-slate-500">{a.estado}</span>
+                <span className="ml-auto text-xs font-semibold uppercase text-texto-suave">{a.estado}</span>
               </div>
               <p className="text-sm text-slate-700">{a.detalle}</p>
               {a.soporteId !== null && (
@@ -80,7 +89,7 @@ export function AlertasViaje({ viajeId, puedeDecidir, esAdministrador, onCambio 
                       Ver la foto del soporte #{a.soporteId}
                     </a>
                   ) : (
-                    <span className="text-slate-500">Soporte #{a.soporteId}</span>
+                    <span className="text-texto-suave">Soporte #{a.soporteId}</span>
                   )}
                 </p>
               )}
@@ -101,23 +110,25 @@ export function AlertasViaje({ viajeId, puedeDecidir, esAdministrador, onCambio 
                     Rechazar
                   </Button>
                   {a.nivel === 'Roja' && !esAdministrador && (
-                    <span className="text-xs text-slate-500 self-center">Una alerta roja solo la acepta un Administrador.</span>
+                    <span className="text-xs text-texto-suave self-center">Una alerta roja solo la acepta un Administrador.</span>
                   )}
                 </div>
               )}
-              {decidiendo?.alerta.id === a.id && (
-                <FormularioDecision
+              <Presencia abierto={decidiendo?.alerta.id === a.id}>
+                {decidiendo?.alerta.id === a.id && <FormularioDecision
+                  key={decidiendo.decision}
                   viajeId={viajeId}
                   alerta={a}
                   decision={decidiendo.decision}
                   onCerrar={() => setDecidiendo(null)}
                   onDecidida={() => {
                     setDecidiendo(null);
+                    avisar('Decisión guardada');
                     void queryClient.invalidateQueries({ queryKey: clave });
                     onCambio();
                   }}
-                />
-              )}
+                />}
+              </Presencia>
             </li>
           );
         })}

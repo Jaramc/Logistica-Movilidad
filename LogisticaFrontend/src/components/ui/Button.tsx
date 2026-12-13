@@ -29,21 +29,21 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     ref
   ) => {
     const baseStyles =
-      'inline-flex items-center justify-center font-semibold rounded-xl transition-all focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer select-none active:scale-[0.98]';
+      'inline-flex items-center justify-center font-semibold rounded-control transition disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none select-none active:not-disabled:scale-[0.98]';
 
     const variants = {
       primary:
-        'bg-blue-600 hover:bg-blue-700 text-white shadow-xs hover:shadow-md focus:ring-blue-500 border border-transparent',
+        'bg-marca not-disabled:hover:bg-marca-fuerte text-white shadow-xs not-disabled:hover:shadow-md border border-transparent',
       secondary:
-        'bg-slate-100 hover:bg-slate-200 text-slate-800 focus:ring-slate-400 border border-transparent',
+        'bg-slate-100 not-disabled:hover:bg-slate-200 text-slate-800 border border-transparent',
       outline:
-        'bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 focus:ring-blue-500 shadow-2xs',
+        'bg-white not-disabled:hover:bg-marca-suave not-disabled:hover:border-marca not-disabled:hover:text-marca-fuerte text-slate-700 border border-slate-300 shadow-2xs',
       danger:
-        'bg-rose-600 hover:bg-rose-700 text-white focus:ring-rose-500 shadow-xs',
+        'bg-peligro not-disabled:hover:bg-rose-800 text-white shadow-xs not-disabled:hover:shadow-md border border-transparent',
       ghost:
-        'bg-transparent hover:bg-slate-100 text-slate-600 focus:ring-slate-400',
+        'bg-transparent not-disabled:hover:bg-slate-100 text-slate-700 border border-transparent',
       success:
-        'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs hover:shadow-md focus:ring-emerald-500 border border-transparent',
+        'bg-exito not-disabled:hover:bg-emerald-800 text-white shadow-xs not-disabled:hover:shadow-md border border-transparent',
     };
 
     const sizes = {
@@ -57,6 +57,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         type={type}
         disabled={disabled || isLoading}
+        aria-busy={isLoading || undefined}
         className={cn(baseStyles, variants[variant], sizes[size], className)}
         {...props}
       >

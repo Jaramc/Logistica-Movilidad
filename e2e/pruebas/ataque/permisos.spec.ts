@@ -21,6 +21,7 @@ const PERMITIDOS: Record<Acceso, RolMatriz[]> = {
   lectura: ['consulta', 'revisor', 'administrador'],
   revision: ['revisor', 'administrador'],
   admin: ['administrador'],
+  propio: [],
 };
 
 /** Cambian la sesión de quien los llama: se prueban al final, aparte. */
@@ -66,7 +67,9 @@ test('cada endpoint responde a cada rol como dice permisos.esperados.ts', { tag:
           // Con otro Content-Type la ruta ni se elige (415) y no se llega a la autorización. Una
           // planilla que el falso de Azure reconoce: un archivo que Azure rechaza es H11 (ocr.spec.ts).
           ? await c.http.post(ruta, { multipart: { file: { name: 'planilla.jpg', mimeType: 'image/jpeg', buffer: planilla } }, headers: { 'X-XSRF-TOKEN': (await c.cookie('XSRF-TOKEN')) ?? '' } })
-          : await c.enviar(metodo, ruta, {});
+          : operacion === 'PUT /api/usuarios/{id}/foto'
+            ? await c.http.put(ruta, { multipart: { archivo: { name: 'foto.jpg', mimeType: 'image/jpeg', buffer: planilla.subarray(0, 1000) } }, headers: { 'X-XSRF-TOKEN': (await c.cookie('XSRF-TOKEN')) ?? '' } })
+            : await c.enviar(metodo, ruta, {});
       const estado = r.status();
       const esperado = permitidos.includes(rol) ? 'permitido' : rol === 'anonimo' ? '401' : '403';
       const obtenido = estado === 401 ? '401' : estado === 403 ? '403' : 'permitido';

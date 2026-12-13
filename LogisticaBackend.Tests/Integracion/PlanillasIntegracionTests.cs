@@ -536,7 +536,7 @@ public class PlanillasIntegracionTests
     /// 1 MB global y 10 MB (+64 KB de multipart) solo en el endpoint que sube archivos.
     /// </summary>
     [Fact]
-    public void LimitesDeTamano_1MBGlobalY10MBSoloEnLaSubida()
+    public void LimitesDeTamano_1MBGlobal_YMasSoloEnLasSubidas()
     {
         var kestrel = _fabrica.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Server.Kestrel.Core.KestrelServerOptions>>().Value;
         kestrel.Limits.MaxRequestBodySize.ShouldBe(1024 * 1024);
@@ -546,12 +546,14 @@ public class PlanillasIntegracionTests
         var endpoints = _fabrica.Services.GetRequiredService<Microsoft.AspNetCore.Routing.EndpointDataSource>().Endpoints;
         var conLimiteAmpliado = endpoints
             .Where(e => e.Metadata.GetMetadata<Microsoft.AspNetCore.Http.Metadata.IRequestSizeLimitMetadata>()?.MaxRequestBodySize > 1024 * 1024)
-            .Select(e => ((Microsoft.AspNetCore.Routing.RouteEndpoint)e).RoutePattern.RawText)
-            .ToList();
-        conLimiteAmpliado.ShouldBe(new[] { "api/Planillas/extraer" });
-        endpoints.Single(e => ((Microsoft.AspNetCore.Routing.RouteEndpoint)e).RoutePattern.RawText == "api/Planillas/extraer")
-            .Metadata.GetMetadata<Microsoft.AspNetCore.Http.Metadata.IRequestSizeLimitMetadata>()!.MaxRequestBodySize
-            .ShouldBe(10 * 1024 * 1024 + 64 * 1024);
+            .ToDictionary(
+                e => ((Microsoft.AspNetCore.Routing.RouteEndpoint)e).RoutePattern.RawText!,
+                e => e.Metadata.GetMetadata<Microsoft.AspNetCore.Http.Metadata.IRequestSizeLimitMetadata>()!.MaxRequestBodySize);
+        conLimiteAmpliado.ShouldBe(new Dictionary<string, long?>
+        {
+            ["api/Planillas/extraer"] = 10 * 1024 * 1024 + 64 * 1024,
+            ["api/usuarios/{id:guid}/foto"] = 2 * 1024 * 1024 + 64 * 1024,
+        }, ignoreOrder: true);
     }
 
     private Task<string?> JsonOcrGuardadoAsync(int id) => Sembrador.EnScopeAsync(_fabrica, sp =>

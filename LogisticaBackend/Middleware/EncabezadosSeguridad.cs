@@ -37,8 +37,16 @@ public static class EncabezadosSeguridad
                 }
 
                 // Datos financieros: nada se guarda en cachés del navegador ni de proxies.
-                h.CacheControl = "no-store";
-                h.Pragma = "no-cache";
+                // Única excepción: las fotos de perfil, que guarda solo el navegador de quien las pidió.
+                if (http.Response.StatusCode == StatusCodes.Status200OK && http.GetEndpoint()?.Metadata.GetMetadata<CachePrivadaAttribute>() is not null)
+                {
+                    h.CacheControl = "private, max-age=3600";
+                }
+                else
+                {
+                    h.CacheControl = "no-store";
+                    h.Pragma = "no-cache";
+                }
                 return Task.CompletedTask;
             });
 
@@ -46,3 +54,7 @@ public static class EncabezadosSeguridad
         });
     }
 }
+
+/// <summary>La respuesta 200 de esta acción puede quedar una hora en la caché del navegador (nunca en una compartida).</summary>
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class CachePrivadaAttribute : Attribute;

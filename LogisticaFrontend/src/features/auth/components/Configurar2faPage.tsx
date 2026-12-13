@@ -107,7 +107,7 @@ export function Configurar2faPage() {
         </form>
       )}
 
-      <button type="button" className="mt-4 text-xs text-slate-500 hover:underline" onClick={() => void cerrarSesion()}>
+      <button type="button" className="mt-4 text-xs text-texto-suave hover:underline" onClick={() => void cerrarSesion()}>
         Cerrar sesión
       </button>
     </TarjetaAcceso>

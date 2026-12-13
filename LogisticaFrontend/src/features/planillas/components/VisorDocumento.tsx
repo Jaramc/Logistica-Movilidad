@@ -32,7 +32,7 @@ export const VisorDocumento: React.FC<VisorDocumentoProps> = ({
       <div className="h-full flex flex-col items-center justify-center p-8 text-center bg-slate-50 border border-slate-200 rounded-2xl">
         <FileText className="w-12 h-12 text-slate-300 mb-3" aria-hidden="true" />
         <p className="text-sm font-semibold text-slate-600">No hay documento cargado</p>
-        <p className="text-xs text-slate-400 mt-1">Sube una planilla para ver la inspección en vivo.</p>
+        <p className="text-xs text-texto-suave mt-1">Sube una planilla para ver la inspección en vivo.</p>
       </div>
     );
   }
@@ -110,7 +110,7 @@ export const VisorDocumento: React.FC<VisorDocumentoProps> = ({
           <div className="w-full h-full flex flex-col items-center justify-center bg-white rounded-xl shadow-xs p-6 text-center">
             <FileText className="w-16 h-16 text-rose-500 mb-3" />
             <h4 className="font-bold text-slate-800 text-sm mb-1">{archivo.name}</h4>
-            <p className="text-xs text-slate-500 mb-4">Documento PDF cargado para extracción OCR</p>
+            <p className="text-xs text-texto-suave mb-4">Documento PDF cargado para extracción OCR</p>
             <a
               href={previewUrl}
               target="_blank"

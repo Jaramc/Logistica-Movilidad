@@ -48,7 +48,8 @@ public class AuditoriaController : ControllerBase
             .GroupJoin(_context.Users, a => a.UsuarioId, u => u.Id, (a, us) => new { a, us })
             .SelectMany(x => x.us.DefaultIfEmpty(), (x, u) => new RegistroAuditoriaDto(
                 x.a.Id, x.a.FechaUtc, x.a.UsuarioId, u != null ? u.Email : null, x.a.Accion,
-                x.a.Entidad, x.a.EntidadId, x.a.Ip, x.a.Detalle, x.a.Exito))
+                x.a.Entidad, x.a.EntidadId, x.a.Ip, x.a.Detalle, x.a.Exito,
+                u != null ? u.NombreCompleto : null, u != null ? u.Foto : null))
             .ToListAsync(cancellationToken);
 
         var paginas = (int)Math.Ceiling(total / (double)consulta.Tamano);

@@ -10,7 +10,9 @@ public sealed record RegistroAuditoriaDto(
     string? EntidadId,
     string? Ip,
     string? Detalle,
-    bool Exito);
+    bool Exito,
+    string? UsuarioNombre,
+    string? UsuarioFoto);
 
 public sealed class ConsultaAuditoriaDto
 {

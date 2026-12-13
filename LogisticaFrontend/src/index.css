@@ -11,29 +11,166 @@
 @import "@fontsource/jetbrains-mono/latin-600.css";
 @import "tailwindcss";
 
-:root {
-  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+/* Dirección visual: docs/ui/direccion-visual.md. Los valores se cambian aquí, no en cada pantalla. */
+@theme {
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  --color-marca: var(--color-blue-600);
+  --color-marca-fuerte: var(--color-blue-700);
+  --color-marca-suave: var(--color-blue-50);
+  --color-barra: var(--color-slate-900);
+  --color-fondo: var(--color-slate-50);
+  --color-superficie: #fff;
+  --color-borde: var(--color-slate-200);
+  --color-texto: var(--color-slate-800);
+  --color-texto-suave: var(--color-slate-600);
+  --color-exito: var(--color-emerald-700);
+  --color-peligro: var(--color-rose-700);
+
+  --radius-control: 0.625rem;
+  --radius-tarjeta: 0.875rem;
+
+  --shadow-tarjeta: 0 1px 2px rgb(15 23 42 / 0.05), 0 1px 3px rgb(15 23 42 / 0.04);
+  --shadow-elevada: 0 10px 30px -8px rgb(15 23 42 / 0.22), 0 2px 6px rgb(15 23 42 / 0.08);
+
+  --ease-salida: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --default-transition-duration: 180ms;
+  --default-transition-timing-function: var(--ease-salida);
+
+  --animate-aparecer: aparecer 200ms var(--ease-salida) backwards;
+  --animate-fila: fundido 200ms ease-out backwards;
+  --animate-salir: salir 150ms ease-in forwards;
+  --animate-cambio: cambio 250ms var(--ease-salida);
+  --animate-esqueleto: fundido 200ms 120ms ease-out backwards, latido 1.4s 320ms ease-in-out infinite;
+
+  @keyframes aparecer {
+    from { opacity: 0; transform: translateY(6px); }
+  }
+  @keyframes fundido {
+    from { opacity: 0; }
+  }
+  @keyframes salir {
+    to { opacity: 0; transform: translateY(-4px); }
+  }
+  @keyframes cambio {
+    from { transform: scale(0.5); opacity: 0; }
+    60% { transform: scale(1.2); opacity: 1; }
+  }
+  @keyframes latido {
+    50% { opacity: 0.45; }
+  }
 }
 
-body {
-  margin: 0;
-  background-color: #f8fafc;
-  color: #1e293b;
-  min-height: 100vh;
+@layer base {
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--color-fondo);
+    color: var(--color-texto);
+  }
+
+  button:not(:disabled),
+  select:not(:disabled),
+  label:has(> input[type='checkbox'], > input[type='radio']) {
+    cursor: pointer;
+  }
+
+  /* El foco con teclado se ve igual en todo lo que se puede usar. */
+  :focus-visible {
+    outline: 2px solid var(--color-marca);
+    outline-offset: 2px;
+  }
+  .sobre-oscuro :focus-visible {
+    outline-color: var(--color-blue-300);
+  }
 }
 
-/* Custom scrollbars */
+/* Superficie blanca de tablas, formularios y secciones. */
+@utility tarjeta {
+  background-color: var(--color-superficie);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radius-tarjeta);
+  box-shadow: var(--shadow-tarjeta);
+}
+
+/* Tarjeta que se puede tocar o contiene acciones: se levanta un poco al pasar por encima o enfocarla. */
+@utility tarjeta-viva {
+  transition-property: box-shadow, border-color;
+  transition-duration: var(--default-transition-duration);
+  &:hover,
+  &:focus-within {
+    border-color: var(--color-slate-300);
+    box-shadow: var(--shadow-elevada);
+  }
+}
+
+/* <tbody>: separadores, y la fila señalada o con el foco dentro se resalta igual. */
+@utility filas {
+  & > tr {
+    animation: var(--animate-fila);
+    transition: background-color var(--default-transition-duration) var(--ease-salida);
+  }
+  & > tr + tr {
+    border-top: 1px solid var(--color-slate-100);
+  }
+  & > tr:hover,
+  & > tr:has(:focus-visible) {
+    background-color: color-mix(in oklab, var(--color-marca-suave) 55%, transparent);
+  }
+}
+
+/* Listas desplegables y campos sueltos (los formularios usan <Input>). */
+@utility campo {
+  background-color: var(--color-superficie);
+  border: 1px solid var(--color-slate-300);
+  border-radius: var(--radius-control);
+  transition: border-color var(--default-transition-duration), box-shadow var(--default-transition-duration);
+  &:hover {
+    border-color: var(--color-slate-400);
+  }
+  &:focus,
+  &:focus-within {
+    outline: none;
+    border-color: var(--color-marca);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-marca) 22%, transparent);
+  }
+}
+
+/* Botón de solo texto: "Cerrar" de los paneles. */
+@utility boton-texto {
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--radius-control);
+  font-size: 0.875rem;
+  color: var(--color-texto-suave);
+  transition: color var(--default-transition-duration), background-color var(--default-transition-duration);
+  &:hover {
+    color: var(--color-slate-900);
+    background-color: var(--color-slate-100);
+  }
+}
+
+/* Con "reducir movimiento" activado no hay animaciones: cada cambio se ve de una vez. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #f1f5f9;
+  background: var(--color-slate-100);
 }
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: var(--color-slate-300);
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: var(--color-slate-400);
 }
