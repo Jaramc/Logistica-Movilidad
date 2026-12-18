@@ -26,7 +26,8 @@ export function formatearMientrasEscribe(crudo: string, cursor: number, permiteN
     crudo = crudo.slice(0, coma);
     cursor = Math.min(cursor, coma);
   }
-  const negativo = permiteNegativos && crudo.trimStart().startsWith('-');
+  // Un signo menos se muestra siempre; si el campo no admite negativos, el valor es 0 (no se invierte el signo).
+  const negativo = crudo.trimStart().startsWith('-');
   let digitosAntes = crudo.slice(0, cursor).replace(/\D/g, '').length;
   let digitos = crudo.replace(/\D/g, '');
 
@@ -45,6 +46,6 @@ export function formatearMientrasEscribe(crudo: string, cursor: number, permiteN
     if (/\d/.test(texto[nuevoCursor]!)) vistos++;
   }
 
-  const numero = digitos ? Number(digitos) * (negativo ? -1 : 1) : 0;
+  const numero = !digitos || (negativo && !permiteNegativos) ? 0 : Number(digitos) * (negativo ? -1 : 1);
   return { texto, cursor: nuevoCursor, numero };
 }

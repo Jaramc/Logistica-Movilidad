@@ -190,7 +190,7 @@ describe('MoneyInput.tsx - Input Monetario con Precisión', () => {
       expect(valor()).toBe('1234');
     });
 
-    it('acepta negativos solo si el campo los permite', async () => {
+    it('acepta negativos solo si el campo los permite; si no, el valor es 0', async () => {
       const user = userEvent.setup();
       const { unmount } = render(<Controlado negativos />);
       await user.click(campo());
@@ -202,8 +202,9 @@ describe('MoneyInput.tsx - Input Monetario con Precisión', () => {
       render(<Controlado />);
       await user.click(campo());
       await user.keyboard('-63500');
-      expect(campo().value).toBe('63.500');
-      expect(valor()).toBe('63500');
+      // Se ve el signo, pero el valor es 0: no se invierte en silencio y el formulario no se puede guardar.
+      expect(campo().value).toBe('-63.500');
+      expect(valor()).toBe('0');
     });
 
     it('no acepta más de 15 dígitos', async () => {
