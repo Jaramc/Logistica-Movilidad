@@ -81,6 +81,7 @@ export const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(
     // campo y se selecciona todo en el mismo evento (sin setTimeout): la primera tecla siempre reemplaza
     // el valor. React encuentra el mismo texto al redibujar y no mueve la selección.
     const clicSinFoco = useRef(false);
+    const enCentavos = useRef(false);
 
     const handleMouseDown = (e: React.MouseEvent<HTMLInputElement>) => {
       clicSinFoco.current = document.activeElement !== e.currentTarget;
@@ -91,6 +92,7 @@ export const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(
       e.target.value = val;
       e.target.select();
       cursorPendiente.current = null;
+      enCentavos.current = false;
       setTextoLocal(val);
       setEstaEnFoco(true);
     };
@@ -108,6 +110,21 @@ export const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
       const input = e.currentTarget;
       const inicio = input.selectionStart ?? 0;
+      const alFinal = inicio === input.value.length && inicio === input.selectionEnd;
+
+      // Pesos sin decimales: una coma al final abre los "centavos" y los dígitos que siguen se descartan,
+      // en vez de sumarse al número (1.234,5 sería 12.345). Cualquier otra tecla vuelve a lo normal.
+      if (e.key === ',' || (e.key === '.' && enCentavos.current)) {
+        e.preventDefault();
+        if (alFinal) enCentavos.current = true;
+        return;
+      }
+      if (enCentavos.current && /^\d$/.test(e.key) && alFinal) {
+        e.preventDefault();
+        return;
+      }
+      if (e.key.length !== 1 || !/\d/.test(e.key)) enCentavos.current = false;
+
       if (inicio !== input.selectionEnd) return;
       if (e.key === 'Backspace' && inicio > 0 && input.value[inicio - 1] === '.') {
         input.setSelectionRange(inicio - 1, inicio - 1);
@@ -144,6 +161,7 @@ export const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(
 
     const handleBlur = () => {
       clicSinFoco.current = false;
+      enCentavos.current = false;
       cursorPendiente.current = null;
       setEstaEnFoco(false);
     };

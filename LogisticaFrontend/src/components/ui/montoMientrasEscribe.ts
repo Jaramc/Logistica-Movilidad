@@ -16,9 +16,16 @@ export interface TextoFormateado {
  * Formatea lo que hay en el campo mientras se escribe y calcula dónde debe quedar el cursor.
  * El cursor se ubica por la cantidad de dígitos que tenía a su izquierda, así no salta al final cuando
  * aparecen o desaparecen puntos. Devuelve null si el texto supera {@link MAXIMO_DIGITOS} dígitos.
- * Solo pesos enteros: los puntos y comas que se escriban se ignoran (el formato los pone solo).
+ * Solo pesos enteros: los puntos que se escriban se ignoran (el formato los pone solo) y una coma marca
+ * el fin de los pesos: lo que sigue son centavos y se descarta ("1.234,5" → 1.234). Así un decimal escrito
+ * a mano nunca se convierte en más dígitos (diez veces el valor).
  */
 export function formatearMientrasEscribe(crudo: string, cursor: number, permiteNegativos: boolean): TextoFormateado | null {
+  const coma = crudo.indexOf(',');
+  if (coma >= 0) {
+    crudo = crudo.slice(0, coma);
+    cursor = Math.min(cursor, coma);
+  }
   const negativo = permiteNegativos && crudo.trimStart().startsWith('-');
   let digitosAntes = crudo.slice(0, cursor).replace(/\D/g, '').length;
   let digitos = crudo.replace(/\D/g, '');

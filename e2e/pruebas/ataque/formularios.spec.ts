@@ -23,7 +23,8 @@ test('montos escritos en el campo de dinero: separadores mezclados, negativos y 
     await campo.blur();
   };
   const guardar = page.getByRole('button', { name: 'Guardar traslado' });
-  for (const [texto, valor] of [['1.234,5', 1234.5], ['1,234.5', 1234.5], ['1.500.000', 1_500_000], ['1234,56', 1234.56]] as const) {
+  // Pesos sin decimales: los puntos son de miles y una coma descarta los centavos (nunca los vuelve dígitos).
+  for (const [texto, valor] of [['1.234,5', 1234], ['1234567', 1_234_567], ['1.500.000', 1_500_000], ['1234,56', 1234]] as const) {
     const antes = (await panel.json(`/api/viajes/${viajeId}`)).traslados.length as number;
     await page.getByRole('button', { name: 'Registrar traslado' }).click();
     await escribir(texto);

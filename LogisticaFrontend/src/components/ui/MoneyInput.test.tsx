@@ -172,13 +172,22 @@ describe('MoneyInput.tsx - Input Monetario con Precisión', () => {
       expect(valor()).toBe('150501');
     });
 
-    it('ignora letras, puntos y comas escritos a mano', async () => {
+    it('ignora letras y puntos escritos a mano', async () => {
       const user = userEvent.setup();
       render(<Controlado />);
       await user.click(campo());
-      await user.keyboard('12a.,3');
+      await user.keyboard('12a.3');
       expect(campo().value).toBe('123');
       expect(valor()).toBe('123');
+    });
+
+    it('una coma escrita a mano descarta los centavos: nunca multiplica el valor', async () => {
+      const user = userEvent.setup();
+      render(<Controlado />);
+      await user.click(campo());
+      await user.keyboard('1.234,5');
+      expect(campo().value).toBe('1.234');
+      expect(valor()).toBe('1234');
     });
 
     it('acepta negativos solo si el campo los permite', async () => {
