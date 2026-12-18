@@ -14,8 +14,6 @@ import { abrirDetalleViaje, ApiPanel, irA, pestana } from '../../soporte/panel';
 
 test.use({ semillaPorPrueba: true });
 
-const marcarHallazgo = !process.env.E2E_VER_HALLAZGOS;
-
 /** Trazas, tipos de .NET, SQL o rutas del servidor en una respuesta de error. */
 const INTERNOS = /\bat [A-Z]\w+\.|Exception\b|StackTrace|Npgsql|EntityFramework|Microsoft\.|System\.|SELECT |\/Users\/|\/home\/|\.cs\b|:line \d/;
 
