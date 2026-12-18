@@ -1,0 +1,129 @@
+/* Saludo de fiestas (Festejo.tsx). Solo CSS con clases: sin estilos en línea, la CSP no cambia. */
+.festejo {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none; /* el panel sigue usable debajo */
+}
+
+.festejo-luces {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 14px;
+  display: flex;
+  justify-content: space-around;
+  align-items: flex-start;
+  border-top: 2px solid #334155;
+}
+.festejo-bombillo {
+  width: 9px;
+  height: 12px;
+  border-radius: 50% 50% 45% 45%;
+  background: var(--color);
+  opacity: 0.15;
+  animation: festejo-encender 0.5s ease-out forwards, festejo-titilar 1.2s ease-in-out 0.9s infinite alternate;
+}
+@keyframes festejo-encender {
+  to { opacity: 1; box-shadow: 0 0 8px 2px var(--color); }
+}
+@keyframes festejo-titilar {
+  from { opacity: 1; box-shadow: 0 0 8px 2px var(--color); }
+  to { opacity: 0.55; box-shadow: 0 0 3px 0 var(--color); }
+}
+
+.festejo-nieve {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.festejo-copo {
+  position: absolute;
+  top: -12px;
+  border-radius: 9999px;
+  background: #e0f2fe; /* azul hielo: se ve sobre el fondo claro y sobre el encabezado oscuro */
+  box-shadow: 0 0 3px rgba(71, 85, 105, 0.55);
+  opacity: 0;
+  animation-name: festejo-caer;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+@keyframes festejo-caer {
+  0% { transform: translate(0, 0); opacity: 0; }
+  10% { opacity: 0.95; }
+  85% { opacity: 0.9; }
+  100% { transform: translate(var(--deriva), 100vh); opacity: 0; }
+}
+.festejo-copo:nth-child(1) { left: 1.6%; width: 5px; height: 5px; animation-duration: 2.52s; animation-delay: 0.04s; --deriva: 16px; }
+.festejo-copo:nth-child(2) { left: 5.0%; width: 8px; height: 8px; animation-duration: 2.25s; animation-delay: 0.41s; --deriva: -24px; }
+.festejo-copo:nth-child(3) { left: 9.2%; width: 7px; height: 7px; animation-duration: 2.26s; animation-delay: 0.07s; --deriva: 8px; }
+.festejo-copo:nth-child(4) { left: 13.3%; width: 8px; height: 8px; animation-duration: 2.3s; animation-delay: 0.18s; --deriva: 26px; }
+.festejo-copo:nth-child(5) { left: 19.0%; width: 4px; height: 4px; animation-duration: 2.66s; animation-delay: 0.32s; --deriva: -14px; }
+.festejo-copo:nth-child(6) { left: 21.6%; width: 5px; height: 5px; animation-duration: 2.43s; animation-delay: 0.12s; --deriva: -24px; }
+.festejo-copo:nth-child(7) { left: 27.3%; width: 8px; height: 8px; animation-duration: 2.85s; animation-delay: 0.14s; --deriva: 16px; }
+.festejo-copo:nth-child(8) { left: 31.5%; width: 5px; height: 5px; animation-duration: 2.5s; animation-delay: 0.44s; --deriva: -24px; }
+.festejo-copo:nth-child(9) { left: 35.6%; width: 8px; height: 8px; animation-duration: 2.36s; animation-delay: 0.54s; --deriva: 8px; }
+.festejo-copo:nth-child(10) { left: 40.4%; width: 7px; height: 7px; animation-duration: 2.67s; animation-delay: 0.36s; --deriva: -6px; }
+.festejo-copo:nth-child(11) { left: 43.0%; width: 5px; height: 5px; animation-duration: 2.76s; animation-delay: 0.2s; --deriva: 16px; }
+.festejo-copo:nth-child(12) { left: 47.3%; width: 7px; height: 7px; animation-duration: 2.9s; animation-delay: 0.58s; --deriva: -6px; }
+.festejo-copo:nth-child(13) { left: 52.4%; width: 4px; height: 4px; animation-duration: 2.29s; animation-delay: 0.33s; --deriva: -6px; }
+.festejo-copo:nth-child(14) { left: 55.2%; width: 7px; height: 7px; animation-duration: 2.54s; animation-delay: 0.77s; --deriva: -24px; }
+.festejo-copo:nth-child(15) { left: 61.2%; width: 8px; height: 8px; animation-duration: 2.83s; animation-delay: 0.65s; --deriva: -6px; }
+.festejo-copo:nth-child(16) { left: 65.2%; width: 8px; height: 8px; animation-duration: 2.6s; animation-delay: 0.64s; --deriva: -24px; }
+.festejo-copo:nth-child(17) { left: 69.8%; width: 6px; height: 6px; animation-duration: 2.58s; animation-delay: 0.53s; --deriva: -24px; }
+.festejo-copo:nth-child(18) { left: 73.6%; width: 6px; height: 6px; animation-duration: 2.72s; animation-delay: 0.79s; --deriva: 8px; }
+.festejo-copo:nth-child(19) { left: 76.4%; width: 7px; height: 7px; animation-duration: 2.91s; animation-delay: 0.28s; --deriva: 8px; }
+.festejo-copo:nth-child(20) { left: 80.8%; width: 8px; height: 8px; animation-duration: 2.29s; animation-delay: 0.05s; --deriva: -6px; }
+.festejo-copo:nth-child(21) { left: 84.3%; width: 5px; height: 5px; animation-duration: 2.52s; animation-delay: 0.73s; --deriva: 8px; }
+.festejo-copo:nth-child(22) { left: 88.3%; width: 7px; height: 7px; animation-duration: 2.52s; animation-delay: 0.22s; --deriva: -14px; }
+.festejo-copo:nth-child(23) { left: 94.7%; width: 8px; height: 8px; animation-duration: 2.42s; animation-delay: 0.33s; --deriva: -6px; }
+.festejo-copo:nth-child(24) { left: 98.5%; width: 7px; height: 7px; animation-duration: 2.97s; animation-delay: 0.12s; --deriva: -14px; }
+.festejo-bombillo:nth-child(1) { --color: #ef4444; animation-delay: 0.0s; }
+.festejo-bombillo:nth-child(2) { --color: #f59e0b; animation-delay: 0.06s; }
+.festejo-bombillo:nth-child(3) { --color: #22c55e; animation-delay: 0.12s; }
+.festejo-bombillo:nth-child(4) { --color: #3b82f6; animation-delay: 0.18s; }
+.festejo-bombillo:nth-child(5) { --color: #ef4444; animation-delay: 0.24s; }
+.festejo-bombillo:nth-child(6) { --color: #f59e0b; animation-delay: 0.3s; }
+.festejo-bombillo:nth-child(7) { --color: #22c55e; animation-delay: 0.36s; }
+.festejo-bombillo:nth-child(8) { --color: #3b82f6; animation-delay: 0.42s; }
+.festejo-bombillo:nth-child(9) { --color: #ef4444; animation-delay: 0.48s; }
+.festejo-bombillo:nth-child(10) { --color: #f59e0b; animation-delay: 0.54s; }
+.festejo-bombillo:nth-child(11) { --color: #22c55e; animation-delay: 0.6s; }
+.festejo-bombillo:nth-child(12) { --color: #3b82f6; animation-delay: 0.66s; }
+.festejo-bombillo:nth-child(13) { --color: #ef4444; animation-delay: 0.72s; }
+.festejo-bombillo:nth-child(14) { --color: #f59e0b; animation-delay: 0.78s; }
+.festejo-bombillo:nth-child(15) { --color: #22c55e; animation-delay: 0.84s; }
+.festejo-bombillo:nth-child(16) { --color: #3b82f6; animation-delay: 0.9s; }
+.festejo-bombillo:nth-child(17) { --color: #ef4444; animation-delay: 0.96s; }
+.festejo-bombillo:nth-child(18) { --color: #f59e0b; animation-delay: 1.02s; }
+
+.festejo-mensaje {
+  position: absolute;
+  left: 50%;
+  bottom: 2rem;
+  transform: translateX(-50%);
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.125rem;
+  padding: 0.875rem 1.5rem;
+  border-radius: var(--radius-tarjeta);
+  background: var(--color-slate-900);
+  color: #ffffff;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.35);
+  cursor: pointer;
+  animation: festejo-aparecer 0.4s ease-out both;
+}
+.festejo-mensaje:focus-visible {
+  outline: 3px solid var(--color-marca);
+  outline-offset: 2px;
+}
+.festejo-estrella { color: #facc15; font-size: 1.25rem; line-height: 1; }
+.festejo-titulo { font-weight: 800; font-size: 1.125rem; letter-spacing: 0.01em; }
+.festejo-pie { font-size: 0.8125rem; color: var(--color-slate-300); }
+@keyframes festejo-aparecer {
+  from { opacity: 0; transform: translate(-50%, 12px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}

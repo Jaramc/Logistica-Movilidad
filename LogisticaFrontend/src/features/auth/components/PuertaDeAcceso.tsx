@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { Festejo } from '../../festejo/Festejo';
+import { hayInicioDeSesionReciente, olvidarInicioDeSesion, temporadaConfigurada } from '../../festejo/temporada';
 import { Navbar } from '../../../components/Navbar';
 import { HistorialLiquidaciones } from '../../../components/HistorialLiquidaciones';
 import { ErrorBoundary } from '../../../components/ErrorBoundary';
@@ -29,6 +31,10 @@ function AplicacionAutenticada() {
   const [vistaElegida, setVistaElegida] = useState<Vista | null>(null);
   const [filtroAuditoria, setFiltroAuditoria] = useState<FiltroEntidad | null>(null);
   const [aviso, setAviso] = useState<{ tipo: 'success' | 'error'; texto: string } | null>(null);
+  // Saludo de fiestas solo justo después de iniciar sesión y dentro de la temporada configurada.
+  const [festejo, setFestejo] = useState(() => hayInicioDeSesionReciente() && temporadaConfigurada());
+  useEffect(() => olvidarInicioDeSesion(), []);
+  const cerrarFestejo = useCallback(() => setFestejo(false), []);
 
   const olvidar = async () => {
     try {
@@ -47,6 +53,7 @@ function AplicacionAutenticada() {
 
   return (
     <AvisosProvider>
+    {festejo && <Festejo onCerrar={cerrarFestejo} />}
     <div className="min-h-screen bg-fondo flex flex-col">
       <Navbar
         vistas={vistas}
