@@ -74,6 +74,8 @@ services:
       AzureDocumentIntelligence__Endpoint: ${AZURE_ENDPOINT:?Defina AZURE_ENDPOINT en .env}
       AzureDocumentIntelligence__ModelId: ${AZURE_MODEL_ID:-planillas-gastos-v1}
       Empresa__Nit: ${EMPRESA_NIT:?Defina EMPRESA_NIT en .env}
+      # Movi: la clave va en el secreto gemini_api_key; aquí solo el modelo.
+      Gemini__Modelo: ${GEMINI_MODELO:-gemini-3.5-flash}
       Seguridad__Emisor2fa: ${EMISOR_2FA:-Logistica LM}
       Seguridad__DiasRecordarEquipo: ${DIAS_RECORDAR_EQUIPO:-30}
       # Primer administrador (SECURITY.md §2). La contraseña es el secreto admin_inicial_password.
