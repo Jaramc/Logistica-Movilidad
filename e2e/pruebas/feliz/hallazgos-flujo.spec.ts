@@ -106,9 +106,8 @@ test('H04 · el borrador de la app con fechas imposibles se guarda, avisa y apro
 });
 
 test('H05 · el campo de dinero no pega lo escrito al valor anterior al entrar con Tab o con clic', async ({ page, api, conductor }) => {
-  // H05 (corregido): al recibir el foco, MoneyInput pone el número plano y selecciona todo en el mismo
-  // evento (antes, en un setTimeout que perdía contra la primera tecla en un equipo lento). Lo escrito
-  // reemplaza el valor; los puntos de miles vuelven al salir del campo.
+  // H05 (corregido): al recibir el foco, MoneyInput selecciona todo en el mismo evento (antes, en un
+  // setTimeout que perdía contra la primera tecla en un equipo lento). Lo escrito reemplaza el valor.
   await viajeConFactura(conductor(1), api);
   await page.goto('/');
   await abrirDetalleViaje(page, 'EEA101');
@@ -136,6 +135,53 @@ test('H05 · el campo de dinero no pega lo escrito al valor anterior al entrar c
   await page.keyboard.type('100000', { delay: 50 });
   await form.getByLabel('Valor aceptado').blur();
   await expect(form.getByLabel('Valor aceptado')).toHaveValue(/^\$\s100\.000$/, { timeout: 2_000 });
+});
+
+test('los montos muestran los puntos de miles mientras se escribe y a la API va el número limpio', async ({ page, api, conductor }) => {
+  await viajeConFactura(conductor(1), api);
+  await page.goto('/');
+  await abrirDetalleViaje(page, 'EEA101');
+  await pestana(page, 'Soportes');
+  await fila(page.getByRole('table'), 'Factura').getByRole('button', { name: 'Aceptar' }).click();
+  const form = page.getByRole('form', { name: 'Aceptar soporte' });
+  const campo = form.getByLabel('Valor aceptado');
+
+  // Escribir: los puntos aparecen con cada dígito, sin esperar a salir del campo.
+  await campo.click();
+  await page.keyboard.type('159040');
+  await expect(campo).toHaveValue('159.040');
+
+  // Escribir en medio: el cursor sigue donde iba ("159|.040" → 2 → "1.592|.040").
+  // (Home no mueve el cursor en macOS: se ubica como lo haría un clic en ese punto.)
+  await campo.evaluate((el: HTMLInputElement) => el.setSelectionRange(3, 3));
+  await page.keyboard.type('2');
+  await expect(campo).toHaveValue('1.592.040');
+  expect(await campo.evaluate((el: HTMLInputElement) => el.selectionStart)).toBe(5);
+
+  // Borrar justo después de un punto ("1.|592.040") borra el dígito anterior.
+  await campo.evaluate((el: HTMLInputElement) => el.setSelectionRange(2, 2));
+  await page.keyboard.press('Backspace');
+  await expect(campo).toHaveValue('592.040');
+
+  // Pegar con puntos o sin ellos da lo mismo.
+  const pegar = (texto: string) => campo.evaluate((el: HTMLInputElement, t) => {
+    el.select();
+    const datos = new DataTransfer();
+    datos.setData('text/plain', t);
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: datos, bubbles: true, cancelable: true }));
+  }, texto);
+  await pegar('1590402');
+  await expect(campo).toHaveValue('1.590.402');
+  await pegar('1.590.402');
+  await expect(campo).toHaveValue('1.590.402');
+
+  // Lo que se envía es el número, no el texto con puntos.
+  const peticion = page.waitForRequest((r) => r.method() === 'POST' && /\/api\/soportes\/\d+\/aceptar$/.test(r.url()));
+  await form.getByLabel(/Justificación/).fill('Valor de prueba del formato de montos.');
+  await form.getByRole('button', { name: 'Confirmar aceptación' }).click();
+  const cuerpo = (await peticion).postData() ?? '';
+  expect(cuerpo).toContain('1590402');
+  expect(cuerpo).not.toContain('1.590.402');
 });
 
 test('H06 · un traslado con un valor fuera de lo usual pide confirmación antes de guardarse', async ({ page, api, conductor, guardias }) => {

@@ -1,6 +1,7 @@
-import React, { useState, useRef, forwardRef, useId } from 'react';
+import React, { useState, useRef, forwardRef, useId, useLayoutEffect, useImperativeHandle } from 'react';
 import { cn } from '../../lib/utils';
 import { parseCOP, formatCOP } from '../../features/planillas/utils/money';
+import { agruparMiles, formatearMientrasEscribe } from './montoMientrasEscribe';
 
 export interface MoneyInputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> {
   label?: string;
@@ -11,6 +12,10 @@ export interface MoneyInputProps extends Omit<React.InputHTMLAttributes<HTMLInpu
   permiteNegativos?: boolean;
 }
 
+/**
+ * Campo de dinero en pesos. Muestra los puntos de miles mientras se escribe (1.590.402) sin mover el
+ * cursor; a la API siempre va el número limpio (onChange recibe un number, nunca texto con puntos).
+ */
 export const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(
   (
     {
@@ -32,17 +37,49 @@ export const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(
     const inputId = id || generatedId;
     const errorId = `${inputId}-error`;
 
+    const campo = useRef<HTMLInputElement>(null);
+    useImperativeHandle(ref, () => campo.current!, []);
+
     const [estaEnFoco, setEstaEnFoco] = useState(false);
     const [textoLocal, setTextoLocal] = useState('');
+    const cursorPendiente = useRef<number | null>(null);
 
     const bigValActual = parseCOP(value);
     const valorFormateado = bigValActual.eq(0) ? '' : formatCOP(bigValActual);
+    const textoEditable = (n: ReturnType<typeof parseCOP>) => {
+      if (n.eq(0)) return '';
+      const entero = n.abs().round(0, 1).toFixed(0);
+      return (n.lt(0) && permiteNegativos ? '-' : '') + agruparMiles(entero);
+    };
     const valorAMostrar = estaEnFoco ? textoLocal : valorFormateado;
 
-    // H05: el foco no puede depender del ritmo de la máquina. Al enfocar, el número plano se pone en el
+    // Después de cada cambio React reescribe el valor y el cursor salta al final: se devuelve a su sitio
+    // antes de pintar, para que no se vea el salto.
+    useLayoutEffect(() => {
+      const posicion = cursorPendiente.current;
+      const input = campo.current;
+      if (posicion === null || !input || document.activeElement !== input) return;
+      cursorPendiente.current = null;
+      input.setSelectionRange(posicion, posicion);
+    });
+
+    const aplicar = (crudo: string, cursor: number) => {
+      const resultado = formatearMientrasEscribe(crudo, cursor, permiteNegativos);
+      if (!resultado) {
+        // Demasiados dígitos: React devuelve el campo al texto anterior al terminar el evento; luego se
+        // deja el cursor donde estaba.
+        const anterior = Math.max(0, cursor - (crudo.length - textoLocal.length));
+        queueMicrotask(() => campo.current?.setSelectionRange(anterior, anterior));
+        return;
+      }
+      cursorPendiente.current = resultado.cursor;
+      setTextoLocal(resultado.texto);
+      onChange(resultado.numero);
+    };
+
+    // H05: el foco no puede depender del ritmo de la máquina. Al enfocar, el texto editable se pone en el
     // campo y se selecciona todo en el mismo evento (sin setTimeout): la primera tecla siempre reemplaza
-    // el valor. React encuentra el mismo texto al redibujar y no mueve la selección. Mientras se escribe,
-    // el texto no se reformatea; los puntos de miles vuelven al salir del campo.
+    // el valor. React encuentra el mismo texto al redibujar y no mueve la selección.
     const clicSinFoco = useRef(false);
 
     const handleMouseDown = (e: React.MouseEvent<HTMLInputElement>) => {
@@ -50,9 +87,10 @@ export const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(
     };
 
     const handleFocus = (e: React.FocusEvent<HTMLInputElement>) => {
-      const val = bigValActual.eq(0) ? '' : bigValActual.toString();
+      const val = textoEditable(bigValActual);
       e.target.value = val;
       e.target.select();
+      cursorPendiente.current = null;
       setTextoLocal(val);
       setEstaEnFoco(true);
     };
@@ -65,27 +103,49 @@ export const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(
       e.preventDefault();
     };
 
-    const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-      const nuevoTexto = e.target.value;
-      setTextoLocal(nuevoTexto);
-
-      const bigVal = parseCOP(nuevoTexto);
-      if (!permiteNegativos && bigVal.lt(0)) {
-        onChange(0);
-      } else {
-        onChange(Number(bigVal.toFixed(2)));
+    // Borrar justo al lado de un punto borra el dígito vecino; si no, el formato volvería a poner el
+    // punto y la tecla parecería no hacer nada.
+    const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+      const input = e.currentTarget;
+      const inicio = input.selectionStart ?? 0;
+      if (inicio !== input.selectionEnd) return;
+      if (e.key === 'Backspace' && inicio > 0 && input.value[inicio - 1] === '.') {
+        input.setSelectionRange(inicio - 1, inicio - 1);
+      } else if (e.key === 'Delete' && input.value[inicio] === '.') {
+        input.setSelectionRange(inicio + 1, inicio + 1);
       }
     };
 
-    const handleBlur = (e: React.FocusEvent<HTMLInputElement>) => {
-      clicSinFoco.current = false;
-      setEstaEnFoco(false);
-      const bigVal = parseCOP(e.target.value);
-      if (bigVal.eq(0)) {
-        onChange(0);
-      } else {
-        onChange(Number(bigVal.toFixed(2)));
+    const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+      const input = e.target;
+      aplicar(input.value, input.selectionStart ?? input.value.length);
+    };
+
+    // Lo pegado se lee como un monto ("1.590.402", "1590402", "$ 1.590.402,50"), no dígito por dígito:
+    // así una coma decimal no se convierte en más dígitos.
+    const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+      const pegado = e.clipboardData.getData('text');
+      if (!pegado) return;
+      e.preventDefault();
+      const monto = parseCOP(pegado).abs().round(0, 1).toFixed(0);
+      const digitos = monto === '0' && !/\d/.test(pegado) ? '' : monto;
+      const input = e.currentTarget;
+      const inicio = input.selectionStart ?? input.value.length;
+      const fin = input.selectionEnd ?? inicio;
+      const crudo = input.value.slice(0, inicio) + digitos + input.value.slice(fin);
+      const digitosAntes = input.value.slice(0, inicio).replace(/\D/g, '').length + digitos.length;
+      // Cursor expresado en el texto crudo: justo después de lo pegado.
+      let cursor = 0;
+      for (let vistos = 0; cursor < crudo.length && vistos < digitosAntes; cursor++) {
+        if (/\d/.test(crudo[cursor]!)) vistos++;
       }
+      aplicar(crudo, cursor);
+    };
+
+    const handleBlur = () => {
+      clicSinFoco.current = false;
+      cursorPendiente.current = null;
+      setEstaEnFoco(false);
     };
 
     return (
@@ -109,17 +169,20 @@ export const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(
           </span>
 
           <input
-            ref={ref}
+            ref={campo}
             id={inputId}
             type="text"
-            inputMode="decimal"
+            inputMode="numeric"
+            autoComplete="off"
             disabled={disabled}
             value={valorAMostrar}
             placeholder="0"
             onMouseDown={handleMouseDown}
             onMouseUp={handleMouseUp}
             onFocus={handleFocus}
+            onKeyDown={handleKeyDown}
             onChange={handleChange}
+            onPaste={handlePaste}
             onBlur={handleBlur}
             aria-invalid={!!error}
             aria-describedby={error ? errorId : undefined}
