@@ -13,23 +13,12 @@ describe('MoneyInput.tsx - Input Monetario con Precisión', () => {
     expect(input.value).toContain('$');
   });
 
-  it('muestra número plano al enfocar para edición ágil', () => {
+  it('al enfocar muestra el número con puntos, sin el signo de pesos', () => {
     render(<MoneyInput label="Anticipo" value={2800000} onChange={vi.fn()} />);
 
     const input = screen.getByLabelText(/Anticipo/i) as HTMLInputElement;
     fireEvent.focus(input);
-    expect(input.value).toBe('2800000');
-  });
-
-  it('emite el número exacto sin errores de coma flotante al cambiar el valor', () => {
-    const onChange = vi.fn();
-    render(<MoneyInput label="Gasto" value={0} onChange={onChange} />);
-
-    const input = screen.getByLabelText(/Gasto/i) as HTMLInputElement;
-    fireEvent.focus(input);
-    fireEvent.change(input, { target: { value: '150.500,50' } });
-
-    expect(onChange).toHaveBeenCalledWith(150500.50);
+    expect(input.value).toBe('2.800.000');
   });
 
   describe('H05: el foco no depende del ritmo de la máquina', () => {
@@ -51,9 +40,9 @@ describe('MoneyInput.tsx - Input Monetario con Precisión', () => {
         const input = screen.getByLabelText(/Valor/i) as HTMLInputElement;
         fireEvent.focus(input);
         // Sin avanzar los temporizadores: la selección ya cubre todo el número.
-        expect(input.value).toBe('120000');
+        expect(input.value).toBe('120.000');
         expect(input.selectionStart).toBe(0);
-        expect(input.selectionEnd).toBe('120000'.length);
+        expect(input.selectionEnd).toBe('120.000'.length);
       } finally {
         vi.useRealTimers();
       }
@@ -68,8 +57,7 @@ describe('MoneyInput.tsx - Input Monetario con Precisión', () => {
       await user.tab();
       expect(input).toHaveFocus();
       await user.keyboard('100000');
-      // Mientras se escribe no se reformatea.
-      expect(input.value).toBe('100000');
+      expect(input.value).toBe('100.000');
       await user.tab();
 
       expect(input.value).toMatch(/^\$\s100\.000$/);
@@ -85,7 +73,7 @@ describe('MoneyInput.tsx - Input Monetario con Precisión', () => {
       expect(input.selectionStart).toBe(0);
       expect(input.selectionEnd).toBe(input.value.length);
       await user.keyboard('100000');
-      expect(input.value).toBe('100000');
+      expect(input.value).toBe('100.000');
       fireEvent.blur(input);
 
       expect(input.value).toMatch(/^\$\s100\.000$/);
@@ -102,6 +90,129 @@ describe('MoneyInput.tsx - Input Monetario con Precisión', () => {
       input.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
       input.dispatchEvent(mouseUp);
       expect(mouseUp.defaultPrevented).toBe(false);
+    });
+  });
+
+  describe('puntos de miles mientras se escribe', () => {
+    function Controlado({ inicial = 0, negativos = false }: { inicial?: number; negativos?: boolean }) {
+      const [valor, setValor] = useState(inicial);
+      return (
+        <>
+          <MoneyInput label="Monto" value={valor} onChange={setValor} permiteNegativos={negativos} />
+          <output data-testid="valor">{String(valor)}</output>
+        </>
+      );
+    }
+    const campo = () => screen.getByLabelText(/Monto/i) as HTMLInputElement;
+    const valor = () => screen.getByTestId('valor').textContent;
+
+    it('pone los puntos con cada dígito y a la API va el número limpio', async () => {
+      const user = userEvent.setup();
+      render(<Controlado />);
+      await user.click(campo());
+      await user.keyboard('1590402');
+      expect(campo().value).toBe('1.590.402');
+      expect(valor()).toBe('1590402');
+    });
+
+    it('escribir en medio del número no manda el cursor al final', async () => {
+      const user = userEvent.setup();
+      render(<Controlado inicial={159040} />);
+      await user.click(campo());
+      // "159.040" → cursor después del 9 (posición 3) → escribe 2.
+      campo().setSelectionRange(3, 3);
+      await user.keyboard('2');
+      expect(campo().value).toBe('1.592.040');
+      expect(campo().selectionStart).toBe(5); // justo después del 2, pasando el punto nuevo
+      expect(valor()).toBe('1592040');
+    });
+
+    it('borrar en medio deja el cursor en su sitio y quita el punto que sobra', async () => {
+      const user = userEvent.setup();
+      render(<Controlado inicial={1590402} />);
+      await user.click(campo());
+      campo().setSelectionRange(3, 3); // "1.5|90.402"
+      await user.keyboard('{Backspace}');
+      expect(campo().value).toBe('190.402');
+      expect(campo().selectionStart).toBe(1);
+      expect(valor()).toBe('190402');
+    });
+
+    it('borrar justo después de un punto borra el dígito anterior', async () => {
+      const user = userEvent.setup();
+      render(<Controlado inicial={1590402} />);
+      await user.click(campo());
+      campo().setSelectionRange(2, 2); // "1.|590.402"
+      await user.keyboard('{Backspace}');
+      expect(campo().value).toBe('590.402');
+      expect(valor()).toBe('590402');
+    });
+
+    it('pegar 1590402 y pegar 1.590.402 dan lo mismo', async () => {
+      const user = userEvent.setup();
+      render(<Controlado />);
+      await user.click(campo());
+      await user.paste('1590402');
+      expect(campo().value).toBe('1.590.402');
+      expect(valor()).toBe('1590402');
+
+      await user.clear(campo());
+      await user.paste('1.590.402');
+      expect(campo().value).toBe('1.590.402');
+      expect(valor()).toBe('1590402');
+      expect(campo().selectionStart).toBe('1.590.402'.length);
+    });
+
+    it('lo pegado se lee como monto: la coma decimal no se vuelve dígitos', async () => {
+      const user = userEvent.setup();
+      render(<Controlado />);
+      await user.click(campo());
+      await user.paste('$ 150.500,50');
+      expect(campo().value).toBe('150.501');
+      expect(valor()).toBe('150501');
+    });
+
+    it('ignora letras y puntos escritos a mano', async () => {
+      const user = userEvent.setup();
+      render(<Controlado />);
+      await user.click(campo());
+      await user.keyboard('12a.3');
+      expect(campo().value).toBe('123');
+      expect(valor()).toBe('123');
+    });
+
+    it('una coma escrita a mano descarta los centavos: nunca multiplica el valor', async () => {
+      const user = userEvent.setup();
+      render(<Controlado />);
+      await user.click(campo());
+      await user.keyboard('1.234,5');
+      expect(campo().value).toBe('1.234');
+      expect(valor()).toBe('1234');
+    });
+
+    it('acepta negativos solo si el campo los permite; si no, el valor es 0', async () => {
+      const user = userEvent.setup();
+      const { unmount } = render(<Controlado negativos />);
+      await user.click(campo());
+      await user.keyboard('-63500');
+      expect(campo().value).toBe('-63.500');
+      expect(valor()).toBe('-63500');
+      unmount();
+
+      render(<Controlado />);
+      await user.click(campo());
+      await user.keyboard('-63500');
+      // Se ve el signo, pero el valor es 0: no se invierte en silencio y el formulario no se puede guardar.
+      expect(campo().value).toBe('-63.500');
+      expect(valor()).toBe('0');
+    });
+
+    it('no acepta más de 15 dígitos', async () => {
+      const user = userEvent.setup();
+      render(<Controlado />);
+      await user.click(campo());
+      await user.keyboard('1234567890123456');
+      expect(valor()).toBe('123456789012345');
     });
   });
 });
