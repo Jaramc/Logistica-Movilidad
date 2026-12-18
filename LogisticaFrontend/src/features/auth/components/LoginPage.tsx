@@ -3,6 +3,7 @@ import { ApiError } from '../../../api/types';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
+import { PasswordInput } from '../../../components/ui/PasswordInput';
 import { iniciarSesion, usarCodigoRecuperacion, verificarCodigo2fa } from '../authApi';
 import { useSesion } from '../sesionContext';
 import { TarjetaAcceso } from './TarjetaAcceso';
@@ -91,9 +92,8 @@ export function LoginPage() {
             maxLength={254}
             required
           />
-          <Input
+          <PasswordInput
             label="Contraseña"
-            type="password"
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}

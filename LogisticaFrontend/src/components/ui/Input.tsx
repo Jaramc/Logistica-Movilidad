@@ -7,6 +7,9 @@ export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> 
   helperText?: string;
   leftAddon?: React.ReactNode;
   rightAddon?: React.ReactNode;
+  /** Control interactivo a la derecha del campo (p. ej. mostrar la contraseña). A diferencia de
+   * rightAddon, recibe clics. */
+  rightAction?: React.ReactNode;
 }
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(
@@ -18,6 +21,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
       helperText,
       leftAddon,
       rightAddon,
+      rightAction,
       id,
       disabled,
       required,
@@ -60,14 +64,16 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
               'disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed',
               error && 'border-rose-400 bg-rose-50/20',
               leftAddon ? 'pl-9' : 'pl-3.5',
-              rightAddon ? 'pr-9' : 'pr-3.5',
+              rightAction ? 'pr-12' : rightAddon ? 'pr-9' : 'pr-3.5',
               'py-2.5',
               className
             )}
             {...props}
           />
 
-          {rightAddon && (
+          {rightAction && <div className="absolute inset-y-0 right-0 flex items-center pr-1">{rightAction}</div>}
+
+          {!rightAction && rightAddon && (
             <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-texto-suave">
               {rightAddon}
             </div>

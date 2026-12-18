@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { ApiError } from '../../../api/types';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
-import { Input } from '../../../components/ui/Input';
+import { PasswordInput } from '../../../components/ui/PasswordInput';
 import { cambiarPassword } from '../authApi';
 import { useSesion } from '../sesionContext';
 import { TarjetaAcceso } from './TarjetaAcceso';
@@ -55,12 +55,12 @@ export function CambiarPasswordPage() {
         </Alert>
       )}
       <form onSubmit={enviar} className="space-y-4" noValidate>
-        <Input label="Contraseña actual" type="password" autoComplete="current-password" value={actual}
+        <PasswordInput label="Contraseña actual" autoComplete="current-password" value={actual}
           onChange={(e) => setActual(e.target.value)} maxLength={128} required />
-        <Input label="Contraseña nueva" type="password" autoComplete="new-password" value={nueva}
+        <PasswordInput label="Contraseña nueva" autoComplete="new-password" value={nueva}
           onChange={(e) => setNueva(e.target.value)} maxLength={128} required
           helperText="Mínimo 12 caracteres. Una frase de varias palabras es una buena opción." />
-        <Input label="Confirme la contraseña nueva" type="password" autoComplete="new-password" value={confirmacion}
+        <PasswordInput label="Confirme la contraseña nueva" autoComplete="new-password" value={confirmacion}
           onChange={(e) => setConfirmacion(e.target.value)} maxLength={128} required error={problemaLocal ?? undefined} />
         <Button type="submit" className="w-full" isLoading={enviando}
           disabled={!actual || !nueva || nueva !== confirmacion || problemaLocal !== null}>

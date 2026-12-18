@@ -128,6 +128,7 @@ export const GastosTable: React.FC<GastosTableProps> = ({ control }) => {
                         type="text"
                         placeholder={field.etiqueta ? 'Nota escrita a mano (opcional)' : 'Descripción del gasto'}
                         value={descripcionField.value}
+                        maxLength={200}
                         onChange={descripcionField.onChange}
                         onBlur={descripcionField.onBlur}
                         className="campo w-full px-2 py-1 text-xs text-slate-800"

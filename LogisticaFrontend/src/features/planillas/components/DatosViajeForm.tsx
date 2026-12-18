@@ -37,6 +37,7 @@ export const DatosViajeForm: React.FC<DatosViajeFormProps> = ({ form, camposNoEn
           <Input
             label="Ciudad de Origen"
             required
+            maxLength={100}
             placeholder="Ej. Buenaventura"
             error={errors.origen?.message}
             leftAddon={<MapPin className="w-4 h-4" />}
@@ -47,6 +48,7 @@ export const DatosViajeForm: React.FC<DatosViajeFormProps> = ({ form, camposNoEn
           <Input
             label="Ciudad de Destino"
             required
+            maxLength={100}
             placeholder="Ej. Medellín"
             error={errors.destino?.message}
             leftAddon={<MapPin className="w-4 h-4" />}
@@ -77,6 +79,7 @@ export const DatosViajeForm: React.FC<DatosViajeFormProps> = ({ form, camposNoEn
           <Input
             label="N° Manifiesto de Carga"
             placeholder="Ej. MAN-8921"
+            maxLength={50}
             error={errors.manifiesto?.message}
             {...register('manifiesto')}
           />
@@ -84,6 +87,7 @@ export const DatosViajeForm: React.FC<DatosViajeFormProps> = ({ form, camposNoEn
           <Input
             label="Empresa Transportadora"
             placeholder="Razón social"
+            maxLength={150}
             error={errors.empresaTransportadora?.message}
             {...resaltar('EmpresaTransportadora', !!errors.empresaTransportadora)}
             {...register('empresaTransportadora')}
