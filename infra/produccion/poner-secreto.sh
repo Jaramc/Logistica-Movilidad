@@ -10,7 +10,7 @@
 set -euo pipefail
 
 DIR="${SECRETOS_DIR:-/etc/logistica/secretos}"
-NOMBRES="postgres_password db_owner_password db_app_password azure_api_key sharepoint.pfx sharepoint_pfx_password admin_inicial_password"
+NOMBRES="postgres_password db_owner_password db_app_password azure_api_key sharepoint.pfx sharepoint_pfx_password admin_inicial_password gemini_api_key"
 
 nombre="${1:-}"
 if [[ -z "$nombre" || " $NOMBRES " != *" $nombre "* ]]; then

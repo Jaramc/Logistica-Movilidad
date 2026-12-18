@@ -102,6 +102,9 @@ public static partial class EntornoE2E
         });
         servicios.Replace(ServiceDescriptor.Singleton<DocumentAnalysisClient>(sp => new AzureFalsoE2E(sp.GetRequiredService<CatalogoArchivosE2E>())));
 
+        // Movi: nunca Gemini. Un modelo fijo que responde siempre igual a los mensajes de las pruebas.
+        servicios.Replace(ServiceDescriptor.Singleton<Services.Movi.IModeloMovi, ModeloMoviE2E>());
+
         var reloj = new RelojE2E();
         servicios.AddSingleton(reloj);
         servicios.Replace(ServiceDescriptor.Singleton<TimeProvider>(reloj));

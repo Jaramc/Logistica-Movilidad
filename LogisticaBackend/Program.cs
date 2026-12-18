@@ -16,6 +16,7 @@ using LogisticaBackend.Interfaces;
 using LogisticaBackend.Middleware;
 using LogisticaBackend.Services;
 using LogisticaBackend.Services.Idempotencia;
+using LogisticaBackend.Services.Movi;
 using LogisticaBackend.SharePoint;
 using LogisticaBackend.Validators;
 
@@ -160,6 +161,8 @@ builder.Services.AddHealthChecks()
 
 // 9. Límite de peticiones: login por IP y por usuario, OCR por usuario y global (Microsoft.AspNetCore.RateLimiting).
 builder.Services.AddLimitesPeticiones(builder.Configuration);
+// Movi: asistente con Gemini (solo desde el backend). Sin Gemini:ApiKey queda "no disponible".
+builder.Services.AddMovi(builder.Configuration);
 
 // 9b. IP real detrás de Caddy. Solo se confía en el proxy local (loopback) y en los proxies
 // listados en Proxy:ProxiesConocidos (p. ej. la IP del contenedor de Caddy).
@@ -259,6 +262,7 @@ app.UseCors(PoliticaCors);
 app.UseAuthentication();
 app.UseRateLimiter(); // después de autenticar: los límites por usuario usan la sesión
 app.UseAuthorization();
+app.UseMarcaMovi(); // confirmación de una tarjeta de Movi: la auditoría la anota "con ayuda de Movi"
 
 app.MapControllers();
 

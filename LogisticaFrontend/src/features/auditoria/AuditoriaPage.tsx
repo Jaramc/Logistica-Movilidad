@@ -97,7 +97,14 @@ export function AuditoriaPage({ filtro = null, onQuitarFiltro }: { filtro?: Filt
                     (r.usuarioEmail ?? '—')
                   )}
                 </td>
-                <td className="px-3 py-2 font-medium">{r.accion}</td>
+                <td className="px-3 py-2 font-medium">
+                  {r.accion}
+                  {r.detalle?.includes('"conAyudaDe":"Movi"') && (
+                    <span className="ml-2 align-middle">
+                      <Pastilla tono="azul">con ayuda de Movi</Pastilla>
+                    </span>
+                  )}
+                </td>
                 <td className="px-3 py-2">{r.entidad ? `${r.entidad} ${r.entidadId ?? ''}` : '—'}</td>
                 <td className="px-3 py-2">{r.ip ?? '—'}</td>
                 <td className="px-3 py-2">

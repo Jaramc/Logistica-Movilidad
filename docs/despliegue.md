@@ -211,6 +211,13 @@ La clave de Azure se pide sin mostrarse:
 sudo ./poner-secreto.sh azure_api_key
 ```
 
+Movi, el asistente del panel, es opcional. Si se va a usar, ponga la clave de Gemini (Google AI Studio) del mismo modo; si se deja
+vacía, Movi se muestra "no disponible" y el resto del panel funciona igual:
+
+```bash
+sudo ./poner-secreto.sh gemini_api_key
+```
+
 Para la contraseña del primer administrador, deje que el script la genere:
 
 ```bash

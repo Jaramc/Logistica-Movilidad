@@ -62,6 +62,7 @@ const CUERPOS: Record<string, Cuerpo | null> = {
   'PUT /api/usuarios/{id}/foto': null,
   'DELETE /api/usuarios/{id}/foto': null,
   'POST /api/usuarios/{id}/sesiones/{sesionId}/cerrar': null,
+  'POST /api/movi/mensajes': { mensajes: [{ rol: 'usuario', texto: '¿Cómo va el viaje de la placa EEA101?' }] },
 };
 
 const DE_ESCRITURA = Object.keys(PERMISOS_ESPERADOS).filter((o) => /^(POST|PUT|PATCH|DELETE) /.test(o));
@@ -140,6 +141,7 @@ test('fuzz con datos reales: nunca 5xx ni detalles internos', { tag: '@api' }, a
     'POST /api/vehiculos': ['/api/vehiculos', {}],
     'POST /api/reportes-conductores/{id}/responder': [`/api/reportes-conductores/${reporte.id}/responder`, { version: reporte.version }],
     'POST /api/usuarios': ['/api/usuarios', {}],
+    'POST /api/movi/mensajes': ['/api/movi/mensajes', {}],
   };
   const problemas: string[] = [];
   for (const [operacion, [ruta, datos]] of Object.entries(reales)) {

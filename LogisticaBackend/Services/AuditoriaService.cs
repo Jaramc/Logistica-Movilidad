@@ -1,4 +1,6 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using LogisticaBackend.Services.Movi;
 using LogisticaBackend.Data;
 using LogisticaBackend.Domain.Entities;
 
@@ -158,7 +160,18 @@ public sealed class AuditoriaService : IAuditoriaService
         Entidad = entidad,
         EntidadId = entidadId,
         Ip = _http.HttpContext?.Connection.RemoteIpAddress?.ToString(),
-        Detalle = detalle is null ? null : JsonSerializer.Serialize(detalle, Json),
+        Detalle = SerializarDetalle(detalle),
         Exito = exito,
     };
+
+    /// <summary>Si la acción se confirmó desde una tarjeta de Movi, el detalle lo dice: la hizo la persona con ayuda de Movi.</summary>
+    private string? SerializarDetalle(object? detalle)
+    {
+        if (!_http.HttpContext.ConAyudaDeMovi()) return detalle is null ? null : JsonSerializer.Serialize(detalle, Json);
+
+        var nodo = detalle is null ? new JsonObject() : JsonSerializer.SerializeToNode(detalle, Json);
+        var objeto = nodo as JsonObject ?? new JsonObject { ["detalle"] = nodo };
+        objeto["conAyudaDe"] = "Movi";
+        return objeto.ToJsonString(Json);
+    }
 }
