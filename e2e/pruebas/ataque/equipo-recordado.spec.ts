@@ -14,6 +14,16 @@ const casilla = (page: Page) => page.getByRole('checkbox', { name: 'Recordar est
 const salir = (page: Page) => page.getByRole('button', { name: 'Cerrar sesión' });
 const pasoDelCodigo = (page: Page) => page.getByRole('heading', { name: 'Verificación en dos pasos' });
 
+/**
+ * Cierra sesión y espera la pantalla de inicio: navegar antes de que termine (el logout y el token
+ * antiforgery nuevo) hace que WebKit reporte la petición abortada como error de la página.
+ */
+async function cerrarSesion(page: Page): Promise<void> {
+  await salir(page).click();
+  await expect(page.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+}
+
 async function contrasena(page: Page, usuario: UsuarioSembrado, password = usuario.password): Promise<void> {
   await page.goto('/');
   await page.getByLabel('Correo').fill(usuario.email);
@@ -35,8 +45,7 @@ test('con la casilla, el siguiente inicio de sesión no pide el código; queda a
   expect(cookie!.expires).toBeGreaterThan(Date.now() / 1000 + 29 * 86_400);
 
   // Cerrar sesión no borra el recuerdo: entra solo con la contraseña, y con todos sus permisos.
-  await salir(page).click();
-  await expect(page.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible();
+  await cerrarSesion(page);
   await contrasena(page, revisor);
   await expect(salir(page)).toBeVisible();
   await irA(page, 'Conductores');
@@ -50,7 +59,7 @@ test('con la casilla, el siguiente inicio de sesión no pide el código; queda a
   await page.getByRole('button', { name: 'Olvidar este equipo' }).click();
   await expect(page.getByText(/Este equipo ya no está recordado/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Olvidar este equipo' })).toHaveCount(0);
-  await salir(page).click();
+  await cerrarSesion(page);
   await contrasena(page, revisor);
   await expect(pasoDelCodigo(page)).toBeVisible();
 });
@@ -64,7 +73,7 @@ test('sin la casilla, el siguiente inicio de sesión vuelve a pedir el código',
   expect((await page.context().cookies()).find((c) => c.name === COOKIE)).toBeUndefined();
   await expect(page.getByRole('button', { name: 'Olvidar este equipo' })).toHaveCount(0);
 
-  await salir(page).click();
+  await cerrarSesion(page);
   await contrasena(page, consulta);
   await expect(pasoDelCodigo(page)).toBeVisible();
 });
@@ -92,7 +101,7 @@ test('cambiar la contraseña olvida el equipo sin cerrar la sesión abierta', as
   await page.reload();
   await expect(salir(page)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Olvidar este equipo' })).toHaveCount(0);
-  await salir(page).click();
+  await cerrarSesion(page);
   await contrasena(page, consulta, nueva);
   await expect(pasoDelCodigo(page)).toBeVisible();
 });
@@ -100,7 +109,7 @@ test('cambiar la contraseña olvida el equipo sin cerrar la sesión abierta', as
 test('un usuario desactivado no entra con el equipo recordado, y al reactivarlo se le pide el código', async ({ page, api, usuario, abrirSesion }) => {
   const revisor = usuario('revisor', 1);
   await recordarEquipo(page, revisor, await codigoTotp(revisor.claveTotp, api));
-  await salir(page).click();
+  await cerrarSesion(page);
 
   const admin = await abrirSesion('administrador');
   const estado = async (activo: boolean) => {
