@@ -21,14 +21,14 @@ export function sanitizarNombreArchivo(nombre: string): string {
 }
 
 /**
- * Formatea bytes a una cadena legible (ej. "2.4 MB").
+ * Formatea bytes a una cadena legible, con coma decimal (ej. "2,4 MB").
  */
 export function formatearTamanoArchivo(bytes: number): string {
   if (bytes <= 0) return '0 B';
   const unidades = ['B', 'KB', 'MB', 'GB'];
   const i = Math.floor(Math.log(bytes) / Math.log(1024));
   const valor = bytes / Math.pow(1024, i);
-  return `${valor.toFixed(1)} ${unidades[i] ?? 'B'}`;
+  return `${valor.toFixed(1).replace('.', ',')} ${unidades[i] ?? 'B'}`;
 }
 
 /**
