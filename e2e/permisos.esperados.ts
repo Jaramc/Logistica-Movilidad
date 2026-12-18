@@ -100,4 +100,8 @@ export const PERMISOS_ESPERADOS: Record<string, Acceso> = {
   'POST /api/usuarios/{id}/sesiones/cerrar': 'admin',
   'POST /api/usuarios/{id}/sesiones/{sesionId}/cerrar': 'admin',
   'GET /api/auditoria': 'admin',
+
+  // Movi, el asistente: consulta con los permisos de cada quien; las acciones las confirma la persona.
+  'GET /api/movi/estado': 'lectura',
+  'POST /api/movi/mensajes': 'lectura',
 };
