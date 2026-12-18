@@ -37,6 +37,11 @@ pfx_clave="$(leer sharepoint_pfx_password)"
 [[ -n "$pfx_clave" ]] && export SharePoint__CertificadoClave="$pfx_clave"
 unset pfx_clave
 
+# Movi (opcional): sin clave el asistente queda "no disponible".
+gemini="$(leer gemini_api_key)"
+[[ -n "$gemini" ]] && export Gemini__ApiKey="$gemini"
+unset gemini
+
 # Primer administrador (SECURITY.md §2): solo mientras el archivo tenga contenido. Después se vacía.
 admin="$(leer admin_inicial_password)"
 [[ -n "$admin" ]] && export ADMIN_INICIAL_PASSWORD="$admin"

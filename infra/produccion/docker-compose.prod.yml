@@ -99,6 +99,7 @@ services:
       - sharepoint_pfx
       - sharepoint_pfx_password
       - admin_inicial_password
+      - gemini_api_key
     volumes:
       - almacen:/var/lib/logistica/almacen
       - dp_claves:/var/lib/logistica/dp-keys
@@ -219,3 +220,6 @@ secrets:
     file: ${SECRETOS_DIR:-/etc/logistica/secretos}/sharepoint_pfx_password
   admin_inicial_password:
     file: ${SECRETOS_DIR:-/etc/logistica/secretos}/admin_inicial_password
+  # Movi (opcional): vacío = el asistente se muestra "no disponible" y el resto del panel sigue igual.
+  gemini_api_key:
+    file: ${SECRETOS_DIR:-/etc/logistica/secretos}/gemini_api_key

@@ -31,6 +31,9 @@ public class LimitePeticionesOptions
     /// <summary>Descargas pesadas por usuario: expediente (PDF y JSON) y consolidado en Excel.</summary>
     public int ExportacionPorUsuario { get; set; } = 10;
 
+    /// <summary>Mensajes a Movi por usuario y ventana (cada uno puede llamar al modelo varias veces).</summary>
+    public int MoviPorUsuario { get; set; } = 15;
+
     /// <summary>Peticiones totales por usuario autenticado o por IP. También acota las búsquedas y los listados.</summary>
     public int GlobalPorCliente { get; set; } = 120;
 
@@ -77,12 +80,13 @@ public static class LimitesPeticiones
     public const string PoliticaFoto = "foto";
     public const string PoliticaCuenta = "cuenta";
     public const string PoliticaExportacion = "exportacion";
+    public const string PoliticaMovi = "movi";
 
     public static IServiceCollection AddLimitesPeticiones(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<LimitePeticionesOptions>()
             .Bind(configuration.GetSection(LimitePeticionesOptions.SectionName))
-            .Validate(o => o.LoginPorIp > 0 && o.LoginPorUsuario > 0 && o.OcrPorUsuario > 0 && o.FotoPorUsuario > 0 && o.CuentaPorUsuario > 0 && o.ExportacionPorUsuario > 0 && o.GlobalPorCliente > 0,
+            .Validate(o => o.LoginPorIp > 0 && o.LoginPorUsuario > 0 && o.OcrPorUsuario > 0 && o.FotoPorUsuario > 0 && o.CuentaPorUsuario > 0 && o.ExportacionPorUsuario > 0 && o.MoviPorUsuario > 0 && o.GlobalPorCliente > 0,
                 "LimitePeticiones: todos los límites deben ser mayores que cero.")
             .ValidateOnStart();
         services.AddSingleton<LimitadorLoginPorUsuario>();
@@ -111,6 +115,9 @@ public static class LimitesPeticiones
 
             opciones.AddPolicy(PoliticaExportacion, http =>
                 RateLimitPartition.GetFixedWindowLimiter(ClaveCliente(http), _ => Ventana(l.ExportacionPorUsuario, l.Ventana)));
+
+            opciones.AddPolicy(PoliticaMovi, http =>
+                RateLimitPartition.GetFixedWindowLimiter(ClaveCliente(http), _ => Ventana(l.MoviPorUsuario, l.Ventana)));
 
             opciones.OnRejected = async (ctx, token) =>
             {

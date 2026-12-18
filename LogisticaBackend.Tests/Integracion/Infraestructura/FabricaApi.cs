@@ -32,6 +32,9 @@ public class FabricaApi : WebApplicationFactory<Program>
     /// <summary>Cadena de conexión de la base de esta fábrica (para retener bloqueos desde otra conexión).</summary>
     public string CadenaConexion => _cadenaConexion;
 
+    /// <summary>Modelo de Movi simulado (ver ModeloMoviGuionado).</summary>
+    public ModeloMoviGuionado Movi { get; } = new();
+
     public FabricaApi(PostgresFixture postgres, string baseDeDatos, Dictionary<string, string?>? ajustes = null)
     {
         _cadenaConexion = postgres.CadenaConexion(baseDeDatos);
@@ -47,6 +50,7 @@ public class FabricaApi : WebApplicationFactory<Program>
             ["LimitePeticiones:FotoPorUsuario"] = "10000",
             ["LimitePeticiones:CuentaPorUsuario"] = "10000",
             ["LimitePeticiones:ExportacionPorUsuario"] = "10000",
+            ["LimitePeticiones:MoviPorUsuario"] = "10000",
             ["LimitePeticiones:GlobalPorCliente"] = "100000",
             // Almacén de fotos en una carpeta temporal propia de cada fábrica.
             // El worker de SharePoint no corre solo: las pruebas ejecutan el ciclo a mano sobre el falso.
@@ -79,6 +83,9 @@ public class FabricaApi : WebApplicationFactory<Program>
             servicios.AddSingleton<LogisticaBackend.Services.LecturaSoportes.ILectorDocumentosAzure>(AzureSoportes);
             servicios.ConfigureDbContext<AppDbContext>(o => o.AddInterceptors(BarreraBloqueo));
             servicios.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider>(Logs);
+            // Movi: nunca Gemini en las pruebas. Cada prueba fija el guion del modelo.
+            servicios.RemoveAll<LogisticaBackend.Services.Movi.IModeloMovi>();
+            servicios.AddSingleton<LogisticaBackend.Services.Movi.IModeloMovi>(Movi);
         });
     }
 }
