@@ -5,6 +5,7 @@ import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
 import { PasswordInput } from '../../../components/ui/PasswordInput';
 import { iniciarSesion, usarCodigoRecuperacion, verificarCodigo2fa } from '../authApi';
+import { marcarInicioDeSesion } from '../../festejo/temporada';
 import { useSesion } from '../sesionContext';
 import { TarjetaAcceso } from './TarjetaAcceso';
 
@@ -38,6 +39,7 @@ export function LoginPage() {
         setDiasRecordar(r.diasRecordarEquipo);
         setPaso('codigo');
       } else {
+        marcarInicioDeSesion();
         await refrescar(); // equipo recordado, o sesión limitada: la app mostrará la configuración del 2FA
       }
     } catch (err) {
@@ -56,6 +58,7 @@ export function LoginPage() {
       if (paso === 'codigo') await verificarCodigo2fa(codigo, recordar);
       else await usarCodigoRecuperacion(codigo);
       setCodigo('');
+      marcarInicioDeSesion();
       await refrescar();
     } catch (err) {
       setError(mensajeDeError(err));
