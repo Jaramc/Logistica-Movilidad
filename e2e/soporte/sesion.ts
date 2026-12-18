@@ -6,7 +6,7 @@ import { codigoTotp } from './totp';
 export async function iniciarSesionPorInterfaz(pagina: Page, usuario: UsuarioSembrado, api: ApiE2E): Promise<void> {
   await pagina.goto('/');
   await pagina.getByLabel('Correo').fill(usuario.email);
-  await pagina.getByLabel('Contraseña').fill(usuario.password);
+  await pagina.getByLabel(/^Contraseña/).fill(usuario.password);
   await pagina.getByRole('button', { name: 'Continuar' }).click();
 
   await expect(pagina.getByText('Verificación en dos pasos')).toBeVisible();

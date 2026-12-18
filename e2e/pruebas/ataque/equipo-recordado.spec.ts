@@ -17,7 +17,7 @@ const pasoDelCodigo = (page: Page) => page.getByRole('heading', { name: 'Verific
 async function contrasena(page: Page, usuario: UsuarioSembrado, password = usuario.password): Promise<void> {
   await page.goto('/');
   await page.getByLabel('Correo').fill(usuario.email);
-  await page.getByLabel('Contraseña').fill(password);
+  await page.getByLabel(/^Contraseña/).fill(password);
   await page.getByRole('button', { name: 'Continuar' }).click();
 }
 
