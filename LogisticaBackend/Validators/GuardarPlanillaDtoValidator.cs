@@ -111,7 +111,9 @@ public class ConsultaPlanillasDtoValidator : AbstractValidator<ConsultaPlanillas
 {
     public ConsultaPlanillasDtoValidator()
     {
-        RuleFor(x => x.Pagina).GreaterThanOrEqualTo(1).WithMessage("La página debe ser 1 o mayor.");
+        RuleFor(x => x.Pagina).PaginaValida();
+        RuleFor(x => x.Desde).FechaDeFiltro();
+        RuleFor(x => x.Hasta).FechaDeFiltro();
         RuleFor(x => x.Tamano).InclusiveBetween(1, ConsultaPlanillasDto.TamanoMaximo)
             .WithMessage($"El tamaño de página debe estar entre 1 y {ConsultaPlanillasDto.TamanoMaximo}.");
         RuleFor(x => x.Hasta)

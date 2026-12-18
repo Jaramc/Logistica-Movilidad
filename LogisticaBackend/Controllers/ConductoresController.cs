@@ -5,6 +5,7 @@ using LogisticaBackend.Auth;
 using LogisticaBackend.Data;
 using LogisticaBackend.Domain.Entities;
 using LogisticaBackend.Domain.Services;
+using LogisticaBackend.Validators;
 using LogisticaBackend.DTOs;
 using LogisticaBackend.Middleware;
 using LogisticaBackend.Services;
@@ -185,7 +186,7 @@ public class ConductoresController : ControllerBase
     [ProducesResponseType(typeof(PagedResultDto<MovimientoSaldoDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> ObtenerMovimientos(int id, [FromQuery] int pagina = 1, [FromQuery] int tamano = 20, CancellationToken cancellationToken = default)
     {
-        pagina = Math.Max(1, pagina);
+        pagina = Math.Clamp(pagina, 1, ReglasComunes.PaginaMaxima); // sin tope, el salto se desborda (H19)
         tamano = Math.Clamp(tamano, 1, 100);
 
         var (items, total) = await _cuenta.ObtenerMovimientosAsync(id, pagina, tamano, cancellationToken);
