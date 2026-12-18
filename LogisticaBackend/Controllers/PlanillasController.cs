@@ -415,6 +415,7 @@ public class PlanillasController : ControllerBase
 
     /// <summary>Consolidado en Excel para un rango obligatorio de máximo 1 año.</summary>
     [HttpGet("descargar-consolidado")]
+    [EnableRateLimiting(LimitesPeticiones.PoliticaExportacion)]
     [Authorize(Policy = Politicas.SoloAdministrador)]
     [Produces("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")]
     [ProducesResponseType(StatusCodes.Status200OK)]

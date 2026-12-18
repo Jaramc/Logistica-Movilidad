@@ -1,3 +1,5 @@
+using LogisticaBackend.Middleware;
+using Microsoft.AspNetCore.RateLimiting;
 using LogisticaBackend.Auth;
 using LogisticaBackend.Data;
 using LogisticaBackend.Domain.Entities;
@@ -32,6 +34,7 @@ public class ExpedienteController : ControllerBase
     }
 
     [HttpGet("expediente.pdf")]
+    [EnableRateLimiting(LimitesPeticiones.PoliticaExportacion)]
     [Authorize(Policy = Politicas.PuedeLeer)]
     [Produces("application/pdf")]
     public async Task<IActionResult> Pdf(int id, [FromQuery] int? numero, CancellationToken cancellationToken)
@@ -52,6 +55,7 @@ public class ExpedienteController : ControllerBase
     }
 
     [HttpGet("expediente.json")]
+    [EnableRateLimiting(LimitesPeticiones.PoliticaExportacion)]
     [Authorize(Policy = Politicas.PuedeLeer)]
     [Produces("application/json")]
     public async Task<IActionResult> Json(int id, [FromQuery] int? numero, CancellationToken cancellationToken)

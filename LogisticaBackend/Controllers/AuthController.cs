@@ -242,6 +242,7 @@ public class AuthController : ControllerBase
 
     [HttpPost("cambiar-password")]
     [Authorize(Policy = Politicas.SesionIniciada)]
+    [EnableRateLimiting(LimitesPeticiones.PoliticaCuenta)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status422UnprocessableEntity)]
     public async Task<IActionResult> CambiarPassword([FromBody] CambiarPasswordDto dto)
@@ -274,6 +275,7 @@ public class AuthController : ControllerBase
     /// <summary>Genera una clave TOTP nueva. Solo si el usuario aún no tiene 2FA activo.</summary>
     [HttpPost("2fa/configurar")]
     [Authorize(Policy = Politicas.SesionIniciada)]
+    [EnableRateLimiting(LimitesPeticiones.PoliticaCuenta)]
     [ProducesResponseType(typeof(Configurar2faRespuestaDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Configurar2fa()
@@ -292,6 +294,7 @@ public class AuthController : ControllerBase
     /// <summary>Confirma el primer código TOTP, activa el 2FA y entrega los códigos de recuperación una sola vez.</summary>
     [HttpPost("2fa/verificar")]
     [Authorize(Policy = Politicas.SesionIniciada)]
+    [EnableRateLimiting(LimitesPeticiones.PoliticaCuenta)]
     [ProducesResponseType(typeof(CodigosRecuperacionDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
@@ -337,6 +340,8 @@ public class AuthController : ControllerBase
     /// código TOTP: con una sesión abierta y ajena no basta. Los fallos cuentan para el bloqueo de la cuenta.
     /// </summary>
     [HttpPost("2fa/regenerar-codigos")]
+    [Authorize(Policy = Politicas.SesionCompletaCualquierRol)]
+    [EnableRateLimiting(LimitesPeticiones.PoliticaCuenta)]
     [ProducesResponseType(typeof(CodigosRecuperacionDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status422UnprocessableEntity)]

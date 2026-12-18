@@ -42,6 +42,8 @@ public class FabricaApi : WebApplicationFactory<Program>
             ["LimitePeticiones:LoginPorUsuario"] = "10000",
             ["LimitePeticiones:OcrPorUsuario"] = "10000",
             ["LimitePeticiones:FotoPorUsuario"] = "10000",
+            ["LimitePeticiones:CuentaPorUsuario"] = "10000",
+            ["LimitePeticiones:ExportacionPorUsuario"] = "10000",
             ["LimitePeticiones:GlobalPorCliente"] = "100000",
             // Almacén de fotos en una carpeta temporal propia de cada fábrica.
             // El worker de SharePoint no corre solo: las pruebas ejecutan el ciclo a mano sobre el falso.
