@@ -77,7 +77,6 @@ test('H45 · pedir el token antiforgery por http, sin el proxy, no da 500', { ta
   const texto = await r.text();
   revisarEncabezados(r, 'http directo');
   if (INTERNOS.test(texto)) throw new Error('La respuesta trae detalles internos.');
-  test.fail(marcarHallazgo, 'H45: las cookies exigen HTTPS y la API lanza una excepción en vez de redirigir o responder 4xx.');
   expect(r.status()).toBeLessThan(500);
 });
 

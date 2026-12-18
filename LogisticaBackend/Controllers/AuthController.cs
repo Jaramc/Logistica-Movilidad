@@ -60,8 +60,16 @@ public class AuthController : ControllerBase
     [HttpGet("antiforgery")]
     [AllowAnonymous]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     public IActionResult Antiforgery()
     {
+        // Las cookies antiforgery son Secure: por http la API lanzaba una excepción (500). Detrás de Caddy
+        // siempre llega como https (X-Forwarded-Proto); un acceso directo al puerto recibe un 400 claro (H45).
+        if (!Request.IsHttps)
+        {
+            return Problem(statusCode: StatusCodes.Status400BadRequest, title: "Conexión no segura",
+                detail: "El token de seguridad solo se entrega por HTTPS.");
+        }
         ConfiguracionAntiforgery.EmitirTokens(HttpContext);
         return NoContent();
     }

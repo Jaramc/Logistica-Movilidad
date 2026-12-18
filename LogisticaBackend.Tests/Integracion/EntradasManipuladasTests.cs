@@ -170,4 +170,16 @@ public class EntradasManipuladasTests
                 sp.GetRequiredService<AppDbContext>().Conductores.CountAsync(c => c.Cedula == "123456781"))).ShouldBe(0);
         }
     }
+
+    [Fact]
+    public async Task TokenAntiforgeryPorHttp_Es400_No500()
+    {
+        using var http = _fabrica.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("http://api.logistica.test"),
+            AllowAutoRedirect = false,
+        });
+        var r = await http.GetAsync("/api/auth/antiforgery");
+        ((int)r.StatusCode).ShouldBeLessThan(500);
+    }
 }
