@@ -66,6 +66,13 @@ configurar"). Si algo falla, no lo muestre: el panel no depende de Movi.
   - `movimiento` (foco con teclado): en Safari, Tab solo recorre campos. La prueba ahora usa Opción+Tab en WebKit,
     como Safari. Con eso apareció un problema real: **en Safari, las listas desplegables no mostraban el foco**, porque
     Safari no dibuja la sombra en un `select` nativo. Ahora se marcan con un contorno.
+  - **Resultado final:** api 69/69, Chromium escritorio 87/87 y Chromium laptop 87/87, con el código final. Las 4 pruebas
+    de WebKit que fallaban pasaron después de las correcciones (24/24 entre escritorio y laptop, junto con Chromium).
+  - **Pendiente:** la corrida completa de WebKit con el código final **no se pudo terminar**. Hacia las 3 a. m., el Mac
+    quedó saturado por algo ajeno a estas pruebas: carga cercana a 100, unos 10 GB de memoria comprimida y menos de 600 MB
+    libres. Cada parte llegaba al límite de 270 s con decenas de pruebas sin correr. Se esperó más de 20 minutos y no
+    bajó, así que se pasó al siguiente paso. El CI de GitHub no corre WebKit. Para repetirla con el equipo descansado:
+    en `e2e/`, `npm run e2e:webkit-escritorio:1`, `:2` y luego lo mismo con `webkit-laptop`.
 - **Recorrido del flujo de liquidación** con capturas de cada paso: login con 2FA, bandeja, soportes, conciliación,
   alertas, aprobar en rojo, expediente PDF/JSON con verificación, pagos hasta Saldado, reportes, auditoría,
   consolidado y cierre de sesión. Todo se ve bien.
