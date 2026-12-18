@@ -14,6 +14,8 @@ export const servidor = setupServer(
   http.get('/api/viajes', () => HttpResponse.json({ items: [], totalCount: 0, page: 1, pageSize: 20, totalPages: 0 })),
   // La bandeja de viajes trae los conductores para su filtro (fase 3).
   http.get('/api/conductores', () => HttpResponse.json([])),
+  // Movi (el asistente) pregunta si está disponible al montar el panel.
+  http.get('/api/movi/estado', () => HttpResponse.json({ disponible: false })),
   // El indicador de sincronización del encabezado (solo Administrador) lo pide al montar la app.
   http.get('/api/sharepoint/estado', () =>
     HttpResponse.json({ modo: 'Falso', mensaje: null, ultimaEjecucion: null, ultimoError: null, publicacionesPendientes: 0, listas: [] })

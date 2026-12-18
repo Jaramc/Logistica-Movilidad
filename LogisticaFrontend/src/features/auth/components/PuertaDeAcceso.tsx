@@ -23,6 +23,7 @@ import { ConductoresPage } from '../../conductores/ConductoresPage';
 import { ElementosDetenidosPage } from '../../detenidos/ElementosDetenidosPage';
 import type { FiltroEntidad } from '../../auditoria/auditoriaApi';
 import { VehiculosPage } from '../../vehiculos/VehiculosPage';
+import { Movi } from '../../movi/Movi';
 
 /** Aplicación ya autenticada (sesión con 2FA y contraseña definitiva). */
 function AplicacionAutenticada() {
@@ -101,6 +102,7 @@ function AplicacionAutenticada() {
       <footer className="bg-white border-t border-slate-200 py-4 text-center text-xs text-texto-suave">
         Logística & Movilidad • Digitalización de Planillas de Gastos
       </footer>
+      <Movi />
     </div>
     </AvisosProvider>
   );

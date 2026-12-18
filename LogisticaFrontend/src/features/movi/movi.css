@@ -1,0 +1,34 @@
+/* Movi: el camión se arma como robot moviendo las mismas piezas (transform-box: fill-box). */
+.movi-figura { width: 100%; height: 100%; overflow: visible; }
+.movi-pieza, .movi-extra, .movi-ojo {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 1.1s cubic-bezier(0.55, -0.25, 0.3, 1.3), opacity 0.35s ease;
+}
+.movi-remolque { fill: var(--color-marca-fuerte, #1d4ed8); }
+.movi-franja { fill: #93c5fd; }
+.movi-carroceria { fill: var(--color-marca, #2563eb); }
+.movi-chimenea, .movi-articulacion { fill: #64748b; }
+.movi-ventana { fill: #e0f2fe; }
+.movi-ojo { fill: #0f172a; opacity: 0; }
+.movi-farola { fill: #fcd34d; }
+.movi-llanta { fill: #1e293b; }
+.movi-rin { fill: #cbd5e1; }
+.movi-extra { opacity: 0; transform: scale(0.3); }
+
+[data-forma='robot'] .movi-remolque { transform: translate(16px, 1px) scale(0.62, 1); }
+[data-forma='robot'] .movi-franja { transform: translate(16px, 1px) scale(0.55, 1); }
+[data-forma='robot'] .movi-cabina { transform: translate(-25px, -30px) scale(0.75); }
+[data-forma='robot'] .movi-ojo { opacity: 1; transition-delay: 0.8s; }
+[data-forma='robot'] .movi-rueda-1 { transform: translate(10px, -18px) scale(0.8); }
+[data-forma='robot'] .movi-rueda-2 { transform: translate(12px, 16px) scale(0.9); }
+[data-forma='robot'] .movi-rueda-3 { transform: translate(-10px, 16px) scale(0.9); }
+[data-forma='robot'] .movi-rueda-4 { transform: translate(-8px, -18px) scale(0.8); }
+[data-forma='robot'] .movi-extra { opacity: 1; transform: none; transition-delay: 0.45s; }
+
+.movi-boton { transition: transform 0.2s ease, box-shadow 0.2s ease; }
+.movi-boton:hover { transform: translateY(-2px); }
+
+@media (prefers-reduced-motion: reduce) {
+  .movi-pieza, .movi-extra, .movi-ojo, .movi-boton { transition: none !important; }
+}
