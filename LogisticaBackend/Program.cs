@@ -28,6 +28,8 @@ builder.Services.AddControllers(o =>
     o.Filters.Add<ValidacionFluentFilter>();
 }).ConControladoresSegunEntorno(builder.Environment); // el controlador de soporte E2E solo existe en ese entorno
 builder.Services.AddAntiforgeryLogistica();
+builder.Services.Configure<Microsoft.AspNetCore.Mvc.JsonOptions>(o =>
+    o.JsonSerializerOptions.Converters.Add(new TextoSinNulConverter())); // un NUL en el cuerpo es 400 (H18)
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
@@ -236,6 +238,7 @@ await InicializadorBaseDatos.InicializarAsync(app.Services);
 // Pipeline de Middleware
 app.UseExceptionHandler();
 app.UseStatusCodePages(); // 404/405/415 sin cuerpo también responden ProblemDetails en español
+app.UseSinCaracterNul(); // un NUL en la ruta o la consulta es 400 (H18)
 
 if (app.Environment.IsDevelopment())
 {

@@ -126,7 +126,6 @@ test('H17 · un monto que se redondea a 0 es 422, no 500', { tag: '@api' }, asyn
   // regla del sistema"). Lo esperado es el 422 de la validación, que dice que el valor debe ser mayor que 0.
   const resultados = await Promise.all(respuestas.map(async (r) => ({ estado: r.status(), mayorQueCero: /mayor que (0|cero)/.test(await r.text()) })));
   await admin.cerrar();
-  test.fail(marcarHallazgo, 'H17: 0,001 pasa "mayor que 0", se redondea a 0,00 y la restricción de la base lo rechaza (422 genérico; antes de H04, 500).');
   expect(resultados).toEqual(Array(3).fill({ estado: 422, mayorQueCero: true }));
 });
 
@@ -143,7 +142,6 @@ test('H18 · un carácter NUL en un texto es 4xx, no 500 ni 503', { tag: '@api' 
   };
   await admin.cerrar();
   await anonimo.cerrar();
-  test.fail(marcarHallazgo, 'H18: PostgreSQL no admite U+0000: 500 al guardar y 503 en los filtros y en el inicio de sesión sin autenticar.');
   for (const [donde, estado] of Object.entries(estados)) expect([400, 401, 422], `${donde}: ${estado}`).toContain(estado);
 });
 
@@ -159,7 +157,6 @@ test('H19 · páginas y fechas extremas en los listados son 4xx o una lista vac�
     if (estado >= 500) malos.push(`${ruta} → ${estado}`);
   }
   await admin.cerrar();
-  test.fail(marcarHallazgo, 'H19: la página se desborda (503) y las fechas extremas revientan al pasar a UTC (500).');
   expect(malos).toEqual([]);
 });
 
@@ -171,7 +168,6 @@ test('H20 · el medio del traslado solo puede ser Transferencia, Efectivo o Giro
     estados[medio] = (await admin.enviar('POST', `/api/viajes/${viajeId}/traslados`, { fecha: '2026-11-02', valor: 1_000, medio })).status();
   }
   await admin.cerrar();
-  test.fail(marcarHallazgo, 'H20: Enum.TryParse acepta números y listas: se guarda un traslado con medio "99".');
   expect(estados).toEqual({ '99': 422, '-1': 422, '0': 422, 'Transferencia,Efectivo': 422 });
 });
 
@@ -185,7 +181,6 @@ test('H21 · un pago o un saldo inicial no puede ser futuro, ni un traslado de 1
     trasladoDe1900: (await admin.enviar('POST', `/api/viajes/${viajeId}/traslados`, { fecha: '1900-01-01', valor: 1_000, medio: 'Giro' })).status(),
   };
   await admin.cerrar();
-  test.fail(marcarHallazgo, 'H21: pagos y saldos iniciales aceptan 2999; traslados y pagos, el año 1 y 1900.');
   expect(estados).toEqual({ pagoFuturo: 422, saldoFuturo: 422, trasladoDe1900: 422 });
 });
 
@@ -196,7 +191,6 @@ test('H22 · reabrir con un motivo largo es 200 o 422, no 500', { tag: '@api' },
   await aprobarViaje(admin, viajeId);
   const r = await admin.enviar('POST', `/api/viajes/${viajeId}/reabrir`, { motivo: 'x'.repeat(260) });
   await admin.cerrar();
-  test.fail(marcarHallazgo, 'H22: el motivo no tiene máximo y, con el texto de la reversión, no cabe en movimientos_saldo.justificacion (300).');
   expect([200, 422]).toContain(r.status());
 });
 
@@ -235,7 +229,6 @@ test('H26 · un ajuste de 0 no crea un movimiento', { tag: '@api' }, async ({ ap
   const admin = await sesion(usuario, api);
   const estado = (await admin.enviar('POST', `/api/conductores/${semilla.conductores[0]!.id}/ajustes`, { valor: 0, justificacion: 'x' })).status();
   await admin.cerrar();
-  test.fail(marcarHallazgo, 'H26: un ajuste de 0 (o 0,001) queda como movimiento de $0 en la cuenta.');
   expect(estado).toBe(422);
 });
 
@@ -257,6 +250,5 @@ test('H28 · un texto con solo espacios invisibles cuenta como vacío', { tag: '
   await api.sincronizar();
   if ((await (await admin.get('/api/viajes?placa=EEA101')).json()).items.length > 0) aceptados.push('origen U+200B desde la app');
   await admin.cerrar();
-  test.fail(marcarHallazgo, 'H28: los espacios de ancho cero pasan NotEmpty y Trim: quedan orígenes, destinos y nombres que se ven vacíos.');
   expect(aceptados).toEqual([]);
 });

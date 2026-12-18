@@ -68,6 +68,31 @@ public class ProteccionEndpointsTests
         anonimos.ShouldBe(EndpointsAnonimos, ignoreOrder: true);
     }
 
+    /// <summary>
+    /// Todo endpoint con sesión declara su política con [Authorize(Policy = ...)] en la acción o en el
+    /// controlador. La FallbackPolicy es la red de seguridad, no la regla: un endpoint nuevo sin atributo
+    /// falla aquí aunque la red lo cierre, para que el rol que lo usa quede escrito y revisado.
+    /// Las únicas excepciones son los anónimos de <see cref="EndpointsAnonimos"/>, comentados arriba.
+    /// </summary>
+    [Fact]
+    public void TodoEndpointConSesion_DeclaraUnaPoliticaExplicita()
+    {
+        var fuente = _fabrica.Services.GetRequiredService<EndpointDataSource>();
+        var politicasValidas = new[] { Politicas.SesionIniciada, Politicas.SesionCompletaCualquierRol, Politicas.PuedeLeer, Politicas.PuedeRevisar, Politicas.SoloAdministrador };
+        var sinPolitica = new List<string>();
+        foreach (var endpoint in fuente.Endpoints.OfType<RouteEndpoint>())
+        {
+            if (endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null) continue;
+            var politicas = endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Select(a => a.Policy).ToList();
+            if (politicas.Count == 0 || politicas.Any(p => p is null || !politicasValidas.Contains(p)))
+            {
+                var metodos = endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? new[] { "GET" };
+                sinPolitica.Add($"{string.Join(",", metodos)} /{endpoint.RoutePattern.RawText} -> [{string.Join(", ", politicas.Select(p => p ?? "(sin política)"))}]");
+            }
+        }
+        sinPolitica.ShouldBeEmpty();
+    }
+
     [Fact]
     public async Task SinSesion_TodoEndpointNoAnonimoResponde401()
     {

@@ -20,6 +20,9 @@ public class FabricaApi : WebApplicationFactory<Program>
 
     public OcrFalso Ocr { get; } = new();
 
+    /// <summary>Todo lo que la app escribe en el log (para comprobar que no salen secretos).</summary>
+    public RegistroLogs Logs { get; } = new();
+
     /// <summary>Azure de los soportes (bloque 6).</summary>
     public AzureSoportesFalso AzureSoportes { get; } = new();
 
@@ -42,6 +45,8 @@ public class FabricaApi : WebApplicationFactory<Program>
             ["LimitePeticiones:LoginPorUsuario"] = "10000",
             ["LimitePeticiones:OcrPorUsuario"] = "10000",
             ["LimitePeticiones:FotoPorUsuario"] = "10000",
+            ["LimitePeticiones:CuentaPorUsuario"] = "10000",
+            ["LimitePeticiones:ExportacionPorUsuario"] = "10000",
             ["LimitePeticiones:GlobalPorCliente"] = "100000",
             // Almacén de fotos en una carpeta temporal propia de cada fábrica.
             // El worker de SharePoint no corre solo: las pruebas ejecutan el ciclo a mano sobre el falso.
@@ -73,6 +78,7 @@ public class FabricaApi : WebApplicationFactory<Program>
             servicios.RemoveAll<LogisticaBackend.Services.LecturaSoportes.ILectorDocumentosAzure>();
             servicios.AddSingleton<LogisticaBackend.Services.LecturaSoportes.ILectorDocumentosAzure>(AzureSoportes);
             servicios.ConfigureDbContext<AppDbContext>(o => o.AddInterceptors(BarreraBloqueo));
+            servicios.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider>(Logs);
         });
     }
 }
@@ -99,4 +105,29 @@ public sealed class OcrFalso : IPlanillaOcrService
 
     public const string JsonOcrCrudoFalso =
         """[{"nombre":"Placa","content":"HCN640","confidence":0.9},{"nombre":"Anticipo","content":"$ 2.800.000","confidence":0.8}]""";
+}
+
+/// <summary>Guarda los mensajes del log ya formateados, de cualquier nivel.</summary>
+public sealed class RegistroLogs : Microsoft.Extensions.Logging.ILoggerProvider
+{
+    private readonly System.Collections.Concurrent.ConcurrentQueue<string> _mensajes = new();
+
+    public IReadOnlyCollection<string> Mensajes => _mensajes;
+
+    public Microsoft.Extensions.Logging.ILogger CreateLogger(string categoria) => new Registrador(this, categoria);
+
+    public void Dispose() { }
+
+    private sealed class Registrador(RegistroLogs registro, string categoria) : Microsoft.Extensions.Logging.ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel nivel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel nivel, Microsoft.Extensions.Logging.EventId id, TState estado,
+            Exception? excepcion, Func<TState, Exception?, string> formato)
+        {
+            registro._mensajes.Enqueue($"{categoria}: {formato(estado, excepcion)} {excepcion}");
+        }
+    }
 }

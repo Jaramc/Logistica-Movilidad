@@ -37,7 +37,7 @@ valor() {
 }
 
 de_ejemplo() { # de_ejemplo <valor>: vacío, "local", un dominio *.invalid o algo entre <...>
-  local v="${1,,}"
+  local v; v="$(printf %s "$1" | tr "[:upper:]" "[:lower:]")"
   [[ -z "$v" || "$v" == local || "$v" == *"<"*">"* || "$v" =~ \.invalid([:/]|$) ]]
 }
 
@@ -56,7 +56,7 @@ revisar() { # revisar <variable> [texto de ejemplo adicional]
 echo "Variables obligatorias de $ENV_FILE (no se muestran los valores):"
 for nombre in "${OBLIGATORIAS[@]}"; do revisar "$nombre"; done
 habilitado="$(valor SHAREPOINT_HABILITADO)"
-if [[ "${habilitado,,}" == true ]]; then
+if [[ "$(printf %s "$habilitado" | tr "[:upper:]" "[:lower:]")" == true ]]; then
   for nombre in "${SHAREPOINT[@]}"; do revisar "$nombre" contoso; done
 fi
 

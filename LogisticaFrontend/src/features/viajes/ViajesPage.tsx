@@ -332,10 +332,10 @@ function FormularioAbrirViaje({ onCerrar, onCreado }: { onCerrar: () => void; on
             ))}
           </select>
         </label>
-        <Input label="Cliente" value={cliente} onChange={(e) => setCliente(e.target.value)} required />
-        <Input label="Origen" value={origen} onChange={(e) => setOrigen(e.target.value)} required />
-        <Input label="Destino" value={destino} onChange={(e) => setDestino(e.target.value)} required />
-        <Input label="Manifiesto" value={manifiesto} onChange={(e) => setManifiesto(e.target.value)} />
+        <Input label="Cliente" value={cliente} onChange={(e) => setCliente(e.target.value)} maxLength={150} required />
+        <Input label="Origen" value={origen} onChange={(e) => setOrigen(e.target.value)} maxLength={100} required />
+        <Input label="Destino" value={destino} onChange={(e) => setDestino(e.target.value)} maxLength={100} required />
+        <Input label="Manifiesto" value={manifiesto} onChange={(e) => setManifiesto(e.target.value)} maxLength={50} />
         <MoneyInput label="Flete" value={flete} onChange={setFlete} />
         <Input label="Fecha de inicio" type="date" value={fechaInicio} onChange={(e) => setFechaInicio(e.target.value)} required />
       </div>
@@ -624,7 +624,12 @@ function DetalleViaje({ viajeId, puedeEscribir, esAdministrador, onVolver, onCar
             isLoading={reabrir.isPending}
             onClick={() => {
               const motivo = window.prompt('Motivo de la reapertura:');
-              if (motivo && motivo.trim()) reabrir.mutate(motivo.trim());
+              if (!motivo || !motivo.trim()) return;
+              if (motivo.trim().length > 200) {
+                window.alert('El motivo no puede exceder 200 caracteres.');
+                return;
+              }
+              reabrir.mutate(motivo.trim());
             }}
           >
             Reabrir viaje
@@ -743,7 +748,7 @@ function FormularioTraslado({ viajeId, onCreado }: { viajeId: number; onCreado: 
             ))}
           </select>
         </label>
-        <Input label="Nota" value={nota} onChange={(e) => setNota(e.target.value)} />
+        <Input label="Nota" value={nota} onChange={(e) => setNota(e.target.value)} maxLength={200} />
       </div>
       <div className="flex justify-end">
         <Button size="sm" isLoading={mutacion.isPending} disabled={valor <= 0} onClick={() => mutacion.mutate()}>

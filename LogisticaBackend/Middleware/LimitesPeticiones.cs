@@ -24,7 +24,14 @@ public class LimitePeticionesOptions
     /// <summary>Subidas de la foto de perfil por usuario: cada una decodifica una imagen.</summary>
     public int FotoPorUsuario { get; set; } = 10;
 
-    /// <summary>Peticiones totales por usuario autenticado o por IP.</summary>
+    /// <summary>Cambios sobre la propia cuenta por usuario: cambiar la contraseña, configurar o verificar 2FA y
+    /// regenerar los códigos de recuperación. Cada intento pide un secreto, así que se limita como el login.</summary>
+    public int CuentaPorUsuario { get; set; } = 5;
+
+    /// <summary>Descargas pesadas por usuario: expediente (PDF y JSON) y consolidado en Excel.</summary>
+    public int ExportacionPorUsuario { get; set; } = 10;
+
+    /// <summary>Peticiones totales por usuario autenticado o por IP. También acota las búsquedas y los listados.</summary>
     public int GlobalPorCliente { get; set; } = 120;
 
     public TimeSpan Ventana { get; set; } = TimeSpan.FromMinutes(1);
@@ -68,12 +75,14 @@ public static class LimitesPeticiones
     public const string PoliticaLogin = "login";
     public const string PoliticaOcr = "ocr";
     public const string PoliticaFoto = "foto";
+    public const string PoliticaCuenta = "cuenta";
+    public const string PoliticaExportacion = "exportacion";
 
     public static IServiceCollection AddLimitesPeticiones(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<LimitePeticionesOptions>()
             .Bind(configuration.GetSection(LimitePeticionesOptions.SectionName))
-            .Validate(o => o.LoginPorIp > 0 && o.LoginPorUsuario > 0 && o.OcrPorUsuario > 0 && o.FotoPorUsuario > 0 && o.GlobalPorCliente > 0,
+            .Validate(o => o.LoginPorIp > 0 && o.LoginPorUsuario > 0 && o.OcrPorUsuario > 0 && o.FotoPorUsuario > 0 && o.CuentaPorUsuario > 0 && o.ExportacionPorUsuario > 0 && o.GlobalPorCliente > 0,
                 "LimitePeticiones: todos los límites deben ser mayores que cero.")
             .ValidateOnStart();
         services.AddSingleton<LimitadorLoginPorUsuario>();
@@ -96,6 +105,12 @@ public static class LimitesPeticiones
 
             opciones.AddPolicy(PoliticaFoto, http =>
                 RateLimitPartition.GetFixedWindowLimiter(ClaveCliente(http), _ => Ventana(l.FotoPorUsuario, l.Ventana)));
+
+            opciones.AddPolicy(PoliticaCuenta, http =>
+                RateLimitPartition.GetFixedWindowLimiter(ClaveCliente(http), _ => Ventana(l.CuentaPorUsuario, l.Ventana)));
+
+            opciones.AddPolicy(PoliticaExportacion, http =>
+                RateLimitPartition.GetFixedWindowLimiter(ClaveCliente(http), _ => Ventana(l.ExportacionPorUsuario, l.Ventana)));
 
             opciones.OnRejected = async (ctx, token) =>
             {

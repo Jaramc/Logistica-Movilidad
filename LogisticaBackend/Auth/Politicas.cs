@@ -12,6 +12,10 @@ public static class Politicas
     /// Solo para: me, logout, cambiar-password, 2fa/configurar, 2fa/verificar.</summary>
     public const string SesionIniciada = nameof(SesionIniciada);
 
+    /// <summary>Sesión completa sin importar el rol: lo que cada persona hace sobre su propia cuenta
+    /// (p. ej. regenerar sus códigos de recuperación). Es la misma regla de la FallbackPolicy, pero explícita.</summary>
+    public const string SesionCompletaCualquierRol = nameof(SesionCompletaCualquierRol);
+
     public const string PuedeLeer = nameof(PuedeLeer);
     public const string PuedeRevisar = nameof(PuedeRevisar);
     public const string SoloAdministrador = nameof(SoloAdministrador);
@@ -28,6 +32,7 @@ public static class Politicas
         opciones.DefaultPolicy = opciones.FallbackPolicy;
 
         opciones.AddPolicy(SesionIniciada, p => p.RequireAuthenticatedUser());
+        opciones.AddPolicy(SesionCompletaCualquierRol, p => p.SesionCompleta());
 
         opciones.AddPolicy(PuedeLeer, p => p.SesionCompleta()
             .RequireRole(Roles.Administrador, Roles.Revisor, Roles.Consulta));

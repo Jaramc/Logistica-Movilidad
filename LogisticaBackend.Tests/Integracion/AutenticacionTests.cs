@@ -83,6 +83,42 @@ public class AutenticacionTests
     }
 
     [Fact]
+    public async Task LimiteDeCambiosDeCuenta_CambiarPasswordResponde429AlSexto()
+    {
+        var fabrica = Fabricas.ConLimitesDeCuentaYExportacion(_postgres);
+        var (cliente, _) = await Sembrador.SesionAsync(fabrica, Roles.Consulta);
+        using (cliente)
+        {
+            var codigos = new List<HttpStatusCode>();
+            for (var i = 0; i < 6; i++)
+            {
+                var r = await cliente.PostAsync("/api/auth/cambiar-password",
+                    new { passwordActual = $"no-es-la-actual-{i}", passwordNueva = "OtraClave-Segura-2026!" });
+                codigos.Add(r.StatusCode);
+            }
+            codigos.Take(5).ShouldAllBe(c => c != HttpStatusCode.TooManyRequests);
+            codigos[5].ShouldBe(HttpStatusCode.TooManyRequests);
+        }
+    }
+
+    [Fact]
+    public async Task LimiteDeExportaciones_ExpedienteResponde429AlOnceavo()
+    {
+        var fabrica = Fabricas.ConLimitesDeCuentaYExportacion(_postgres);
+        var (cliente, _) = await Sembrador.SesionAsync(fabrica, Roles.Consulta);
+        using (cliente)
+        {
+            var codigos = new List<HttpStatusCode>();
+            for (var i = 0; i < 11; i++)
+            {
+                codigos.Add((await cliente.GetAsync("/api/viajes/999999/expediente.json")).StatusCode);
+            }
+            codigos.Take(10).ShouldAllBe(c => c != HttpStatusCode.TooManyRequests);
+            codigos[10].ShouldBe(HttpStatusCode.TooManyRequests);
+        }
+    }
+
+    [Fact]
     public async Task CodigoTotpYaUsado_EsRechazado()
     {
         var usuario = await Sembrador.CrearUsuarioAsync(_fabrica, Roles.Consulta);

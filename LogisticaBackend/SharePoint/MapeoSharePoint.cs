@@ -119,7 +119,7 @@ public static class MapeoSharePoint
     /// <summary>Texto sin caracteres de control ni espacios en los extremos; null si está vacío.</summary>
     public static string? Texto(IReadOnlyDictionary<string, object?> campos, string nombre) =>
         campos.TryGetValue(nombre, out var v) && v is not null && Convert.ToString(v, CultureInfo.InvariantCulture) is { } s
-            && QuitarControles(s).Trim() is { Length: > 0 } t ? t : null;
+            && TextoVisible.Recortar(QuitarControles(s)) is { Length: > 0 } t ? t : null; // también los invisibles (H28)
 
     /// <summary>
     /// Quita los caracteres de control (un NUL, un escape…) salvo la tabulación y los saltos de línea.

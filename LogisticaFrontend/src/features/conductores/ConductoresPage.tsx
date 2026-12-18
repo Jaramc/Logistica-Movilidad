@@ -147,6 +147,7 @@ export function ConductoresPage() {
                     <input
                       value={nombreEdicion}
                       onChange={(e) => setNombreEdicion(e.target.value)}
+                      maxLength={150}
                       className="campo px-2 py-1 text-sm w-full"
                     />
                   ) : (
@@ -299,6 +300,7 @@ function DialogoCuentaMicrosoft({ conductor, onCerrar, onGuardado }: { conductor
         <Input
           label="Id de objeto (Entra ID)"
           value={entraObjectId}
+          maxLength={36}
           onChange={(e) => setEntraObjectId(e.target.value)}
           placeholder="00000000-0000-0000-0000-000000000000"
           helperText="Está en el perfil del usuario en el centro de administración de Entra."

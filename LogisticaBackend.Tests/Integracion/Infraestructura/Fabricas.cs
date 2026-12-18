@@ -22,6 +22,15 @@ public static class Fabricas
             ["LimitePeticiones:LoginPorUsuario"] = "5",
         }));
 
+    /// <summary>Límites de producción para la cuenta y las exportaciones, con el login holgado: así iniciar
+    /// sesión no compite con la prueba del 429 de login.</summary>
+    public static FabricaApi ConLimitesDeCuentaYExportacion(PostgresFixture postgres) =>
+        Cache.GetOrAdd("limites-cuenta", _ => Crear(postgres, "logistica_limites_cuenta", new()
+        {
+            ["LimitePeticiones:CuentaPorUsuario"] = "5",
+            ["LimitePeticiones:ExportacionPorUsuario"] = "10",
+        }));
+
     /// <summary>Base y falso de SharePoint propios para las pruebas de sincronización (bloques 5 a 9).</summary>
     public static FabricaApi SharePoint(PostgresFixture postgres) =>
         Cache.GetOrAdd("sharepoint", _ => Crear(postgres, "logistica_sharepoint"));

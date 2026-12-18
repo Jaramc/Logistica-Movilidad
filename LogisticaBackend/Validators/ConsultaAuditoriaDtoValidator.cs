@@ -7,7 +7,9 @@ public class ConsultaAuditoriaDtoValidator : AbstractValidator<ConsultaAuditoria
 {
     public ConsultaAuditoriaDtoValidator()
     {
-        RuleFor(x => x.Pagina).GreaterThanOrEqualTo(1).WithMessage("La página debe ser 1 o mayor.");
+        RuleFor(x => x.Pagina).PaginaValida();
+        RuleFor(x => x.Desde).FechaDeFiltro();
+        RuleFor(x => x.Hasta).FechaDeFiltro();
         RuleFor(x => x.Tamano).InclusiveBetween(1, 100).WithMessage("El tamaño de página debe estar entre 1 y 100.");
         RuleFor(x => x.Accion).MaximumLength(50).WithMessage("La acción no puede exceder 50 caracteres.");
         RuleFor(x => x.Entidad).MaximumLength(50).WithMessage("La entidad no puede exceder 50 caracteres.");

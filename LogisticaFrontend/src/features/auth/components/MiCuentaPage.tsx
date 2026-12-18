@@ -3,6 +3,7 @@ import { ApiError } from '../../../api/types';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
+import { PasswordInput } from '../../../components/ui/PasswordInput';
 import { regenerarCodigos } from '../authApi';
 import { useSesion } from '../sesionContext';
 import { CodigosRecuperacionLista } from './CodigosRecuperacionLista';
@@ -77,7 +78,7 @@ export function MiCuentaPage() {
               </label>
             </fieldset>
             {metodo === 'password' ? (
-              <Input key="password" label="Contraseña" type="password" autoComplete="current-password" value={valor}
+              <PasswordInput key="password" label="Contraseña" autoComplete="current-password" value={valor}
                 onChange={(e) => setValor(e.target.value)} maxLength={128} required />
             ) : (
               <Input key="codigo" label="Código de 6 dígitos" inputMode="numeric" autoComplete="one-time-code" value={valor}
