@@ -52,13 +52,15 @@ for (const reducido of [false, true]) {
   });
 }
 
-test('con el teclado, el foco se ve en el menú, los botones y los campos', async ({ page }) => {
+test('con el teclado, el foco se ve en el menú, los botones y los campos', async ({ page, browserName }) => {
+  // En Safari (WebKit), Tab solo pasa por los campos; Opción+Tab recorre también botones y enlaces.
+  const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Viajes' })).toBeVisible();
   const invisibles: string[] = [];
   const vistos = new Set<string>();
   for (let i = 0; i < 25; i++) {
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(tab);
     await page.waitForTimeout(220); // el borde de los campos cambia con una transición
     const foco = await page.evaluate(() => {
       const e = document.activeElement!;
