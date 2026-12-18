@@ -41,6 +41,9 @@ export function SesionProvider({ children }: { children: ReactNode }) {
   const cerrarSesion = useCallback(async () => {
     try {
       await cerrarSesionApi();
+    } catch {
+      // Sin conexión o la página se fue mientras salía (WebKit rechaza las peticiones abortadas): la
+      // pantalla vuelve igual al inicio de sesión y nunca queda una promesa rechazada sin manejar.
     } finally {
       // No se usa clear(): desconectaría el observador de la sesión y la pantalla no cambiaría.
       queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== CLAVE_SESION[0] });

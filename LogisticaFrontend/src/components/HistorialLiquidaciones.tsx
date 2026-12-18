@@ -30,7 +30,7 @@ export const HistorialLiquidaciones: React.FC<{ puedeDescargar?: boolean }> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-6 border-b border-slate-200 mb-8 gap-4">
         <div>
           <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Historial de Liquidaciones</h2>
-          <p className="text-texto-suave text-sm mt-1">Registros aprobados y persistidos en PostgreSQL.</p>
+          <p className="text-texto-suave text-sm mt-1">Viajes aprobados, con su total de gastos y su saldo.</p>
         </div>
 
         {/* Acciones del encabezado: Refrescar y Descargar Consolidado Excel */}
@@ -52,7 +52,7 @@ export const HistorialLiquidaciones: React.FC<{ puedeDescargar?: boolean }> = ({
 
       {error && (
         <Alert variant="warning" title="Aviso de Conexión" className="mb-6">
-          No se pudo consultar el historial en PostgreSQL. Asegúrate de que el backend esté en ejecución con la base de datos conectada.
+          No se pudo consultar el historial. Intente de nuevo en un momento.
         </Alert>
       )}
 

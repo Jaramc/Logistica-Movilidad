@@ -15,8 +15,8 @@ describe('fileValidation.ts - Validación Segura de Archivos y Magic Bytes', () 
 
   it('formatea tamaños de archivos en bytes, KB, MB', () => {
     expect(formatearTamanoArchivo(0)).toBe('0 B');
-    expect(formatearTamanoArchivo(1024)).toBe('1.0 KB');
-    expect(formatearTamanoArchivo(5 * 1024 * 1024)).toBe('5.0 MB');
+    expect(formatearTamanoArchivo(1024)).toBe('1,0 KB');
+    expect(formatearTamanoArchivo(5 * 1024 * 1024)).toBe('5,0 MB');
   });
 
   it('rechaza archivos nulos o vacíos', async () => {

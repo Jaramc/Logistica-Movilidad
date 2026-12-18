@@ -135,6 +135,11 @@
     border-color: var(--color-marca);
     box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-marca) 22%, transparent);
   }
+  /* Safari dibuja el select nativo sin box-shadow: con el teclado, el foco se marca con un contorno. */
+  &:is(select):focus-visible {
+    outline: 2px solid var(--color-marca);
+    outline-offset: 1px;
+  }
 }
 
 /* Botón de solo texto: "Cerrar" de los paneles. */

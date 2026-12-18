@@ -394,7 +394,7 @@ export default function ProcesadorLiquidaciones({ viajeId, planillaBorradorId, o
       {/* Alertas de Estado del Servidor */}
       {guardadoExitoso && estado === 'guardado' && (
         <Alert variant="success" title="Liquidación Guardada y Aprobada" className="mb-6">
-          La planilla de viaje fue validada y persistida exitosamente en PostgreSQL.
+          La planilla del viaje quedó validada y guardada.
         </Alert>
       )}
 

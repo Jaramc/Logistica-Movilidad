@@ -165,8 +165,8 @@ export async function apiClient<T>(endpoint: string, options: FetchOptions = {})
 
     // Error de red (servidor apagado, conexión caída)
     const mensajeOffline = !navigator.onLine 
-      ? 'No hay conexión a internet. Verifica tu red.' 
-      : 'No se pudo conectar con el servidor. Verifica que el backend esté en ejecución.';
+      ? 'No hay conexión a internet. Revise su red e intente de nuevo.'
+      : 'No se pudo conectar con el servidor. Intente de nuevo en un momento.';
 
     throw new ApiError({
       status: 0,
