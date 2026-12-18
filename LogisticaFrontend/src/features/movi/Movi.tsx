@@ -235,7 +235,7 @@ export function Movi() {
                     }
                   }}
                   placeholder="Escriba su pregunta…"
-                  className="campo min-h-[2.75rem] flex-1 resize-none"
+                  className="campo min-h-[2.75rem] flex-1 resize-none px-3 py-2 text-sm"
                 />
                 <Button type="submit" aria-label="Enviar mensaje" disabled={esperando || texto.trim() === ''}>
                   <Send className="h-4 w-4" aria-hidden="true" />
