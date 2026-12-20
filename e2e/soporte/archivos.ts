@@ -41,7 +41,7 @@ export function pdfConJavaScript(): Buffer {
 
 /** Firma de JPEG y relleno hasta los megabytes pedidos. */
 export function jpegDe(megabytes: number): Buffer {
-  const b = Buffer.alloc(megabytes * 1024 * 1024, 0x20);
+  const b = Buffer.alloc(Math.round(megabytes * 1024 * 1024), 0x20);
   b.set([0xff, 0xd8, 0xff, 0xe0]);
   return b;
 }

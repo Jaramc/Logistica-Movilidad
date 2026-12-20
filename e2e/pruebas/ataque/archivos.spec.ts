@@ -194,9 +194,11 @@ test('H29 · la planilla que no es una imagen o un PDF sano se rechaza antes de 
   expect(estados).toEqual({ 'PDF con JavaScript': 415, 'JPEG truncado': 415, 'HTML con firma de JPEG': 415, 'tres bytes': 415 });
 });
 
-test('H30 · una planilla de 20 MB responde 413 y dice el tamaño máximo', { tag: '@api' }, async ({ api, usuario }) => {
+test('H30 · una planilla de más de 10 MB responde 413 y dice el tamaño máximo', { tag: '@api' }, async ({ api, usuario }) => {
   const admin = await sesionApi(new Guardias(), usuario('administrador'), api);
-  const r = await extraer(admin, jpg(jpegDe(20)));
+  // Apenas por encima del límite (10 MB + 64 KB de cuerpo). Con 20 MB, el servidor respondía y cerraba la conexión con
+  // 10 MB sin leer, y a veces el cliente quedaba colgado hasta el timeout. Con un sobrante pequeño no hay esa carrera.
+  const r = await extraer(admin, jpg(jpegDe(10.125)));
   const [estado, texto] = [r.status(), await r.text()];
   await admin.cerrar();
   test.fail(marcarHallazgo, 'H30: responde 400 "Uno o más campos no tienen el formato esperado".');
