@@ -8,7 +8,7 @@
 #
 # Genera al azar las contraseñas de PostgreSQL (postgres, logistica_owner, logistica_app). Los demás quedan
 # vacíos para que usted los llene: azure_api_key, sharepoint.pfx, sharepoint_pfx_password,
-# admin_inicial_password y, si se usa Movi, gemini_api_key (docs/despliegue.md).
+# admin_inicial_password y, si se usa Movi, claude_api_key (o gemini_api_key) (docs/despliegue.md).
 #
 #   --prueba  : además llena azure_api_key y admin_inicial_password con valores de prueba al azar (local).
 #   --ejemplo : escribe los valores de ejemplo de appsettings.example.json (la API debe negarse a arrancar).
@@ -71,7 +71,8 @@ case "$MODO" in
 esac
 escribir sharepoint.pfx ""
 escribir sharepoint_pfx_password ""
-escribir gemini_api_key "" # Movi (opcional): vacío = asistente no disponible
+escribir claude_api_key "" # Movi (opcional): vacío = asistente no disponible
+escribir gemini_api_key "" # Movi con Gemini (MOVI_PROVEEDOR=gemini)
 if [[ "$MODO" == prueba ]]; then
   # Frase de prueba de 12+ caracteres que pasa la lista de contraseñas prohibidas.
   escribir admin_inicial_password "Prueba-$(openssl rand -hex 12)"

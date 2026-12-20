@@ -37,7 +37,9 @@ Es un botón flotante con forma de camión que se arma como robot y abre un chat
 soportes, buscar conductores, consultar un NIT en el RUES y buscar una empresa. También prepara cuatro acciones: crear un
 viaje, aprobarlo, aceptar un soporte y registrar un pago.
 
-- **Llamadas al modelo:** Gemini se llama solo desde el backend; la clave nunca llega al navegador y la CSP no cambió.
+- **Llamadas al modelo:** el modelo se llama solo desde el backend; la clave nunca llega al navegador y la CSP no cambió.
+  Esa noche era Gemini; el 19/12 se cambió a **Claude Haiku 5.5** con límites de consumo (ver [docs/movi.md](movi.md),
+  "Consumo de tokens"). Gemini sigue disponible con `MOVI_PROVEEDOR=gemini`.
   Sin clave, Movi dice "no disponible" y el resto del panel funciona igual.
 - **Consultas:** usan las mismas acciones de la API con los permisos de quien escribe. Un usuario de Consulta no puede
   preparar acciones.
@@ -50,7 +52,7 @@ viaje, aprobarlo, aceptar un soporte y registrar un pago.
 - **RUES:** el conjunto `c82u-588k` de datos.gov.co (Confecámaras), solo personas jurídicas, con caché de 24 horas. El
   detalle está en [docs/movi.md](movi.md).
 
-**Importante:** Movi se probó con un modelo simulado (pruebas unitarias, de integración y E2E), **nunca contra Gemini
+**Importante:** Movi se probó con un modelo simulado (pruebas unitarias, de integración y E2E), **nunca contra Claude
 real**, porque no hay clave en este equipo. Pruébelo por la mañana con la clave antes de la reunión (ver "Qué hay que
 configurar"). Si algo falla, no lo muestre: el panel no depende de Movi.
 
@@ -106,11 +108,14 @@ Movi trae sus propias protecciones (ver el bloque 4) y no abrió hallazgos nuevo
 
 1. **Respaldos, antes que nada.** Siguen sin configurarse. Mientras no estén, `./actualizar.sh` avisa y pide escribir
    `SI` para seguir sin respaldo. La guía está en [docs/despliegue.md §9](despliegue.md).
-2. **Clave de Gemini, para que Movi funcione.** Sin ella, todo lo demás funciona y Movi dice "no disponible".
-   - **En el servidor:** `sudo ./poner-secreto.sh gemini_api_key`. Pide la clave sin mostrarla.
-   - **En local:** `dotnet user-secrets set Gemini:ApiKey "<clave>" --project LogisticaBackend`.
-   - **Opcional, el modelo:** `GEMINI_MODELO` en el `.env` del servidor. Por defecto es `gemini-3.5-flash`;
-     `gemini-3.8-flash` es más nuevo.
+2. **Clave de la API de Claude, para que Movi funcione.** Sin ella, todo lo demás funciona y Movi dice "no
+   disponible". La clave se crea en platform.claude.com (una cuenta aparte de claude.ai) y funciona con saldo
+   prepagado: lo que cargue es el tope de lo que Movi puede gastar.
+   - **En el servidor:** `sudo ./poner-secreto.sh claude_api_key`. Pide la clave sin mostrarla. Si no va a usar Movi,
+     cree el archivo vacío con `sudo ./poner-secreto.sh claude_api_key --vaciar`: el servidor lo necesita igual.
+   - **En local:** `dotnet user-secrets set Claude:ApiKey "<clave>" --project LogisticaBackend`.
+   - **Opcional:** en el `.env` del servidor, `MOVI_CUPO_DIARIO_POR_USUARIO` (50) y `MOVI_CUPO_DIARIO_TOTAL` (500)
+     cambian los cupos de preguntas por día, y `CLAUDE_MODELO` cambia el modelo (por defecto `claude-haiku-5-5`).
 3. **Saludo de fiestas.** No hay que configurar nada: sale del 1 de diciembre al 6 de enero. Para cambiar las fechas,
    ponga `VITE_FESTEJO_DESDE=MM-DD` y `VITE_FESTEJO_HASTA=MM-DD` en `LogisticaFrontend/.env.production` antes de
    construir. Con `VITE_FESTEJO_DESDE=apagado` se desactiva.
@@ -125,12 +130,23 @@ de empezar. Si no, le pedirá escribir `SI`.
 ssh <usuario>@<servidor>
 ```
 
+Primero se trae el código, porque el `poner-secreto.sh` nuevo es el que conoce `claude_api_key`, y el secreto tiene que
+existir antes de `actualizar.sh`.
+
 ```bash
-cd /opt/logistica/infra/produccion
+cd /opt/logistica
 ```
 
 ```bash
-sudo ./poner-secreto.sh gemini_api_key
+git pull --ff-only
+```
+
+```bash
+cd infra/produccion
+```
+
+```bash
+sudo ./poner-secreto.sh claude_api_key
 ```
 
 ```bash

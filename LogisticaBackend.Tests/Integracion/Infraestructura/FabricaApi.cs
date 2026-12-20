@@ -51,6 +51,8 @@ public class FabricaApi : WebApplicationFactory<Program>
             ["LimitePeticiones:CuentaPorUsuario"] = "10000",
             ["LimitePeticiones:ExportacionPorUsuario"] = "10000",
             ["LimitePeticiones:MoviPorUsuario"] = "10000",
+            ["Movi:CupoDiarioPorUsuario"] = "0",
+            ["Movi:CupoDiarioTotal"] = "0",
             ["LimitePeticiones:GlobalPorCliente"] = "100000",
             // Almacén de fotos en una carpeta temporal propia de cada fábrica.
             // El worker de SharePoint no corre solo: las pruebas ejecutan el ciclo a mano sobre el falso.
@@ -83,7 +85,7 @@ public class FabricaApi : WebApplicationFactory<Program>
             servicios.AddSingleton<LogisticaBackend.Services.LecturaSoportes.ILectorDocumentosAzure>(AzureSoportes);
             servicios.ConfigureDbContext<AppDbContext>(o => o.AddInterceptors(BarreraBloqueo));
             servicios.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider>(Logs);
-            // Movi: nunca Gemini en las pruebas. Cada prueba fija el guion del modelo.
+            // Movi: nunca Claude ni Gemini en las pruebas. Cada prueba fija el guion del modelo.
             servicios.RemoveAll<LogisticaBackend.Services.Movi.IModeloMovi>();
             servicios.AddSingleton<LogisticaBackend.Services.Movi.IModeloMovi>(Movi);
         });

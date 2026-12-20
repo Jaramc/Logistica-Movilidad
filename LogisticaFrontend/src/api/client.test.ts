@@ -86,7 +86,29 @@ describe('client.ts - Cliente HTTP Unificado y Manejo RFC 7807', () => {
     } catch (err: any) {
       expect(err.status).toBe(429);
       expect(err.retryAfterSeconds).toBe(45);
-      expect(err.getMensajeUsuario()).toContain('espera 45 segundos');
+      expect(err.getMensajeUsuario()).toContain('Espere 45 segundos');
+    }
+  });
+
+  it('un 429 sin Retry-After (un cupo, como el diario de Movi) muestra la explicación del servidor', async () => {
+    expect.assertions(2);
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 429,
+      statusText: 'Too Many Requests',
+      headers: new Headers({ 'content-type': 'application/problem+json' }),
+      json: async () => ({
+        status: 429,
+        title: 'Movi llegó a su límite de hoy',
+        detail: 'Ya hizo todas las preguntas a Movi que se permiten por día.',
+      }),
+    });
+
+    try {
+      await apiClient('/api/movi/mensajes', { method: 'POST', body: {} });
+    } catch (err: any) {
+      expect(err.status).toBe(429);
+      expect(err.getMensajeUsuario()).toBe('Ya hizo todas las preguntas a Movi que se permiten por día.');
     }
   });
 

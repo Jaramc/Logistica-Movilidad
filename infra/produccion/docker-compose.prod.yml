@@ -74,7 +74,11 @@ services:
       AzureDocumentIntelligence__Endpoint: ${AZURE_ENDPOINT:?Defina AZURE_ENDPOINT en .env}
       AzureDocumentIntelligence__ModelId: ${AZURE_MODEL_ID:-planillas-gastos-v1}
       Empresa__Nit: ${EMPRESA_NIT:?Defina EMPRESA_NIT en .env}
-      # Movi: la clave va en el secreto gemini_api_key; aquí solo el modelo.
+      # Movi: las claves van en los secretos claude_api_key y gemini_api_key; aquí solo el modelo y los cupos.
+      Movi__Proveedor: ${MOVI_PROVEEDOR:-claude}
+      Movi__CupoDiarioPorUsuario: ${MOVI_CUPO_DIARIO_POR_USUARIO:-50}
+      Movi__CupoDiarioTotal: ${MOVI_CUPO_DIARIO_TOTAL:-500}
+      Claude__Modelo: ${CLAUDE_MODELO:-claude-haiku-5-5}
       Gemini__Modelo: ${GEMINI_MODELO:-gemini-3.5-flash}
       Seguridad__Emisor2fa: ${EMISOR_2FA:-Logistica LM}
       Seguridad__DiasRecordarEquipo: ${DIAS_RECORDAR_EQUIPO:-30}
@@ -101,6 +105,7 @@ services:
       - sharepoint_pfx
       - sharepoint_pfx_password
       - admin_inicial_password
+      - claude_api_key
       - gemini_api_key
     volumes:
       - almacen:/var/lib/logistica/almacen
@@ -223,5 +228,7 @@ secrets:
   admin_inicial_password:
     file: ${SECRETOS_DIR:-/etc/logistica/secretos}/admin_inicial_password
   # Movi (opcional): vacío = el asistente se muestra "no disponible" y el resto del panel sigue igual.
+  claude_api_key:
+    file: ${SECRETOS_DIR:-/etc/logistica/secretos}/claude_api_key
   gemini_api_key:
     file: ${SECRETOS_DIR:-/etc/logistica/secretos}/gemini_api_key
