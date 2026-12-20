@@ -161,7 +161,7 @@ builder.Services.AddHealthChecks()
 
 // 9. Límite de peticiones: login por IP y por usuario, OCR por usuario y global (Microsoft.AspNetCore.RateLimiting).
 builder.Services.AddLimitesPeticiones(builder.Configuration);
-// Movi: asistente con Gemini (solo desde el backend). Sin Gemini:ApiKey queda "no disponible".
+// Movi: asistente con Claude (o Gemini con Movi:Proveedor), solo desde el backend. Sin clave queda "no disponible".
 builder.Services.AddMovi(builder.Configuration);
 
 // 9b. IP real detrás de Caddy. Solo se confía en el proxy local (loopback) y en los proxies
