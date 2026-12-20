@@ -211,12 +211,16 @@ La clave de Azure se pide sin mostrarse:
 sudo ./poner-secreto.sh azure_api_key
 ```
 
-Movi, el asistente del panel, es opcional. Si se va a usar, ponga la clave de Gemini (Google AI Studio) del mismo modo; si se deja
-vacía, Movi se muestra "no disponible" y el resto del panel funciona igual:
+Movi, el asistente del panel, es opcional. Si se va a usar, ponga la clave de la API de Claude (se crea en platform.claude.com,
+una cuenta aparte de claude.ai) del mismo modo; si se deja vacía, Movi se muestra "no disponible" y el resto del panel funciona
+igual:
 
 ```bash
-sudo ./poner-secreto.sh gemini_api_key
+sudo ./poner-secreto.sh claude_api_key
 ```
+
+La cuenta de la API de Claude funciona con saldo prepagado: lo que cargue es el tope de lo que Movi puede gastar. Para usar
+Gemini en su lugar, ponga `MOVI_PROVEEDOR=gemini` en `.env` y la clave en `gemini_api_key`.
 
 Para la contraseña del primer administrador, deje que el script la genere:
 
@@ -404,6 +408,10 @@ cd /opt/logistica/infra/produccion
 ./actualizar.sh                  # la última de main
 ./actualizar.sh <tag o commit>   # una versión específica
 ```
+
+Si la versión nueva agrega un secreto (por ejemplo `claude_api_key`, de Movi), primero traiga el código con
+`git -C /opt/logistica pull --ff-only` y cree el secreto con `sudo ./poner-secreto.sh <nombre>` (o `--vaciar` si no lo
+usa): el compose no arranca si falta el archivo.
 
 El script revisa primero el `.env` con `verificar-env.sh` y se detiene si falta algo. Después hace, en orden:
 
