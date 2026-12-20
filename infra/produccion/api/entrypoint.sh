@@ -38,6 +38,9 @@ pfx_clave="$(leer sharepoint_pfx_password)"
 unset pfx_clave
 
 # Movi (opcional): sin clave el asistente queda "no disponible".
+claude="$(leer claude_api_key)"
+[[ -n "$claude" ]] && export Claude__ApiKey="$claude"
+unset claude
 gemini="$(leer gemini_api_key)"
 [[ -n "$gemini" ]] && export Gemini__ApiKey="$gemini"
 unset gemini
