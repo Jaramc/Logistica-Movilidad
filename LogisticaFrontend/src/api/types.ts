@@ -51,8 +51,11 @@ export class ApiError extends Error {
       return 'El formato de archivo no es compatible. Por favor sube un documento PDF, JPG o PNG legítimo.';
     }
     if (this.status === 429) {
-      const espera = this.retryAfterSeconds ? ` Por favor espera ${this.retryAfterSeconds} segundos.` : '';
-      return `Demasiadas solicitudes simultáneas.${espera}`;
+      // Con Retry-After es el límite por minuto; sin él, un cupo (p. ej. el diario de Movi) que trae su explicación.
+      if (this.retryAfterSeconds) {
+        return `Demasiadas solicitudes seguidas. Espere ${this.retryAfterSeconds} segundos e intente de nuevo.`;
+      }
+      return this.detail || 'Demasiadas solicitudes seguidas. Intente de nuevo en un momento.';
     }
     if (this.status === 503) {
       return this.detail || 'El servicio de base de datos no está disponible en este momento. La extracción OCR sigue operativa.';
