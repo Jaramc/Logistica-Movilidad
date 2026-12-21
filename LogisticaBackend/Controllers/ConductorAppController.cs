@@ -481,7 +481,7 @@ public class ConductorAppController : ControllerBase
         },
         s.Estado == EstadoSoporte.Rechazado ? s.MotivoRechazo : s.EditadoTrasAprobacion ? TextosConductor.AvisoEdicionTrasAprobacion : null,
         TextosConductor.ProveedorLeido(s), s.RecibidoEn,
-        s.Origen == OrigenSoporte.CargadoPorOficina ? "Oficina" : s.SpItemId is null ? "App" : "SharePoint");
+        SoportesController.CanalDe(s));
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = false };
 
