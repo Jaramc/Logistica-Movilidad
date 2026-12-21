@@ -25,9 +25,10 @@ const httpsPreview =
     : undefined
 
 // App del conductor (/conductor/) instalable. El service worker solo controla /conductor/ y solo guarda en caché los
-// archivos de la app: el index.html (precargado) y los /assets/ que la app del conductor pide de verdad (al vuelo),
-// así nunca baja el código del panel. NUNCA guarda respuestas de /api: sin señal, la cola vive en IndexedDB.
-// El registro lo hace src/conductor/pwa.ts (sin script en línea: la CSP no lo permite).
+// archivos de la app: el index.html, los JS y CSS (menos el paquete del panel, App-*) y las fuentes woff2, precargados
+// al instalarlo para que la app abra sin señal desde la primera visita. NUNCA guarda respuestas de /api: sin señal,
+// la cola de envíos vive en IndexedDB. El registro lo hace src/conductor/pwa.ts (sin script en línea: la CSP no lo
+// permite).
 const pwaConductor = VitePWA({
   injectRegister: false,
   registerType: 'autoUpdate',
@@ -53,7 +54,8 @@ const pwaConductor = VitePWA({
     ],
   },
   workbox: {
-    globPatterns: ['index.html', 'conductor-icono-*.png'],
+    globPatterns: ['index.html', 'conductor-icono-*.png', 'assets/*.{js,css,woff2}'],
+    globIgnores: ['assets/App-*'],
     navigateFallback: '/index.html',
     navigateFallbackAllowlist: [/^\/conductor(\/|$)/],
     navigateFallbackDenylist: [/^\/api\//],
