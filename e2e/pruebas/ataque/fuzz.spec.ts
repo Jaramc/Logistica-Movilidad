@@ -36,6 +36,11 @@ const CUERPOS: Record<string, Cuerpo | null> = {
   'POST /api/viajes/{id}/alertas/{alertaId}/decidir': { decision: 'Rechazar', comentario: 'c', version: 1 },
   'POST /api/soportes/{id}/aceptar': { valorAceptado: 1_000, justificacion: 'j', version: 1, categoria: 'ACPM' },
   'POST /api/soportes/{id}/rechazar': { motivo: 'm', version: 1 },
+  'POST /api/viajes/{id}/liquidar-con-soportes': { motivo: 'm' },
+  // Multipart con archivos: lo cubren archivos.spec.ts y las pruebas de integración.
+  'POST /api/viajes/{viajeId}/soportes': null,
+  'PUT /api/soportes/{id}/carga': { tipo: 'ReciboPOS', valorDeclarado: 1_000, canal: 'WhatsApp', nota: 'n', version: 1 },
+  'POST /api/soportes/{id}/borrar': { motivo: 'm', version: 1 },
   'POST /api/Planillas/extraer': null,
   'POST /api/Planillas': {
     viajeId: 1, origen: 'CALI', destino: 'PASTO', fechaInicial: '2026-11-01', fechaFinal: '2026-11-05', flete: 1_000_000, anticipo: 0, gastos: [gasto],
