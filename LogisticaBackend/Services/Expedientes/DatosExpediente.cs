@@ -16,11 +16,15 @@ public sealed record ExpedienteDatosViaje(
 
 public sealed record ExpedienteFoto(long Id, string Sha256, string ContentType);
 
+/// <param name="SpItemId">Null si lo cargó la oficina (no tiene elemento en SharePoint).</param>
+/// <param name="Origen">AppConductor o CargadoPorOficina.</param>
+/// <param name="CanalRecepcion">Cómo le llegó a la oficina (WhatsApp, Correspondencia…); null si vino de la app.</param>
 public sealed record ExpedienteSoporte(
-    int Id, int SpItemId, string Tipo, string Categoria, string? CategoriaConductor, decimal ValorConductor, decimal? ValorLeido,
+    int Id, int? SpItemId, string Tipo, string Categoria, string? CategoriaConductor, decimal ValorConductor, decimal? ValorLeido,
     decimal ValorAceptado, string? JustificacionAceptacion, string? NombreProveedor, string? NitProveedor, string? DvProveedor,
     string? Cufe, string? NumeroFactura, DateOnly? FechaFactura, string FuenteLectura, bool EditadoDespuesDeEnviar,
-    Guid? AceptadoPor, DateTime? AceptadoEn, IReadOnlyList<ExpedienteFoto> Fotos);
+    Guid? AceptadoPor, DateTime? AceptadoEn, IReadOnlyList<ExpedienteFoto> Fotos,
+    string Origen = "AppConductor", string? CanalRecepcion = null, Guid? CargadoPor = null, DateTime? CargadoEn = null);
 
 public sealed record ExpedienteTraslado(int Id, DateOnly Fecha, decimal Valor, string Medio);
 
@@ -49,7 +53,8 @@ public sealed record DatosExpediente(
 /// <summary>JSON canónico del expediente y su SHA-256.</summary>
 public static class JsonExpediente
 {
-    public const int VersionFormato = 1;
+    /// <summary>2: cada soporte dice su origen (app u oficina), el canal y quién lo cargó.</summary>
+    public const int VersionFormato = 2;
 
     // Sin sangría, camelCase, fechas ISO 8601 y caracteres fuera de ASCII escapados (\uXXXX): los
     // mismos datos dan siempre los mismos bytes, en cualquier máquina.

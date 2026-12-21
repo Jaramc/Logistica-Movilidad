@@ -82,7 +82,9 @@ public static class PdfExpediente
             Encabezado(t, "#", "Tipo", "Categoría", "Proveedor · factura", "Fecha", "Leído", "Aceptado");
             foreach (var s in d.Soportes)
             {
-                Fila(t, s.Id.ToString(Colombia), s.Tipo, s.Categoria,
+                Fila(t, s.Id.ToString(Colombia), s.Origen == nameof(Domain.Entities.OrigenSoporte.CargadoPorOficina)
+                        ? $"{s.Tipo} (cargado por la oficina{(s.CanalRecepcion is { } canal ? " · " + Domain.Services.TextosCarga.NombreCanal(canal) : "")})"
+                        : s.Tipo, s.Categoria,
                     string.Join(" · ", new[] { s.NombreProveedor, s.NitProveedor is null ? null : $"NIT {s.NitProveedor}", s.NumeroFactura }
                         .Where(x => !string.IsNullOrWhiteSpace(x))),
                     s.FechaFactura is { } ff ? Fecha(ff) : "—", s.ValorLeido is { } l ? Pesos(l) : "—", Pesos(s.ValorAceptado));
