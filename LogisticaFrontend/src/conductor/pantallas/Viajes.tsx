@@ -191,7 +191,9 @@ export function DetalleViaje({ id }: { id: number }) {
                   <EstadoDeSoporte estado={s.estado} />
                 </div>
                 {s.proveedor && <p className="text-base text-slate-700">{s.proveedor}</p>}
-                <p className="text-sm text-slate-600">Enviado el {fechaCorta(s.recibidoEn)}</p>
+                <p className="text-sm text-slate-600">
+                  {s.canal === 'Oficina' ? `Lo cargó la oficina el ${fechaCorta(s.recibidoEn)}` : `Enviado el ${fechaCorta(s.recibidoEn)}`}
+                </p>
                 {s.estado === 'Aprobado' && s.valorAceptado !== null && s.valorAceptado !== s.valorDeclarado && (
                   <p className="mt-1 text-base font-medium text-emerald-900">Aprobado por {enPesos(s.valorAceptado)}</p>
                 )}

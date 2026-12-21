@@ -60,7 +60,8 @@ export interface Soporte {
   motivo: string | null;
   proveedor: string | null;
   recibidoEn: string;
-  canal: string;
+  /** App (lo mandó desde la app), Oficina (lo cargó la oficina) o SharePoint (la app antigua). */
+  canal: 'App' | 'Oficina' | 'SharePoint';
 }
 
 export interface ViajeDetalle extends Omit<ViajeResumen, 'soportes' | 'totalDeclarado' | 'totalAceptado'> {
