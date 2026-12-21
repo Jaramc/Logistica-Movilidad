@@ -1,6 +1,10 @@
 namespace LogisticaBackend.DTOs;
 
-public record AbrirViajeDto(int ConductorId, int VehiculoId, string Origen, string Destino, string Cliente, string? Manifiesto, decimal Flete, DateOnly FechaInicio);
+/// <param name="ModoLiquidacion">Planilla (por defecto, como siempre) o Soportes: la oficina carga los soportes y el saldo sale de ellos.</param>
+/// <param name="Anticipo">Anticipo inicial que la oficina entrega al abrir el viaje: queda como un traslado con la fecha de inicio.</param>
+/// <param name="MedioAnticipo">Medio del anticipo: Transferencia (por defecto), Efectivo o Giro.</param>
+public record AbrirViajeDto(int ConductorId, int VehiculoId, string Origen, string Destino, string Cliente, string? Manifiesto, decimal Flete, DateOnly FechaInicio,
+    string? ModoLiquidacion = null, decimal? Anticipo = null, string? MedioAnticipo = null);
 
 /// <summary>Medio: "Transferencia", "Efectivo" o "Giro".</summary>
 public record RegistrarTrasladoDto(DateOnly Fecha, decimal Valor, string Medio, string? Nota);
@@ -40,8 +44,15 @@ public record ViajeDetalleDto(
     /// H04: fechas de la planilla que impiden aprobar (con las fechas a corregir) y la diferencia con la
     /// fecha de fin que puso el conductor en la app. Solo mientras el viaje no está aprobado.
     /// </summary>
-    List<string>? AvisosPlanilla = null
+    List<string>? AvisosPlanilla = null,
+    /// <summary>Panel (lo abrió la oficina) o AppConductor.</summary>
+    string CanalCreacion = "Panel",
+    /// <summary>Se puede pasar a liquidar con soportes: modo Planilla, abierto o en revisión y planilla sin revisar.</summary>
+    bool PuedeLiquidarConSoportes = false
 );
+
+/// <summary>Pasa un viaje de modo Planilla a modo Soportes. El motivo queda en la auditoría.</summary>
+public record LiquidarConSoportesDto(string? Motivo);
 
 public record AprobarViajeRespuestaDto(ViajeDetalleDto Viaje, List<string>? Advertencias);
 
