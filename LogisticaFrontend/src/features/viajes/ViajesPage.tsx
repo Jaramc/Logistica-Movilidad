@@ -366,7 +366,7 @@ function FormularioAbrirViaje({ onCerrar, onCreado }: { onCerrar: () => void; on
           <input type="radio" name="modo" value="Planilla" checked={modo === 'Planilla'} onChange={() => setModo('Planilla')} className="mt-1" />
           <span>
             <strong>Con la planilla</strong>
-            <span className="block text-xs text-texto-suave">Como hasta ahora: la oficina digita la planilla del conductor.</span>
+            <span className="block text-xs text-texto-suave">Como hasta ahora: la oficina digita la planilla en papel.</span>
           </span>
         </label>
         <label className="flex items-start gap-2 text-sm">
@@ -374,7 +374,7 @@ function FormularioAbrirViaje({ onCerrar, onCreado }: { onCerrar: () => void; on
           <span>
             <strong>Con los soportes</strong>
             <span className="block text-xs text-texto-suave">
-              La oficina carga las fotos o los PDF que mandó el conductor (WhatsApp, correo o papel) y pasan por la lectura y las alertas.
+              La oficina carga las fotos o los PDF que llegaron por WhatsApp, correo o en papel, y pasan por la lectura y las alertas.
             </span>
           </span>
         </label>
