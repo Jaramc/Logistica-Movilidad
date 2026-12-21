@@ -18,7 +18,7 @@ namespace LogisticaBackend.Auth;
 public class PasswordProhibidaValidator : IPasswordValidator<Usuario>
 {
     /// <summary>Bases de las contraseñas más usadas (en español e inglés), sin números ni símbolos.</summary>
-    private static readonly HashSet<string> Comunes = new(StringComparer.Ordinal)
+    internal static readonly HashSet<string> Comunes = new(StringComparer.Ordinal)
     {
         "password", "passw", "pass", "contrasena", "clave", "secreto", "admin", "administrador", "administrator",
         "qwerty", "qwertyuiop", "asdfgh", "asdfghjkl", "zxcvbnm", "abc", "abcd", "abcdef", "abcdefgh", "abcdefghijkl",
@@ -93,7 +93,7 @@ public class PasswordProhibidaValidator : IPasswordValidator<Usuario>
     }
 
     /// <summary>"aaaaaa", "abcabcabc", "jajajaja": una o dos letras, o un bloque corto repetido.</summary>
-    private static bool EsRepeticion(string s)
+    internal static bool EsRepeticion(string s)
     {
         if (s.Distinct().Count() <= 2) return true;
         for (var largo = 1; largo <= 4; largo++)

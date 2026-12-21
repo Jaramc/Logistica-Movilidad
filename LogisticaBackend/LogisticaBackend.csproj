@@ -40,6 +40,8 @@
   <ItemGroup>
     <!-- Liberation Sans (SIL OFL 1.1): el PDF del expediente no depende de las fuentes del sistema. -->
     <EmbeddedResource Include="Recursos/Fuentes/*.ttf" />
+    <!-- Autorización de datos de la app del conductor (borrador pendiente de revisión por la empresa). -->
+    <EmbeddedResource Include="Recursos/consentimiento-conductor.md" />
     <None Include="Recursos/Fuentes/LICENSE-LiberationFonts.txt" />
   </ItemGroup>
 
