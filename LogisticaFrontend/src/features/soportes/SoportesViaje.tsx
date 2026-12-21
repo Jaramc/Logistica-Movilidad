@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FileText, AlertTriangle, ReceiptText, Plus, Building2 } from 'lucide-react';
+import { FileText, AlertTriangle, ReceiptText, Plus, Building2, Smartphone } from 'lucide-react';
 import { ApiError } from '../../api/types';
 import { Alert } from '../../components/ui/Alert';
 import { useAvisar } from '../../components/ui/avisosContext';
@@ -18,7 +18,10 @@ import {
   borrarSoporte,
   CANALES,
   editarCarga,
+  canalDe,
   etiquetaCarga,
+  NOMBRE_CANAL_SOPORTE,
+  type CanalSoporte,
   listarSoportesViaje,
   NOMBRE_CANAL,
   NOMBRE_MARCA,
@@ -73,7 +76,7 @@ interface Props {
   aceptaCarga?: boolean;
 }
 
-type FiltroOrigen = '' | 'AppConductor' | 'CargadoPorOficina';
+type FiltroOrigen = '' | CanalSoporte;
 type Accion = { tipo: 'aceptar' | 'rechazar' | 'corregir' | 'borrar'; soporte: Soporte };
 const AVISO_HECHO: Record<Accion['tipo'], string> = {
   aceptar: 'Soporte sumado al viaje',
@@ -109,9 +112,10 @@ export function SoportesViaje({ viajeId, puedeRevisar, bloqueado, aceptaCarga = 
 
   const diferencia = data.totalPlanilla !== null ? data.totalAceptado - data.totalPlanilla : null;
   const hayDeLaOficina = data.soportes.some((s) => s.origen === 'CargadoPorOficina');
+  const canales = new Set(data.soportes.map(canalDe));
   const visibles = data.soportes.filter(
     (s) =>
-      (filtroOrigen === '' || (s.origen ?? 'AppConductor') === filtroOrigen) &&
+      (filtroOrigen === '' || canalDe(s) === filtroOrigen) &&
       (filtroCanal === '' || s.canalRecepcion === filtroCanal),
   );
   const puedeCargar = puedeRevisar && aceptaCarga && !bloqueado;
@@ -145,14 +149,17 @@ export function SoportesViaje({ viajeId, puedeRevisar, bloqueado, aceptaCarga = 
       )}
 
       <div className="flex flex-wrap items-end justify-between gap-3">
-        {(hayDeLaOficina || puedeCargar) && (
+        {(hayDeLaOficina || puedeCargar || canales.size > 1) && (
           <div className="flex flex-wrap items-end gap-3" role="search" aria-label="Filtros de soportes">
             <label className="flex flex-col text-xs font-medium text-slate-600">
               Origen
               <select aria-label="Filtrar por origen" value={filtroOrigen} onChange={(e) => setFiltroOrigen(e.target.value as FiltroOrigen)} className="mt-1 campo px-2 py-1 text-sm">
                 <option value="">Todos</option>
-                <option value="AppConductor">App del conductor</option>
-                <option value="CargadoPorOficina">Cargado por la oficina</option>
+                {(Object.keys(NOMBRE_CANAL_SOPORTE) as CanalSoporte[]).map((c) => (
+                  <option key={c} value={c}>
+                    {NOMBRE_CANAL_SOPORTE[c]}
+                  </option>
+                ))}
               </select>
             </label>
             <label className="flex flex-col text-xs font-medium text-slate-600">
@@ -241,6 +248,16 @@ export function SoportesViaje({ viajeId, puedeRevisar, bloqueado, aceptaCarga = 
                     >
                       <Building2 className="h-3 w-3" aria-hidden="true" />
                       {etiquetaCarga(s.canalRecepcion)}
+                    </p>
+                  )}
+                  {s.origen !== 'CargadoPorOficina' && (
+                    <p
+                      className={`mb-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                        canalDe(s) === 'App' ? 'bg-blue-50 text-blue-800' : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {canalDe(s) === 'App' && <Smartphone className="h-3 w-3" aria-hidden="true" />}
+                      {NOMBRE_CANAL_SOPORTE[canalDe(s)]}
                     </p>
                   )}
                   <p className="font-medium">{NOMBRE_TIPO[s.tipo]}</p>
