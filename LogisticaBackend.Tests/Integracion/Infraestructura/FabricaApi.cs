@@ -51,6 +51,7 @@ public class FabricaApi : WebApplicationFactory<Program>
             ["LimitePeticiones:CuentaPorUsuario"] = "10000",
             ["LimitePeticiones:ExportacionPorUsuario"] = "10000",
             ["LimitePeticiones:MoviPorUsuario"] = "10000",
+            ["LimitePeticiones:CargaSoportesPorUsuario"] = "10000",
             ["Movi:CupoDiarioPorUsuario"] = "0",
             ["Movi:CupoDiarioTotal"] = "0",
             ["LimitePeticiones:GlobalPorCliente"] = "100000",
@@ -59,6 +60,7 @@ public class FabricaApi : WebApplicationFactory<Program>
             ["SharePoint:Sincronizacion:Activa"] = "false",
             ["Empresa:Nit"] = "900123456",
             ["Alertas:TareaDiariaActiva"] = "false",
+            ["Lectura:WorkerActivo"] = "false",
             ["Expediente:ReintentosActivos"] = "false",
             ["Almacen:Ruta"] = Path.Combine(Path.GetTempPath(), "lm-almacen-pruebas", Guid.NewGuid().ToString("N")),
         };

@@ -44,6 +44,7 @@ public sealed class FabricaEntorno : WebApplicationFactory<Program>
         ["Almacen:Ruta"] = Path.Combine(Path.GetTempPath(), "lm-almacen-pruebas", Guid.NewGuid().ToString("N")),
         ["Expediente:ReintentosActivos"] = "false",
         ["Alertas:TareaDiariaActiva"] = "false",
+        ["Lectura:WorkerActivo"] = "false",
     });
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
