@@ -38,6 +38,9 @@ public sealed class PublicadorSharePoint(
 {
     public const int MovimientosEnPerfil = 20;
 
+    /// <summary>Soportes que cargó la oficina que se muestran en el perfil (los más recientes).</summary>
+    public const int SoportesOficinaEnPerfil = 10;
+
     /// <summary>Días después de saldado en que un viaje (y sus soportes) se sigue publicando.</summary>
     public const int DiasSaldadoPublicable = 30;
 
@@ -98,7 +101,8 @@ public sealed class PublicadorSharePoint(
             .ToListAsync(ct);
         var idsViajes = viajes.Select(v => v.Id).ToList();
         var soportes = await db.Soportes.AsNoTracking()
-            .Where(s => s.Viaje!.ConductorId == conductorId && idsViajes.Contains(s.ViajeId))
+            // Los que cargó la oficina no tienen elemento en SharePoint (van en el resumen del perfil).
+            .Where(s => s.Viaje!.ConductorId == conductorId && idsViajes.Contains(s.ViajeId) && s.SpItemId != null)
             .ToListAsync(ct);
 
         var destinos = new List<Destino>();
@@ -116,7 +120,7 @@ public sealed class PublicadorSharePoint(
         }
         foreach (var soporte in soportes)
         {
-            destinos.Add(new Destino(ListaSitio.Soportes, soporte.SpItemId, new()
+            destinos.Add(new Destino(ListaSitio.Soportes, soporte.SpItemId!.Value, new()
             {
                 [CamposSp.IdSistema] = soporte.Id,
                 [CamposSp.EstadoSistema] = soporte.Estado.ToString(),
@@ -144,13 +148,29 @@ public sealed class PublicadorSharePoint(
                 .Where(m => m.ConductorId == conductorId)
                 .OrderByDescending(m => m.Id).Take(MovimientosEnPerfil)
                 .ToListAsync(ct);
+            // Lo de la oficina no tiene elemento en SharePoint (y por la seguridad por elemento el conductor no lo
+            // vería): va aquí, marcado "Cargado por la oficina". Primero los viajes que la oficina tiene abiertos,
+            // luego los últimos soportes que cargó y después los movimientos de la cuenta.
+            var viajesOficina = await db.Viajes.AsNoTracking()
+                .Where(v => v.ConductorId == conductorId && v.CanalCreacion == CanalCreacionViaje.Panel
+                    && (v.Estado == EstadoViaje.Abierto || v.Estado == EstadoViaje.EnRevision))
+                .OrderBy(v => v.Id).Select(v => new { v.Vehiculo!.Placa, v.Origen, v.Destino, v.Estado }).ToListAsync(ct);
+            var soportesOficina = await db.Soportes.AsNoTracking()
+                .Where(s => s.Viaje!.ConductorId == conductorId && s.Origen == OrigenSoporte.CargadoPorOficina && s.BorradoEn == null)
+                .OrderByDescending(s => s.Id).Take(SoportesOficinaEnPerfil).ToListAsync(ct);
+            var viajesDeLaOficina = (await db.Viajes.AsNoTracking()
+                .Where(v => v.ConductorId == conductorId && v.CanalCreacion == CanalCreacionViaje.Panel).Select(v => v.Id).ToListAsync(ct)).ToHashSet();
+            var lineas = viajesOficina.Select(v => TextosConductor.LineaViajeOficina(v.Placa, v.Origen, v.Destino, v.Estado))
+                .Concat(soportesOficina.Select(TextosConductor.LineaSoporteOficina))
+                .Concat(movimientos.Select(m => TextosConductor.LineaMovimiento(m)
+                    + (m.ViajeId is { } v && viajesDeLaOficina.Contains(v) ? TextosConductor.MarcaViajeOficina : "")));
             // ActualizadoEn no entra en la comparación: cambia siempre.
             destinoPerfil = new Destino(ListaSitio.Perfiles, perfil.SpItemId, new()
             {
                 [CamposSp.IdSistema] = conductorId,
                 [CamposSp.SaldoActual] = saldo,
                 [CamposSp.SaldoTexto] = TextosConductor.SaldoTexto(saldo),
-                [CamposSp.UltimosMovimientos] = string.Join("\n", movimientos.Select(TextosConductor.LineaMovimiento)),
+                [CamposSp.UltimosMovimientos] = string.Join("\n", lineas),
             });
         }
 

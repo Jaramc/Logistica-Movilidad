@@ -71,7 +71,7 @@ public static class HashPerceptual
     /// <summary>Bits distintos entre dos hashes (distancia de Hamming).</summary>
     public static int Distancia(long a, long b) => BitOperations.PopCount(unchecked((ulong)(a ^ b)));
 
-    public static bool EsImagen(string contentType) => contentType is "image/jpeg" or "image/png";
+    public static bool EsImagen(string contentType) => contentType is "image/jpeg" or "image/png" or "image/webp";
 
     private static double Luma(SKColor c) => 0.299 * c.Red + 0.587 * c.Green + 0.114 * c.Blue;
 }

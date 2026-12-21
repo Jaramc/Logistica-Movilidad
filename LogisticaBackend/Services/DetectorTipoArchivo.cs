@@ -6,7 +6,7 @@ namespace LogisticaBackend.Services;
 public record TipoArchivo(string ContentType, string Extension);
 
 /// <summary>
-/// Reconoce JPEG, PNG, HEIC/HEIF y PDF por su firma binaria. La extensión y el Content-Type que
+/// Reconoce JPEG, PNG, WebP, HEIC/HEIF y PDF por su firma binaria. La extensión y el Content-Type que
 /// declare quien envía el archivo no cuentan.
 /// </summary>
 public static class DetectorTipoArchivo
@@ -14,6 +14,7 @@ public static class DetectorTipoArchivo
     public static readonly TipoArchivo Jpeg = new("image/jpeg", "jpg");
     public static readonly TipoArchivo Png = new("image/png", "png");
     public static readonly TipoArchivo Heic = new("image/heic", "heic");
+    public static readonly TipoArchivo Webp = new("image/webp", "webp");
     public static readonly TipoArchivo Pdf = new("application/pdf", "pdf");
 
     private static readonly byte[] FirmaJpeg = { 0xFF, 0xD8, 0xFF };
@@ -34,6 +35,8 @@ public static class DetectorTipoArchivo
         if (inicio.StartsWith(FirmaJpeg)) return Jpeg;
         if (inicio.StartsWith(FirmaPng)) return Png;
         if (inicio.StartsWith(FirmaPdf)) return Pdf;
+        // WebP: "RIFF" + tamaño (4 bytes) + "WEBP".
+        if (inicio.Length >= 12 && inicio[..4].SequenceEqual("RIFF"u8) && inicio.Slice(8, 4).SequenceEqual("WEBP"u8)) return Webp;
         if (inicio.Length >= 12 && inicio.Slice(4, 4).SequenceEqual("ftyp"u8)
             && MarcasHeif.Contains(Encoding.ASCII.GetString(inicio.Slice(8, 4))))
         {

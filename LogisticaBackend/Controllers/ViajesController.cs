@@ -122,6 +122,10 @@ public class ViajesController : ControllerBase
             FechaInicio = dto.FechaInicio,
             Estado = EstadoViaje.Abierto,
             CreadoPorUsuarioId = IdActual(),
+            CanalCreacion = CanalCreacionViaje.Panel,
+            // Con soportes, la oficina carga los soportes que le manden y el saldo sale de ellos (con alertas y expediente).
+            ModoLiquidacion = string.Equals(dto.ModoLiquidacion, nameof(ModoLiquidacion.Soportes), StringComparison.Ordinal)
+                ? ModoLiquidacion.Soportes : ModoLiquidacion.Planilla,
         };
         _db.Viajes.Add(viaje);
 
@@ -139,8 +143,26 @@ public class ViajesController : ControllerBase
                         ? "Este conductor ya tiene un viaje abierto o en revisión."
                         : "Este vehículo ya tiene un viaje abierto o en revisión.");
             }
+            Traslado? anticipo = null;
+            if (dto.Anticipo is { } valorAnticipo)
+            {
+                // El anticipo inicial es un traslado más: el saldo usa los traslados.
+                anticipo = new Traslado
+                {
+                    ViajeId = viaje.Id,
+                    Fecha = viaje.FechaInicio,
+                    Valor = CalculadoraLiquidacionRedondear(valorAnticipo),
+                    Medio = Enum.TryParse<MedioTraslado>(dto.MedioAnticipo, out var medio) ? medio : MedioTraslado.Transferencia,
+                    Nota = NotaAnticipoInicial,
+                    RegistradoPorUsuarioId = IdActual(),
+                    CreadoEn = _reloj.GetUtcNow().UtcDateTime,
+                };
+                _db.Traslados.Add(anticipo);
+                await _db.SaveChangesAsync(cancellationToken);
+            }
             _auditoria.Registrar(AccionesAuditoria.ViajeAbierto, true, IdActual(), "Viaje", viaje.Id.ToString(),
-                new { viaje.ConductorId, viaje.VehiculoId });
+                new { viaje.ConductorId, viaje.VehiculoId, modo = viaje.ModoLiquidacion.ToString(), canal = viaje.CanalCreacion.ToString(),
+                      anticipo = anticipo?.Valor, trasladoId = anticipo?.Id });
             await _db.SaveChangesAsync(cancellationToken);
             await transaccion.CommitAsync(cancellationToken);
         }
@@ -245,6 +267,54 @@ public class ViajesController : ControllerBase
         return Ok(new AprobarViajeRespuestaDto(detalle, advertencias.Count > 0 ? advertencias : null));
     }
 
+    public const string NotaAnticipoInicial = "Anticipo inicial al abrir el viaje (oficina)";
+
+    public const string MensajeNoSePuedeLiquidarConSoportes =
+        "Solo se puede pasar a liquidar con soportes un viaje abierto o en revisión, con planilla y sin planilla revisada.";
+
+    /// <summary>
+    /// Pasa un viaje del panel de modo Planilla a modo Soportes, para que la oficina cargue sus soportes. Solo si
+    /// está abierto o en revisión y la planilla no se ha revisado (el saldo todavía no salió de ella). Queda en la
+    /// auditoría y las alertas del viaje se evalúan en la misma transacción.
+    /// </summary>
+    [HttpPost("{id:int}/liquidar-con-soportes")]
+    [Authorize(Policy = Politicas.PuedeRevisar)]
+    [ProducesResponseType(typeof(ViajeDetalleDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> LiquidarConSoportes(int id, [FromBody] LiquidarConSoportesDto dto, CancellationToken cancellationToken)
+    {
+        IActionResult? problema = null;
+        await _alertas.EnTransaccionAsync(id, async () =>
+        {
+            var viaje = await _db.Viajes.Include(v => v.Planilla).FirstOrDefaultAsync(v => v.Id == id, cancellationToken);
+            if (viaje is null)
+            {
+                problema = NoEncontradoViaje();
+                return false;
+            }
+            if (!PuedeLiquidarConSoportes(viaje))
+            {
+                problema = Problem(statusCode: StatusCodes.Status409Conflict, title: "No se puede cambiar la forma de liquidar",
+                    detail: MensajeNoSePuedeLiquidarConSoportes);
+                return false;
+            }
+            viaje.ModoLiquidacion = ModoLiquidacion.Soportes;
+            viaje.ActualizadoEn = _reloj.GetUtcNow().UtcDateTime;
+            _auditoria.Registrar(AccionesAuditoria.ViajeLiquidaConSoportes, true, IdActual(), "Viaje", viaje.Id.ToString(),
+                new { anterior = nameof(ModoLiquidacion.Planilla), nuevo = nameof(ModoLiquidacion.Soportes),
+                      motivo = string.IsNullOrWhiteSpace(dto.Motivo) ? null : dto.Motivo.Trim() });
+            await _db.SaveChangesAsync(cancellationToken);
+            return true;
+        }, cancellationToken);
+        if (problema is not null) return problema;
+        return Ok(await ADetalleAsync((await CargarViajeAsync(id, cancellationToken))!, cancellationToken));
+    }
+
+    private static bool PuedeLiquidarConSoportes(Viaje v) =>
+        v.ModoLiquidacion == ModoLiquidacion.Planilla && v.Estado is EstadoViaje.Abierto or EstadoViaje.EnRevision
+        && v.Planilla?.EstadoRevision is null or EstadoRevision.Pendiente;
+
     /// <summary>Solo Administrador, y solo si el viaje no tiene pagos. Revierte el CierreViaje y lo deja Abierto.</summary>
     [HttpPost("{id:int}/reabrir")]
     [Authorize(Policy = Politicas.SoloAdministrador)]
@@ -287,7 +357,7 @@ public class ViajesController : ControllerBase
             await _db.AlertasViaje.CountAsync(a => a.ViajeId == v.Id && a.Estado == EstadoAlerta.Abierta, cancellationToken),
             v.JustificacionAprobacion, v.ExpedientePendiente,
             await _db.ExpedientesViaje.CountAsync(e => e.ViajeId == v.Id, cancellationToken),
-            AvisosPlanilla(v));
+            AvisosPlanilla(v), v.CanalCreacion.ToString(), PuedeLiquidarConSoportes(v));
     }
 
     // H04: lo que hay que corregir en las fechas de la planilla antes de aprobar. Un borrador de la app se

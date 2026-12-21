@@ -34,6 +34,9 @@ public class LimitePeticionesOptions
     /// <summary>Mensajes a Movi por usuario y ventana (cada uno puede llamar al modelo varias veces).</summary>
     public int MoviPorUsuario { get; set; } = 15;
 
+    /// <summary>Soportes que una persona de la oficina carga por ventana (cada uno guarda archivos y calcula hashes).</summary>
+    public int CargaSoportesPorUsuario { get; set; } = 30;
+
     /// <summary>Peticiones totales por usuario autenticado o por IP. También acota las búsquedas y los listados.</summary>
     public int GlobalPorCliente { get; set; } = 120;
 
@@ -81,12 +84,13 @@ public static class LimitesPeticiones
     public const string PoliticaCuenta = "cuenta";
     public const string PoliticaExportacion = "exportacion";
     public const string PoliticaMovi = "movi";
+    public const string PoliticaCargaSoportes = "carga-soportes";
 
     public static IServiceCollection AddLimitesPeticiones(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<LimitePeticionesOptions>()
             .Bind(configuration.GetSection(LimitePeticionesOptions.SectionName))
-            .Validate(o => o.LoginPorIp > 0 && o.LoginPorUsuario > 0 && o.OcrPorUsuario > 0 && o.FotoPorUsuario > 0 && o.CuentaPorUsuario > 0 && o.ExportacionPorUsuario > 0 && o.MoviPorUsuario > 0 && o.GlobalPorCliente > 0,
+            .Validate(o => o.LoginPorIp > 0 && o.LoginPorUsuario > 0 && o.OcrPorUsuario > 0 && o.FotoPorUsuario > 0 && o.CuentaPorUsuario > 0 && o.ExportacionPorUsuario > 0 && o.MoviPorUsuario > 0 && o.CargaSoportesPorUsuario > 0 && o.GlobalPorCliente > 0,
                 "LimitePeticiones: todos los límites deben ser mayores que cero.")
             .ValidateOnStart();
         services.AddSingleton<LimitadorLoginPorUsuario>();
@@ -118,6 +122,9 @@ public static class LimitesPeticiones
 
             opciones.AddPolicy(PoliticaMovi, http =>
                 RateLimitPartition.GetFixedWindowLimiter(ClaveCliente(http), _ => Ventana(l.MoviPorUsuario, l.Ventana)));
+
+            opciones.AddPolicy(PoliticaCargaSoportes, http =>
+                RateLimitPartition.GetFixedWindowLimiter(ClaveCliente(http), _ => Ventana(l.CargaSoportesPorUsuario, l.Ventana)));
 
             opciones.OnRejected = async (ctx, token) =>
             {

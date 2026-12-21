@@ -99,9 +99,9 @@ public sealed partial class SincronizadorSharePoint
             await AvisarViajeAsync(e, $"El anticipo debe estar entre 0 y {_reglas.TopeValorMonetario:N0}.", ct);
             return;
         }
-        if (await _db.Viajes.AnyAsync(v => v.ConductorId == conductor.Id && (v.Estado == EstadoViaje.Abierto || v.Estado == EstadoViaje.EnRevision), ct))
+        if (await ViajeAbiertoDelConductorAsync(conductor.Id, ct) is { } abierto)
         {
-            await AvisarViajeAsync(e, "Ya tienes un viaje abierto o en revisión. Debe cerrarse antes de abrir otro.", ct);
+            await AvisarViajeAsync(e, MensajeViajeAbierto(abierto), ct);
             return;
         }
         if (await _db.Viajes.AnyAsync(v => v.VehiculoId == vehiculo.Id && (v.Estado == EstadoViaje.Abierto || v.Estado == EstadoViaje.EnRevision), ct))
@@ -125,6 +125,7 @@ public sealed partial class SincronizadorSharePoint
             SpItemId = e.Id,
             // Los viajes de la app se liquidan con los soportes (fase 3).
             ModoLiquidacion = ModoLiquidacion.Soportes,
+            CanalCreacion = CanalCreacionViaje.AppConductor,
         };
         _db.Viajes.Add(viaje);
 
@@ -139,7 +140,9 @@ public sealed partial class SincronizadorSharePoint
         {
             await tx.RollbackToSavepointAsync("viaje", CancellationToken.None);
             _db.Entry(viaje).State = EntityState.Detached;
-            await AvisarViajeAsync(e, "Ya hay un viaje abierto o en revisión para ti o para esa placa.", ct);
+            // Si fue la oficina la que abrió el viaje del conductor, se le dice cuál; si no, el mensaje general.
+            await AvisarViajeAsync(e, await ViajeAbiertoDelConductorAsync(conductor.Id, ct) is { } ganador
+                ? MensajeViajeAbierto(ganador) : "Ya hay un viaje abierto o en revisión para ti o para esa placa.", ct);
             return;
         }
 
@@ -153,6 +156,22 @@ public sealed partial class SincronizadorSharePoint
             await EnviarARevisionAsync(viaje, conductor, e, sp, tx, ct);
         }
     }
+
+    private sealed record ViajeAbierto(CanalCreacionViaje Canal, string Placa, string Origen, string Destino);
+
+    private Task<ViajeAbierto?> ViajeAbiertoDelConductorAsync(int conductorId, CancellationToken ct) =>
+        _db.Viajes.AsNoTracking()
+            .Where(v => v.ConductorId == conductorId && (v.Estado == EstadoViaje.Abierto || v.Estado == EstadoViaje.EnRevision))
+            .Select(v => new ViajeAbierto(v.CanalCreacion, v.Vehiculo!.Placa, v.Origen, v.Destino))
+            .FirstOrDefaultAsync(ct);
+
+    /// <summary>
+    /// Mensaje al conductor que intenta abrir un viaje teniendo otro abierto. Si lo abrió la oficina, se le dice
+    /// cuál y qué hacer, en vez de un error técnico.
+    /// </summary>
+    private static string MensajeViajeAbierto(ViajeAbierto v) => v.Canal == CanalCreacionViaje.Panel
+        ? $"La oficina ya tiene abierto tu viaje {v.Placa} {v.Origen} → {v.Destino}. Envía tus soportes a la oficina o pide que lo cierren."
+        : "Ya tienes un viaje abierto o en revisión. Debe cerrarse antes de abrir otro.";
 
     private async Task<Vehiculo?> VehiculoDeItemAsync(int? placaItemId, CancellationToken ct)
     {

@@ -27,6 +27,9 @@ public class Viaje
     /// <summary>Id del elemento de la lista Viajes de SharePoint si el viaje se abrió desde la app. Único cuando no es nulo.</summary>
     public int? SpItemId { get; set; }
 
+    /// <summary>Dónde se abrió: en el panel (la oficina) o desde la app del conductor.</summary>
+    public CanalCreacionViaje CanalCreacion { get; set; } = CanalCreacionViaje.Panel;
+
     public DateOnly FechaInicio { get; set; }
     public DateOnly? FechaFin { get; set; }
 

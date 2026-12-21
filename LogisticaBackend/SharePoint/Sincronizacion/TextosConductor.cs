@@ -53,6 +53,27 @@ public static class TextosConductor
     }
 
 
+    /// <summary>Se agrega a la línea de un movimiento de un viaje que abrió la oficina.</summary>
+    public const string MarcaViajeOficina = " · viaje de la oficina";
+
+    /// <summary>"Viaje TST001 Medellín → Bogotá abierto por la oficina (en revisión)".</summary>
+    public static string LineaViajeOficina(string placa, string origen, string destino, EstadoViaje estado) =>
+        $"Viaje {placa} {origen} → {destino} abierto por la oficina" + (estado == EstadoViaje.EnRevision ? " (en revisión)" : "");
+
+    /// <summary>"18/12/2026 · Cargado por la oficina · WhatsApp · $45.000 · Aceptado $45.000".</summary>
+    public static string LineaSoporteOficina(Soporte s)
+    {
+        var fecha = s.FechaAproximada ?? DateOnly.FromDateTime(new DateTimeOffset(DateTime.SpecifyKind(s.CargadoEn ?? s.RecibidoEn, DateTimeKind.Utc))
+            .ToOffset(Domain.Services.FechaNegocio.DesfaseColombia).DateTime);
+        var estado = s.Estado switch
+        {
+            EstadoSoporte.Aceptado => $"Aceptado {Pesos(s.ValorAceptado ?? 0m)}",
+            EstadoSoporte.Rechazado => s.MotivoRechazo is { Length: > 0 } m ? $"Rechazado: {m}" : "Rechazado",
+            _ => "En revisión",
+        };
+        return $"{Fecha(fecha)} · {Domain.Services.TextosCarga.Etiqueta(s.CanalRecepcion)} · {Pesos(s.ValorConductor)} · {estado}";
+    }
+
     public static string MensajeViaje(Viaje v) => v.Estado switch
     {
         EstadoViaje.Abierto => "Viaje abierto. Sube tus soportes y, al terminar, envía el viaje a revisión con la foto de la planilla.",

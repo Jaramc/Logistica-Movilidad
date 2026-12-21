@@ -184,7 +184,13 @@ public sealed class ReevaluadorAlertas(
                     || s.Estado != EstadoSoporte.Recibido
                         && s.Archivos.Any(a => db.AperturasImagen.Any(x => x.Sha256 == a.Sha256 && x.Intentos >= AperturaImagen.MaximoIntentos)),
                 // A05 (H15): lo que se leyó (o aceptó) para comparar con la foto parecida.
-                s.ValorAceptado, s.NumeroFactura))
+                s.ValorAceptado, s.NumeroFactura,
+                // A18: lo cargó la oficina (canal, quién y cuándo).
+                s.Origen == OrigenSoporte.CargadoPorOficina && s.CanalRecepcion != null && s.CargadoEn != null
+                    ? new CargaDeOficina(s.CanalRecepcion.Value, db.Users.Where(u => u.Id == s.CargadoPorUsuarioId).Select(u => u.NombreCompleto).FirstOrDefault(),
+                        s.CargadoEn.Value)
+                    : null,
+                s.FechaAproximada))
             .ToListAsync(ct))
             .Select(s => s with
             {
@@ -222,7 +228,7 @@ public sealed class ReevaluadorAlertas(
             from s in db.Soportes.AsNoTracking()
             where s.ViajeId == viajeId && s.Cufe != null
             from o in db.Soportes.AsNoTracking()
-            where o.Cufe == s.Cufe && o.Id < s.Id
+            where o.Cufe == s.Cufe && o.Id < s.Id && o.BorradoEn == null
             group o by s.Id into g
             select new { Soporte = g.Key, Otro = g.Min(o => o.Id) }).ToListAsync(ct);
 
@@ -230,7 +236,7 @@ public sealed class ReevaluadorAlertas(
             from s in db.Soportes.AsNoTracking()
             where s.ViajeId == viajeId && s.NitProveedor != null && s.NumeroFactura != null
             from o in db.Soportes.AsNoTracking()
-            where o.NitProveedor == s.NitProveedor && o.NumeroFactura == s.NumeroFactura && o.Id < s.Id
+            where o.NitProveedor == s.NitProveedor && o.NumeroFactura == s.NumeroFactura && o.Id < s.Id && o.BorradoEn == null
             group o by s.Id into g
             select new { Soporte = g.Key, Otro = g.Min(o => o.Id) }).ToListAsync(ct);
 
@@ -238,7 +244,8 @@ public sealed class ReevaluadorAlertas(
             from a in db.SoporteArchivos.AsNoTracking()
             where a.SoporteId != null && a.Soporte!.ViajeId == viajeId
             from b in db.SoporteArchivos.AsNoTracking()
-            where b.SoporteId != null && b.Sha256 == a.Sha256 && b.SoporteId < a.SoporteId
+            // Lo que la oficina borró antes de leerlo no cuenta como "foto anterior" (se cargó por error).
+            where b.SoporteId != null && b.Sha256 == a.Sha256 && b.SoporteId < a.SoporteId && b.Soporte!.BorradoEn == null
             group b by a.SoporteId into g
             select new { Soporte = g.Key!.Value, Otro = g.Min(b => b.SoporteId)!.Value }).ToListAsync(ct);
 
@@ -266,7 +273,7 @@ public sealed class ReevaluadorAlertas(
             JOIN soportes s ON s.id = a.soporte_id
             JOIN soporte_archivos b ON b.soporte_id < a.soporte_id AND b.sha256 <> a.sha256 AND b.phash IS NOT NULL
                 AND bit_count((a.phash # b.phash)::bit(64)) <= {distancia}
-            JOIN soportes o ON o.id = b.soporte_id
+            JOIN soportes o ON o.id = b.soporte_id AND o.borrado_en IS NULL
             WHERE s.viaje_id = {viajeId} AND a.phash IS NOT NULL")
             .Distinct()
             .ToListAsync(ct);

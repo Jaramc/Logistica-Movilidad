@@ -26,7 +26,7 @@ public sealed partial class AlmacenArchivosDisco : IAlmacenArchivos
     [GeneratedRegex("^[A-Z0-9]{1,10}$")]
     private static partial Regex CodigoValido();
 
-    [GeneratedRegex("^[A-Z0-9]{1,10}/[0-9]{1,10}/[0-9a-f]{64}\\.(jpg|png|heic|pdf)$")]
+    [GeneratedRegex("^[A-Z0-9]{1,10}/[0-9]{1,10}/[0-9a-f]{64}\\.(jpg|png|webp|heic|pdf)$")]
     private static partial Regex RutaValida();
 
     public async Task<ArchivoAlmacenado> GuardarAsync(string codigoConductor, int viajeId, Stream contenido, CancellationToken cancellationToken = default)
@@ -39,7 +39,7 @@ public sealed partial class AlmacenArchivosDisco : IAlmacenArchivos
         if (bytes.Length == 0) throw new ArchivoNoPermitidoException("El archivo está vacío.");
 
         var tipo = DetectorTipoArchivo.Detectar(bytes.AsSpan(0, Math.Min(bytes.Length, DetectorTipoArchivo.BytesNecesarios)))
-            ?? throw new ArchivoNoPermitidoException("El contenido no es un JPEG, PNG, HEIC o PDF.");
+            ?? throw new ArchivoNoPermitidoException("El contenido no es un JPEG, PNG, WebP, HEIC o PDF.");
         if (ImagenSegura.PasaDelTope(bytes, _topes)) throw new ImagenDemasiadoGrandeException();
 
         var sha = Convert.ToHexStringLower(SHA256.HashData(bytes));

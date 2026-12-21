@@ -28,6 +28,8 @@ public class ViajeConfiguration : IEntityTypeConfiguration<Viaje>
         builder.Property(x => x.Flete).HasColumnName("flete").HasPrecision(14, 2).HasDefaultValue(0m).IsRequired();
         builder.Property(x => x.AnticipoDeclarado).HasColumnName("anticipo_declarado").HasPrecision(14, 2);
         builder.Property(x => x.SpItemId).HasColumnName("sp_item_id");
+        builder.Property(x => x.CanalCreacion).HasColumnName("canal_creacion").HasConversion<string>().HasMaxLength(20)
+            .HasDefaultValue(CanalCreacionViaje.Panel).HasSentinel(CanalCreacionViaje.Panel).IsRequired();
 
         builder.Property(x => x.FechaInicio).HasColumnName("fecha_inicio").HasColumnType("date").IsRequired();
         builder.Property(x => x.FechaFin).HasColumnName("fecha_fin").HasColumnType("date");

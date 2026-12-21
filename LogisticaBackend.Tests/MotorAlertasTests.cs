@@ -515,4 +515,39 @@ public class MotorAlertasTests
         a.Nivel.ShouldBe(NivelAlerta.Amarilla);
         De(ConEmpresa(Factura(20)), "A17").ShouldBeEmpty();
     }
+
+    // ------------------------------------------------------------ A18 (cargado por la oficina)
+
+    [Fact]
+    public void A18_SoporteCargadoPorLaOficina_AmarillaConCanalQuienYCuando()
+    {
+        var carga = new CargaDeOficina(CanalRecepcion.WhatsApp, "REVISORA DE PRUEBA", new DateTime(2026, 6, 15, 19, 30, 0, DateTimeKind.Utc));
+        var a = De(Contexto(soportes: [Soporte(30) with { Carga = carga }]), "A18").ShouldHaveSingleItem();
+        a.Clave.ShouldBe("A18:soporte:30");
+        a.Nivel.ShouldBe(NivelAlerta.Amarilla);
+        a.SoporteId.ShouldBe(30);
+        a.Detalle.ShouldContain("WhatsApp");
+        a.Detalle.ShouldContain("REVISORA DE PRUEBA");
+        a.Detalle.ShouldContain("15/06/2026"); // hora de Colombia: 2:30 p. m.
+        De(Contexto(soportes: [Soporte(31)]), "A18").ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A18_NoSeEvaluaEnModoPlanilla()
+    {
+        var carga = new CargaDeOficina(CanalRecepcion.Correspondencia, null, new DateTime(2026, 6, 15, 12, 0, 0, DateTimeKind.Utc));
+        De(Contexto(modo: ModoLiquidacion.Planilla, soportes: [Soporte(32) with { Carga = carga }]), "A18").ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void SinFechaNiExif_ElSoporteDeLaOficinaNoDaAlertaDeFecha_YConFechaAproximadaFueraDelViajeSi()
+    {
+        var carga = new CargaDeOficina(CanalRecepcion.WhatsApp, null, new DateTime(2026, 6, 15, 12, 0, 0, DateTimeKind.Utc));
+        De(Contexto(soportes: [Soporte(33) with { Carga = carga }]), "A06").ShouldBeEmpty();
+        De(Contexto(soportes: [Soporte(34) with { Carga = carga, FechaAproximada = new DateOnly(2026, 6, 16) }]), "A06").ShouldBeEmpty();
+        var a06 = De(Contexto(soportes: [Soporte(35) with { Carga = carga, FechaAproximada = new DateOnly(2026, 5, 1) }]), "A06").ShouldHaveSingleItem();
+        a06.Detalle.ShouldContain("fecha aproximada que escribió la oficina");
+        // La fecha leída de la factura manda sobre la aproximada.
+        De(Contexto(soportes: [Soporte(36, fecha: new DateOnly(2026, 6, 14)) with { Carga = carga, FechaAproximada = new DateOnly(2026, 5, 1) }]), "A06").ShouldBeEmpty();
+    }
 }

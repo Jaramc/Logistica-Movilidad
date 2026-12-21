@@ -122,6 +122,24 @@ public sealed class FiltroIdempotencia(AppDbContext db, TimeProvider reloj, IOpt
 
     private static async Task<string> HashCuerpoAsync(HttpRequest request)
     {
+        // Multipart (carga de soportes): el navegador cambia el separador en cada envío, así que el mismo
+        // formulario reenviado daría otro hash. Se resume lo que trae: los campos y el SHA-256 de cada archivo.
+        if (request.HasFormContentType && request.ContentType?.StartsWith("multipart/", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            var form = await request.ReadFormAsync(request.HttpContext.RequestAborted);
+            using var resumen = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            foreach (var clave in form.Keys.Order(StringComparer.Ordinal))
+            {
+                resumen.AppendData(System.Text.Encoding.UTF8.GetBytes($"c:{clave}={string.Join('\u001f', form[clave].ToArray())}\u001e"));
+            }
+            foreach (var archivo in form.Files)
+            {
+                await using var contenido = archivo.OpenReadStream();
+                var sha = await SHA256.HashDataAsync(contenido, request.HttpContext.RequestAborted);
+                resumen.AppendData(System.Text.Encoding.UTF8.GetBytes($"a:{archivo.Name}:{archivo.FileName}:{Convert.ToHexStringLower(sha)}\u001e"));
+            }
+            return Convert.ToHexStringLower(resumen.GetHashAndReset());
+        }
         request.EnableBuffering();
         request.Body.Position = 0;
         var hash = await SHA256.HashDataAsync(request.Body, request.HttpContext.RequestAborted);

@@ -73,6 +73,39 @@ describe('ViajesPage: abrir un viaje', () => {
 
     await waitFor(() => expect(cuerpoEnviado).not.toBeNull());
     expect(cuerpoEnviado).toMatchObject({ conductorId: 5, vehiculoId: 9, cliente: 'Cliente Ejemplo', origen: 'Buenaventura', destino: 'Medellín' });
+    // Por defecto se liquida con la planilla, como antes, y sin anticipo.
+    expect(cuerpoEnviado).toMatchObject({ modoLiquidacion: 'Planilla', anticipo: null, medioAnticipo: null });
+  });
+
+  it('con soportes y anticipo, manda el modo, el anticipo y su medio', async () => {
+    let cuerpoEnviado: Record<string, unknown> | null = null;
+    servidor.use(
+      http.get('/api/viajes', () => HttpResponse.json({ items: [], totalCount: 0, page: 1, pageSize: 20, totalPages: 0 })),
+      http.get('/api/conductores', () => HttpResponse.json([{ id: 5, codigo: 'C05', nombreCompleto: 'MARIO PRUEBA', cedula: '••••1234', cuentaMicrosoft: null, cuentaVinculada: false, activo: true, creadoEn: '2026-01-01', saldo: 0, tieneMovimientos: false, partidasPendientes: [] }])),
+      http.get('/api/vehiculos', () => HttpResponse.json([{ id: 9, placa: 'FTW925', tipo: 'Tractomula', categoriaPeaje: null, activo: true }])),
+      http.post('/api/viajes', async ({ request }) => {
+        cuerpoEnviado = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ ...VIAJE_BASE, canalCreacion: 'Panel', modoLiquidacion: 'Soportes' }, { status: 201 });
+      })
+    );
+
+    const user = userEvent.setup();
+    montar();
+    await user.click(await screen.findByRole('button', { name: 'Abrir viaje' }));
+    await user.selectOptions(await screen.findByLabelText('Conductor'), '5');
+    await user.selectOptions(screen.getByLabelText('Vehículo'), '9');
+    await user.type(screen.getByLabelText(/^Cliente/), 'Cliente Ejemplo');
+    await user.type(screen.getByLabelText(/^Origen/), 'Medellín');
+    await user.type(screen.getByLabelText(/^Destino/), 'Bogotá');
+    await user.type(screen.getByLabelText(/Anticipo inicial/), '800000');
+    await user.selectOptions(screen.getByLabelText('Medio del anticipo'), 'Efectivo');
+    await user.click(screen.getByRole('radio', { name: /Con los soportes/ }));
+
+    const botones = screen.getAllByRole('button', { name: 'Abrir viaje' });
+    await user.click(botones[botones.length - 1]!);
+
+    await waitFor(() => expect(cuerpoEnviado).not.toBeNull());
+    expect(cuerpoEnviado).toMatchObject({ modoLiquidacion: 'Soportes', anticipo: 800_000, medioAnticipo: 'Efectivo' });
   });
 });
 
@@ -164,7 +197,7 @@ describe('ViajesPage: viaje que llegó de la app', () => {
     montar();
     await user.click(await screen.findByRole('button', { name: 'Ver' }));
     await user.click(await screen.findByRole('tab', { name: 'Soportes' }));
-    expect(await screen.findByText('El conductor todavía no ha enviado soportes para este viaje.')).toBeInTheDocument();
+    expect(await screen.findByText('Este viaje todavía no tiene soportes.')).toBeInTheDocument();
     expect(screen.getByTestId('totales-soportes')).toHaveTextContent(/45\.000/);
   });
 

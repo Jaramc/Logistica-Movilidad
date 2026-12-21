@@ -76,6 +76,39 @@ public static class ImagenesQr
     /// </summary>
     /// <param name="prueba">La prueba que la pide. Un método auxiliar debe pasar el nombre de quien lo llama.</param>
     /// <param name="foto">Distingue las fotos de una misma prueba.</param>
+    /// <summary>Una foto con el QR guardada como WebP (como las que reenvía WhatsApp).</summary>
+    public static byte[] WebpConQr(string texto)
+    {
+        using var bmp = SKBitmap.Decode(FotoConQr(texto));
+        using var img = SKImage.FromBitmap(bmp);
+        using var datos = img.Encode(SKEncodedImageFormat.Webp, 90);
+        return datos.ToArray();
+    }
+
+    /// <summary>
+    /// Un PDF escaneado de <paramref name="paginas"/> páginas con el QR solo en la página <paramref name="paginaConQr"/>
+    /// (1 = la primera; 0 = en ninguna).
+    /// </summary>
+    public static byte[] PdfConQr(string texto, int paginas = 1, int paginaConQr = 1)
+    {
+        using var documento = new PdfSharp.Pdf.PdfDocument();
+        for (var i = 1; i <= paginas; i++)
+        {
+            var pagina = documento.AddPage();
+            pagina.Width = PdfSharp.Drawing.XUnit.FromPoint(595);
+            pagina.Height = PdfSharp.Drawing.XUnit.FromPoint(842);
+            using var g = PdfSharp.Drawing.XGraphics.FromPdfPage(pagina);
+            g.DrawRectangle(PdfSharp.Drawing.XBrushes.White, 0, 0, 595, 842);
+            if (i != paginaConQr) continue;
+            using var flujo = new MemoryStream(Png(texto, 600));
+            using var imagen = PdfSharp.Drawing.XImage.FromStream(flujo);
+            g.DrawImage(imagen, 120, 200, 340, 340);
+        }
+        using var salida = new MemoryStream();
+        documento.Save(salida);
+        return salida.ToArray();
+    }
+
     public static byte[] FotoSinQr([CallerMemberName] string prueba = "", string foto = "1", [CallerFilePath] string archivo = "")
     {
         var semilla = $"{archivo.Split('/', '\\')[^1]}|{prueba}|{foto}";

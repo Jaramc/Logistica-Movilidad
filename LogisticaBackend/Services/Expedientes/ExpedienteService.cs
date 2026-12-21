@@ -129,7 +129,8 @@ public sealed class ExpedienteService(
                 Domain.Services.ConciliacionViaje.Categoria(s.CategoriaCorregida ?? s.CategoriaConductor), s.CategoriaConductor,
                 s.ValorConductor, s.ValorLeido, s.ValorAceptado ?? 0m, s.JustificacionAceptacion, s.NombreProveedor, s.NitProveedor, s.DvProveedor,
                 s.Cufe, s.NumeroFactura, s.FechaFactura, s.FuenteLectura.ToString(), s.EditadoDespuesDeEnviar, s.AceptadoPorUsuarioId, Utc(s.AceptadoEn),
-                s.Archivos.OrderBy(a => a.Id).Select(a => new ExpedienteFoto(a.Id, a.Sha256, a.ContentType)).ToList())).ToList(),
+                s.Archivos.OrderBy(a => a.Id).Select(a => new ExpedienteFoto(a.Id, a.Sha256, a.ContentType)).ToList(),
+                s.Origen.ToString(), s.CanalRecepcion?.ToString(), s.CargadoPorUsuarioId, Utc(s.CargadoEn))).ToList(),
             v.Traslados.OrderBy(t => t.Id).Select(t => new ExpedienteTraslado(t.Id, t.Fecha, t.Valor, t.Medio.ToString())).ToList(),
             justificaciones.Select(j => new ExpedienteJustificacion(j.Id, j.Categoria, j.Valor, j.Texto, j.CreadaPorUsuarioId, Utc(j.CreadaEn))).ToList(),
             new ExpedienteConciliacion(

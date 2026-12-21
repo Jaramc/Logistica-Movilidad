@@ -4,6 +4,8 @@ namespace LogisticaBackend.Data.Configurations;
 public static class RestriccionesBandeja
 {
     public const string SoporteSpItemIdUnico = "ux_soportes_sp_item_id";
+    public const string SoporteOrigenCoherente = "ck_soportes_origen_coherente";
+    public const string SoporteBorradoRechazado = "ck_soportes_borrado_rechazado";
     public const string SoporteValoresNoNegativos = "ck_soportes_valores_no_negativos";
     public const string SoporteAceptadoConValor = "ck_soportes_aceptado_con_valor";
     public const string SoporteRechazadoConMotivo = "ck_soportes_rechazado_con_motivo";

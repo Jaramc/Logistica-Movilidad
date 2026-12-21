@@ -129,6 +129,14 @@ builder.Services.AddScoped<ICuentaConductorService, CuentaConductorService>();
 // Lectura de soportes (fase 2, bloque 6): QR de la DIAN con ZXing.Net y, si falta, Azure (prebuilt).
 builder.Services.AddScoped<LogisticaBackend.Services.LecturaSoportes.ILectorDocumentosAzure, LogisticaBackend.Services.LecturaSoportes.LectorDocumentosAzure>();
 builder.Services.AddScoped<LogisticaBackend.Services.LecturaSoportes.LectorSoportes>();
+builder.Services.AddScoped<LogisticaBackend.Services.LecturaSoportes.TurnoLecturaSoportes>();
+builder.Services.AddOptions<LecturaOptions>()
+    .Validate(o => o.Intervalo >= TimeSpan.FromSeconds(5), "Lectura: Intervalo debe ser de al menos 5 segundos.")
+    .ValidateOnStart();
+if (builder.Configuration.GetValue("Lectura:WorkerActivo", true))
+{
+    builder.Services.AddHostedService<LogisticaBackend.Services.LecturaSoportes.LecturaSoportesWorker>();
+}
 
 // Almacén de fotos de soportes y planillas (fase 2). La ruta se resuelve aquí para que la app no
 // arranque si falta en Production o si cae dentro de la carpeta de la aplicación.

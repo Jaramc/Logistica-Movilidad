@@ -26,6 +26,19 @@ public class AbrirViajeDtoValidator : AbstractValidator<AbrirViajeDto>
             .WithMessage("La fecha de inicio no puede ser futura.")
             .GreaterThanOrEqualTo(ReglasComunes.FechaMinima)
             .WithMessage($"La fecha de inicio no puede ser anterior al {ReglasComunes.FechaMinima:dd/MM/yyyy}.");
+        RuleFor(x => x.ModoLiquidacion).Must(m => string.IsNullOrWhiteSpace(m) || ReglasComunes.EsNombreDe<ModoLiquidacion>(m))
+            .WithMessage("La forma de liquidar debe ser Planilla o Soportes.");
+        RuleFor(x => x.Anticipo!.Value).MontoPositivo(tope).When(x => x.Anticipo is not null).OverridePropertyName("anticipo");
+        RuleFor(x => x.MedioAnticipo).Must(m => string.IsNullOrWhiteSpace(m) || ReglasComunes.EsNombreDe<MedioTraslado>(m))
+            .WithMessage("El medio del anticipo debe ser Transferencia, Efectivo o Giro.");
+    }
+}
+
+public class LiquidarConSoportesDtoValidator : AbstractValidator<LiquidarConSoportesDto>
+{
+    public LiquidarConSoportesDtoValidator()
+    {
+        RuleFor(x => x.Motivo).MaximumLength(300).WithMessage("El motivo puede tener hasta 300 caracteres.");
     }
 }
 

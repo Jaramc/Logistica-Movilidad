@@ -45,7 +45,7 @@ public class ExpedienteTests
         a.ShouldBe(b);
         JsonExpediente.Sha256(a).ShouldBe(JsonExpediente.Sha256(b));
         JsonExpediente.Sha256(a).ShouldMatch("^[0-9a-f]{64}$");
-        a.ShouldStartWith("{\"version\":1,\"numero\":1,\"viaje\":{\"id\":10,");
+        a.ShouldStartWith("{\"version\":2,\"numero\":1,\"viaje\":{\"id\":10,");
         a.ShouldNotContain("\n");
         a.ShouldContain("\\u00D1AND\\u00DA"); // fuera de ASCII se escapa: los bytes no dependen de la máquina
         a.ShouldContain("\"aprobadoEn\":\"2026-06-21T13:30:00Z\"");

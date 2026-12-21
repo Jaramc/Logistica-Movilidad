@@ -218,7 +218,7 @@ test('H07 · la pestaña Soportes muestra sola lo que llega de SharePoint', asyn
   await page.goto('/');
   await abrirDetalleViaje(page, 'EEA101');
   await pestana(page, 'Soportes');
-  await expect(page.getByText('El conductor todavía no ha enviado soportes para este viaje.')).toBeVisible();
+  await expect(page.getByText('Este viaje todavía no tiene soportes.')).toBeVisible();
 
   await c.subirSoporte({ viaje, tipo: 'TiquetePeaje', valor: 18_700, categoria: 'PEAJES', archivo: 'peaje_01.jpg' });
   await api.sincronizar();

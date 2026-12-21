@@ -17,6 +17,9 @@ public sealed record Coincidencia(string Criterio, int OtroSoporteId, int OtroVi
 public sealed record FotoParecida(int OtroSoporteId, int OtroViajeId, decimal? Valor = null, DateOnly? Fecha = null, string? Numero = null,
     bool SinLeer = false);
 
+/// <summary>A18: el soporte lo cargó la oficina, no vino de la app. <paramref name="CargadoPor"/> es el nombre de quien lo cargó.</summary>
+public sealed record CargaDeOficina(CanalRecepcion Canal, string? CargadoPor, DateTime CargadoEnUtc);
+
 /// <summary>Lo que el motor necesita saber de un soporte.</summary>
 /// <param name="Duplicados">A04: soportes anteriores con el mismo CUFE, NIT + número o foto (SHA-256).</param>
 /// <param name="Similares">A05: soportes anteriores con una foto parecida (dHash), sin contar las idénticas.</param>
@@ -42,7 +45,9 @@ public sealed record SoporteParaAlertas(
     decimal? ValorConductor = null,
     bool LecturaFallida = false,
     decimal? ValorAceptado = null,
-    string? NumeroFactura = null);
+    string? NumeroFactura = null,
+    CargaDeOficina? Carga = null,
+    DateOnly? FechaAproximada = null);
 
 /// <param name="ToleranciaQr">A08: diferencia máxima entre el valor del QR y el impreso.</param>
 /// <param name="DiasPlazoPago">A13: días que puede quedar pendiente la partida del viaje.</param>
@@ -97,6 +102,12 @@ public static class MotorAlertas
     /// </summary>
     public const string A16 = "A16", A17 = "A17";
 
+    /// <summary>
+    /// A18 (informativa, amarilla, no bloquea): el soporte lo cargó la oficina con lo que le mandó el conductor
+    /// (WhatsApp, correspondencia…), no vino de la app. Dice el canal, quién lo cargó y cuándo.
+    /// </summary>
+    public const string A18 = "A18";
+
     /// <summary>A16: diferencia máxima entre el valor del conductor y el leído.</summary>
     public const decimal ToleranciaValorConductor = 1_000m;
 
@@ -143,6 +154,7 @@ public static class MotorAlertas
             if (A12ReciboInformal(s) is { } a12) alertas.Add(a12);
             if (A16ValorDistinto(s) is { } a16) alertas.Add(a16);
             if (A17LecturaFallida(s) is { } a17) alertas.Add(a17);
+            if (A18CargadoPorOficina(s) is { } a18) alertas.Add(a18);
         }
         return alertas;
     }
@@ -327,15 +339,19 @@ public static class MotorAlertas
     private static string Digitos(string? texto) => texto is null ? string.Empty : new string(texto.Where(char.IsAsciiDigit).ToArray());
 
     // A06: fecha de la factura fuera del viaje, con un día de margen. Si el viaje sigue abierto, el fin es hoy.
+    // Ninguna regla usa la hora de captura de la foto (las de WhatsApp llegan sin EXIF). En un soporte que cargó
+    // la oficina sin fecha de factura leída se usa la fecha aproximada que escribió la oficina, y el texto lo dice.
     private static AlertaEvaluada? A06Fecha(ContextoAlertas c, SoporteParaAlertas s)
     {
-        if (s.FechaFactura is not { } fecha) return null;
+        var aproximada = s.FechaFactura is null && s.Carga is not null && s.FechaAproximada is not null;
+        if ((s.FechaFactura ?? (aproximada ? s.FechaAproximada : null)) is not { } fecha) return null;
         var fin = c.FechaFin ?? c.Hoy;
         if (fecha >= c.FechaInicio.AddDays(-ToleranciaDiasFecha) && fecha <= fin.AddDays(ToleranciaDiasFecha)) return null;
         var hasta = c.FechaFin is { } f ? Fecha(f) : "hoy";
+        var cual = aproximada ? $"la fecha aproximada que escribió la oficina es el {Fecha(fecha)}" : $"la factura es del {Fecha(fecha)}";
         return new AlertaEvaluada(A06, $"{A06}:soporte:{s.Id}", NivelAlerta.Amarilla,
-            $"Soporte #{s.Id}: la factura es del {Fecha(fecha)} y el viaje va del {Fecha(c.FechaInicio)} a {hasta}.",
-            s.Id, $"{fecha:yyyy-MM-dd}|{c.FechaInicio:yyyy-MM-dd}|{c.FechaFin:yyyy-MM-dd}");
+            $"Soporte #{s.Id}: {cual} y el viaje va del {Fecha(c.FechaInicio)} a {hasta}.",
+            s.Id, $"{(aproximada ? "aprox:" : "")}{fecha:yyyy-MM-dd}|{c.FechaInicio:yyyy-MM-dd}|{c.FechaFin:yyyy-MM-dd}");
     }
 
     // A09: NIT del proveedor con dígito de verificación inválido.
@@ -377,6 +393,18 @@ public static class MotorAlertas
         ? new AlertaEvaluada(A17, $"{A17}:soporte:{s.Id}", NivelAlerta.Amarilla,
             $"Soporte #{s.Id}: no se pudo leer después de todos los intentos; revísalo a mano.", s.Id, "lectura-fallida")
         : null;
+
+    // A18: lo cargó la oficina. Informativa: quien revisa sabe que no vino de la app.
+    private static AlertaEvaluada? A18CargadoPorOficina(SoporteParaAlertas s)
+    {
+        if (s.Carga is not { } carga) return null;
+        var cuando = new DateTimeOffset(DateTime.SpecifyKind(carga.CargadoEnUtc, DateTimeKind.Utc)).ToOffset(FechaNegocio.DesfaseColombia);
+        var quien = string.IsNullOrWhiteSpace(carga.CargadoPor) ? "" : $" por {carga.CargadoPor}";
+        return new AlertaEvaluada(A18, $"{A18}:soporte:{s.Id}", NivelAlerta.Amarilla,
+            $"Soporte #{s.Id}: {TextosCarga.CargadoPorLaOficina.ToLowerInvariant()} ({TextosCarga.NombreCanal(carga.Canal)}){quien} " +
+            $"el {cuando.ToString("dd/MM/yyyy", Colombia)} a las {cuando.ToString("h:mm tt", Colombia)}. No vino de la app del conductor.",
+            s.Id, $"{carga.Canal}|{carga.CargadoPor}|{carga.CargadoEnUtc:O}");
+    }
 
     /// <summary>A15: llegó un soporte después de aprobado el viaje (lo crea la ingesta, que lo rechaza).</summary>
     public static AlertaEvaluada SoporteTardio(int spItemId, decimal? valor) =>

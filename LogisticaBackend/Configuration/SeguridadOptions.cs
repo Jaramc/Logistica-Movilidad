@@ -27,6 +27,13 @@ public class SeguridadOptions
     /// <summary>Vigencia de una contraseña temporal. Pasado este tiempo el administrador debe generar otra.</summary>
     public TimeSpan VigenciaPasswordTemporal { get; set; } = TimeSpan.FromHours(24);
 
+    /// <summary>
+    /// Separación de funciones en los soportes que carga la oficina: quien cargó un soporte no puede aceptarlo
+    /// (false, por defecto). Si la empresa la activa porque hay un solo administrador, aceptar lo que uno mismo
+    /// cargó exige una justificación escrita, que queda en la auditoría.
+    /// </summary>
+    public bool PermitirAprobarLoCargado { get; set; }
+
     /// <summary>Palabras que ninguna contraseña puede contener (empresa, sector). Sin tildes ni mayúsculas importan.</summary>
     public string[] PalabrasProhibidas { get; set; } =
     {

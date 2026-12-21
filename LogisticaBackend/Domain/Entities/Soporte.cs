@@ -1,7 +1,8 @@
 namespace LogisticaBackend.Domain.Entities;
 
 /// <summary>
-/// Soporte de gasto que el conductor sube desde la app (elemento de la lista Soportes de SharePoint).
+/// Soporte de gasto que el conductor sube desde la app (elemento de la lista Soportes de SharePoint) o que
+/// la oficina carga en el panel con las fotos que le mandó el conductor (<see cref="Origen"/>).
 /// La copia de lo que llegó la primera vez queda en <see cref="SnapshotOriginal"/> y nunca se
 /// reemplaza: si el conductor edita el elemento después, se marca <see cref="EditadoDespuesDeEnviar"/>
 /// y el snapshot sigue mandando.
@@ -13,8 +14,33 @@ public class Soporte
     public int ViajeId { get; set; }
     public Viaje? Viaje { get; set; }
 
-    /// <summary>Id del elemento en la lista Soportes. Único.</summary>
-    public int SpItemId { get; set; }
+    /// <summary>Id del elemento en la lista Soportes. Único cuando no es nulo; null si lo cargó la oficina.</summary>
+    public int? SpItemId { get; set; }
+
+    public OrigenSoporte Origen { get; set; } = OrigenSoporte.AppConductor;
+
+    /// <summary>Solo si lo cargó la oficina: cómo le llegó el soporte.</summary>
+    public CanalRecepcion? CanalRecepcion { get; set; }
+
+    /// <summary>Quién lo cargó en el panel (de la sesión, nunca del cuerpo). No puede aceptarlo.</summary>
+    public Guid? CargadoPorUsuarioId { get; set; }
+    public DateTime? CargadoEn { get; set; }
+
+    /// <summary>Nota de la oficina sobre la carga, p. ej. "enviado por WhatsApp el 18/12 a las 4:10 p. m.".</summary>
+    public string? NotaCarga { get; set; }
+
+    /// <summary>
+    /// Fecha aproximada del gasto que escribió la oficina. Las fotos de WhatsApp llegan sin EXIF, así que no
+    /// hay hora de captura: esta fecha (o la de la factura) es la que se usa.
+    /// </summary>
+    public DateOnly? FechaAproximada { get; set; }
+
+    /// <summary>
+    /// La oficina lo borró antes de que se leyera. No se elimina (sus archivos son de solo inserción): queda
+    /// rechazado, fuera de la bandeja, de las alertas y de los duplicados, y con el rastro en la auditoría.
+    /// </summary>
+    public DateTime? BorradoEn { get; set; }
+    public Guid? BorradoPorUsuarioId { get; set; }
 
     // Lo que declara el conductor
     public TipoSoporte Tipo { get; set; }

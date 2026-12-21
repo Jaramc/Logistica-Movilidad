@@ -224,6 +224,43 @@ public class SincronizacionSharePointIntegracionTests
     }
 
     [Fact]
+    public async Task Viaje_LaOficinaYaLoAbrio_AvisaConElMensajeClaro_YElPerfilLoMuestra()
+    {
+        var c = await ConductorAsync();
+        var perfilItem = _sitio.CrearComo(c.Oid, ListaSitio.Perfiles, new Dictionary<string, object?>());
+        var (vehiculoOficina, _, placaOficina) = await PlacaAsync();
+        // El viaje que abrió la oficina desde el panel (sin elemento en SharePoint).
+        await DbAsync(async db =>
+        {
+            db.Viajes.Add(new Viaje
+            {
+                ConductorId = c.Id, VehiculoId = vehiculoOficina, Origen = "MEDELLIN", Destino = "BOGOTA", Cliente = "CLIENTE INVENTADO",
+                Flete = 2_000_000m, FechaInicio = new DateOnly(2026, 11, 1), Estado = EstadoViaje.Abierto,
+                ModoLiquidacion = ModoLiquidacion.Soportes, CanalCreacion = CanalCreacionViaje.Panel,
+            });
+            Outbox.Encolar(db, c.Id, "ViajeAbierto", DateTime.UtcNow);
+            return await db.SaveChangesAsync();
+        });
+        var (_, otraPlaca, _) = await PlacaAsync();
+        var desdeLaApp = _sitio.CrearComo(c.Oid, ListaSitio.Viajes, CamposViaje(otraPlaca));
+
+        await CicloAsync();
+
+        (await DbAsync(db => db.Viajes.CountAsync(v => v.ConductorId == c.Id))).ShouldBe(1);
+        _sitio.Campos(ListaSitio.Viajes, desdeLaApp)[CamposSp.MensajeSistema]
+            .ShouldBe($"La oficina ya tiene abierto tu viaje {placaOficina} MEDELLIN → BOGOTA. Envía tus soportes a la oficina o pide que lo cierren.");
+        // El outbox no queda atascado: se publicó el perfil del conductor, con el viaje de la oficina.
+        (await DbAsync(db => db.PublicacionesPendientes.CountAsync(p => p.ConductorId == c.Id && p.PublicadoEn == null))).ShouldBe(0);
+        ((string)_sitio.Campos(ListaSitio.Perfiles, perfilItem)[CamposSp.UltimosMovimientos]!)
+            .ShouldContain($"Viaje {placaOficina} MEDELLIN → BOGOTA abierto por la oficina");
+
+        // El siguiente ciclo no vuelve a tocar el elemento ni deja nada pendiente.
+        await CicloAsync();
+        (await DbAsync(db => db.PublicacionesPendientes.CountAsync(p => p.ConductorId == c.Id && p.PublicadoEn == null))).ShouldBe(0);
+        (await DbAsync(db => db.Viajes.CountAsync(v => v.ConductorId == c.Id))).ShouldBe(1);
+    }
+
+    [Fact]
     public async Task Viaje_CamposInvalidos_AvisaConLasReglasDelPanel()
     {
         var c = await ConductorAsync();
