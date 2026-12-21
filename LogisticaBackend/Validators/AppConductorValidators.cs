@@ -41,11 +41,11 @@ public class AbrirViajeConductorDtoValidator : AbstractValidator<AbrirViajeCondu
     {
         var tope = opciones.Value.TopeValorMonetario;
         RuleFor(x => x.Placa).NotEmpty().WithMessage("Elige la placa.").MaximumLength(10).WithMessage("Elige la placa.");
-        RuleFor(x => x.Origen).NotEmpty().WithMessage("Escribe el origen.").TextoVisibleObligatorio("Escribe el origen.")
+        RuleFor(x => x.Origen!).NotEmpty().WithMessage("Escribe el origen.").TextoVisibleObligatorio("Escribe el origen.")
             .MaximumLength(100).WithMessage("El origen puede tener hasta 100 letras.");
-        RuleFor(x => x.Destino).NotEmpty().WithMessage("Escribe el destino.").TextoVisibleObligatorio("Escribe el destino.")
+        RuleFor(x => x.Destino!).NotEmpty().WithMessage("Escribe el destino.").TextoVisibleObligatorio("Escribe el destino.")
             .MaximumLength(100).WithMessage("El destino puede tener hasta 100 letras.");
-        RuleFor(x => x.Cliente).NotEmpty().WithMessage("Escribe el cliente.").TextoVisibleObligatorio("Escribe el cliente.")
+        RuleFor(x => x.Cliente!).NotEmpty().WithMessage("Escribe el cliente.").TextoVisibleObligatorio("Escribe el cliente.")
             .MaximumLength(150).WithMessage("El cliente puede tener hasta 150 letras.");
         RuleFor(x => x.Flete).NotNull().WithMessage("Escribe el flete.")
             .InclusiveBetween(1m, tope).WithMessage($"El flete debe estar entre $1 y ${tope:N0}.");
