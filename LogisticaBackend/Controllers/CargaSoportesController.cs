@@ -71,7 +71,6 @@ public class CargaSoportesController : ControllerBase
     [EnableRateLimiting(LimitesPeticiones.PoliticaCargaSoportes)]
     [RequestSizeLimit(CargaSoportes.TamanoMaximoEnvio)]
     [RequestFormLimits(MultipartBodyLengthLimit = CargaSoportes.TamanoMaximoEnvio)]
-    [Consumes("multipart/form-data")]
     [ProducesResponseType(typeof(SoporteDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
