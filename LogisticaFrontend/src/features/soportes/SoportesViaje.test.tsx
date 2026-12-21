@@ -201,7 +201,7 @@ describe('SoportesViaje · cargados por la oficina', () => {
     montarConSesion(<SoportesViaje viajeId={1} puedeRevisar bloqueado={false} aceptaCarga />);
 
     await screen.findByTestId('soporte-11');
-    await user.selectOptions(screen.getByLabelText('Filtrar por origen'), 'CargadoPorOficina');
+    await user.selectOptions(screen.getByLabelText('Filtrar por origen'), 'Oficina');
     expect(screen.queryByTestId('soporte-11')).not.toBeInTheDocument();
     expect(screen.getByTestId('soporte-21')).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText('Filtrar por canal'), 'Correo');
@@ -236,5 +236,34 @@ describe('SoportesViaje · cargados por la oficina', () => {
     await user.click(within(await screen.findByTestId('soporte-21')).getByRole('button', { name: 'Borrar' }));
     await user.click(screen.getByRole('button', { name: 'Confirmar borrado' }));
     await waitFor(() => expect(borrado).toEqual({ motivo: null, version: 777 }));
+  });
+});
+
+describe('SoportesViaje · canal de cada soporte', () => {
+  it('muestra si llegó por la app, por la oficina o por SharePoint, y filtra por canal', async () => {
+    servidor.use(
+      http.get('/api/viajes/1/soportes', () =>
+        HttpResponse.json(
+          datos({
+            soportes: [
+              { ...SOPORTE, id: 31, canal: 'App' },
+              { ...SOPORTE, id: 32, canal: 'SharePoint' },
+              { ...SOPORTE, id: 33, canal: 'Oficina', origen: 'CargadoPorOficina', canalRecepcion: 'Correo' },
+            ],
+          }),
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    montarConSesion(<SoportesViaje viajeId={1} puedeRevisar bloqueado={false} />);
+
+    expect(await screen.findByTestId('soporte-31')).toHaveTextContent('App del conductor');
+    expect(screen.getByTestId('soporte-32')).toHaveTextContent('SharePoint (antiguo)');
+    expect(screen.getByTestId('soporte-33')).toHaveTextContent('Cargado por la oficina · Correo');
+
+    await user.selectOptions(screen.getByLabelText('Filtrar por origen'), 'App');
+    expect(screen.getByTestId('soporte-31')).toBeInTheDocument();
+    expect(screen.queryByTestId('soporte-32')).toBeNull();
+    expect(screen.queryByTestId('soporte-33')).toBeNull();
   });
 });

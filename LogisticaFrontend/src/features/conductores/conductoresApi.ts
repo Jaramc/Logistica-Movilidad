@@ -26,6 +26,26 @@ export interface Conductor {
   saldo: number;
   tieneMovimientos: boolean;
   partidasPendientes: PartidaPendiente[];
+  /** Acceso a la app del conductor. Solo llega para el rol Administrador. */
+  accesoApp?: AccesoApp | null;
+}
+
+export type EstadoAccesoApp = 'SinAcceso' | 'Pendiente' | 'Activo' | 'Bloqueado';
+
+export interface AccesoApp {
+  estado: EstadoAccesoApp;
+  ultimoIngreso: string | null;
+  /** Si está pendiente: cuándo vence el código temporal. */
+  codigoVenceEn: string | null;
+}
+
+/** El código temporal se muestra una sola vez: el servidor no lo vuelve a entregar. */
+export interface AccesoCreado {
+  conductorId: number;
+  cedula: string;
+  codigo: string;
+  venceEn: string;
+  restablecido: boolean;
 }
 
 export interface MovimientoSaldo {
@@ -66,6 +86,12 @@ export const crearConductor = (datos: { nombreCompleto: string; cedula: string }
 
 export const actualizarConductor = (id: number, datos: { nombreCompleto: string }) =>
   apiClient<Conductor>(`/api/conductores/${id}`, { method: 'PUT', body: datos });
+
+/** Solo Administrador. Crea el acceso a la app o, si ya existía, lo restablece con un código nuevo. */
+export const crearAcceso = (id: number) => apiClient<AccesoCreado>(`/api/conductores/${id}/acceso`, { method: 'POST' });
+
+/** Solo Administrador. Cierra las sesiones del celular y deja al conductor sin acceso. */
+export const quitarAcceso = (id: number) => apiClient<void>(`/api/conductores/${id}/acceso`, { method: 'DELETE' });
 
 export const desactivarConductor = (id: number) =>
   apiClient<Conductor>(`/api/conductores/${id}/desactivar`, { method: 'POST' });

@@ -55,7 +55,9 @@ public record SoporteDto(
     /// <summary>Lo cargó quien está consultando: no puede aceptarlo (separación de funciones).</summary>
     bool CargadoPorUsted = false,
     /// <summary>Quien consulta puede corregir sus datos o borrarlo: sigue sin leer y lo cargó él (o es Administrador).</summary>
-    bool PuedeCorregirCarga = false);
+    bool PuedeCorregirCarga = false,
+    /// <summary>Por dónde llegó: App (la app web del conductor), Oficina (cargado por la oficina) o SharePoint (la app antigua).</summary>
+    string Canal = "SharePoint");
 
 /// <param name="TotalAceptado">Σ valor aceptado de los soportes aceptados.</param>
 /// <param name="TotalPlanilla">Total de gastos de la planilla del viaje, si ya tiene.</param>

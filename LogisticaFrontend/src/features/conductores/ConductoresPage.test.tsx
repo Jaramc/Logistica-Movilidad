@@ -139,3 +139,111 @@ describe('ConductoresPage: cuenta de Microsoft 365', () => {
     expect(screen.queryByRole('button', { name: 'Cuenta 365' })).toBeNull();
   });
 });
+
+describe('ConductoresPage: acceso a la app del conductor', () => {
+  const conAcceso = (estado: string, extra: Record<string, unknown> = {}) => ({
+    ...CONDUCTOR_SIN_MOVIMIENTOS,
+    accesoApp: { estado, ultimoIngreso: null, codigoVenceEn: null, ...extra },
+  });
+
+  it('muestra cada estado y la fecha del último ingreso', async () => {
+    servidor.use(
+      http.get('/api/conductores', () =>
+        HttpResponse.json([
+          { ...conAcceso('SinAcceso'), id: 1, codigo: 'C01' },
+          { ...conAcceso('Pendiente', { codigoVenceEn: '2026-12-24T15:00:00Z' }), id: 2, codigo: 'C02' },
+          { ...conAcceso('Activo', { ultimoIngreso: '2026-12-20T15:00:00Z' }), id: 3, codigo: 'C03' },
+          { ...conAcceso('Bloqueado'), id: 4, codigo: 'C04' },
+        ])));
+    montar();
+    expect(await screen.findByTestId('acceso-1')).toHaveTextContent('Sin acceso');
+    expect(screen.getByTestId('acceso-2')).toHaveTextContent('Pendiente de primer ingreso');
+    expect(screen.getByTestId('acceso-2')).toHaveTextContent('El código vence el');
+    expect(screen.getByTestId('acceso-3')).toHaveTextContent('Activo');
+    expect(screen.getByTestId('acceso-3')).toHaveTextContent(/Último ingreso: 20 (de )?dic\.?( de)? 2026/);
+    expect(screen.getByTestId('acceso-4')).toHaveTextContent('Bloqueado');
+    expect(screen.getByRole('columnheader', { name: 'Acceso a la app' })).toBeInTheDocument();
+  });
+
+  it('"Crear acceso" muestra el código una sola vez, con el mensaje para WhatsApp', async () => {
+    let pedidos = 0;
+    servidor.use(
+      http.get('/api/conductores', () => HttpResponse.json([conAcceso('SinAcceso')])),
+      http.post('/api/conductores/3/acceso', () => {
+        pedidos++;
+        return HttpResponse.json({ conductorId: 3, cedula: '1000000003', codigo: 'K7MP2QXR', venceEn: '2026-12-24T15:00:00Z', restablecido: false });
+      }),
+    );
+    const user = userEvent.setup();
+    montar();
+    await user.click(await screen.findByRole('button', { name: 'Crear acceso' }));
+
+    const dialogo = await screen.findByRole('dialog', { name: /Acceso creado/ });
+    expect(within(dialogo).getByTestId('codigo-acceso')).toHaveTextContent('K7MP2QXR');
+    expect(within(dialogo).getByText('No se volverá a mostrar')).toBeInTheDocument();
+    const mensaje = within(dialogo).getByTestId('mensaje-whatsapp');
+    expect(mensaje).toHaveTextContent('Hola Conductor.');
+    expect(mensaje).toHaveTextContent('/conductor/');
+    expect(mensaje).toHaveTextContent('K7MP2QXR');
+
+    await user.click(within(dialogo).getByRole('button', { name: 'Copiar código' }));
+    expect(await navigator.clipboard.readText()).toBe('K7MP2QXR');
+    await user.click(within(dialogo).getByRole('button', { name: 'Copiar mensaje' }));
+    expect(await navigator.clipboard.readText()).toContain('Entra con tu cédula y este código: K7MP2QXR');
+
+    await user.click(within(dialogo).getByRole('button', { name: 'Listo, ya lo copié' }));
+    await waitFor(() => expect(screen.queryByTestId('codigo-acceso')).toBeNull());
+    expect(pedidos).toBe(1);
+  });
+
+  it('"Restablecer acceso" y "Quitar acceso" piden confirmación', async () => {
+    const pedidos: string[] = [];
+    servidor.use(
+      http.get('/api/conductores', () => HttpResponse.json([conAcceso('Activo', { ultimoIngreso: '2026-12-20T15:00:00Z' })])),
+      http.post('/api/conductores/3/acceso', () => {
+        pedidos.push('POST');
+        return HttpResponse.json({ conductorId: 3, cedula: '1000000003', codigo: 'H4ZN8WTB', venceEn: '2026-12-24T15:00:00Z', restablecido: true });
+      }),
+      http.delete('/api/conductores/3/acceso', () => {
+        pedidos.push('DELETE');
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const confirmar = window.confirm;
+    let respuesta = false;
+    const preguntas: string[] = [];
+    window.confirm = (texto?: string) => {
+      preguntas.push(texto ?? '');
+      return respuesta;
+    };
+    try {
+      const user = userEvent.setup();
+      montar();
+      expect(screen.queryByRole('button', { name: 'Crear acceso' })).toBeNull();
+      await user.click(await screen.findByRole('button', { name: 'Restablecer acceso' }));
+      await user.click(screen.getByRole('button', { name: 'Quitar acceso' }));
+      expect(pedidos).toEqual([]);
+      expect(preguntas[0]).toContain('se cierran las sesiones');
+      expect(preguntas[1]).toContain('deja de entrar de inmediato');
+
+      respuesta = true;
+      await user.click(screen.getByRole('button', { name: 'Restablecer acceso' }));
+      const dialogo = await screen.findByRole('dialog', { name: /Acceso restablecido/ });
+      expect(within(dialogo).getByTestId('codigo-acceso')).toHaveTextContent('H4ZN8WTB');
+      await user.click(within(dialogo).getByRole('button', { name: 'Listo, ya lo copié' }));
+
+      await user.click(screen.getByRole('button', { name: 'Quitar acceso' }));
+      await waitFor(() => expect(pedidos).toEqual(['POST', 'DELETE']));
+    } finally {
+      window.confirm = confirmar;
+    }
+  });
+
+  it('el Revisor no ve la columna ni los botones de acceso', async () => {
+    servidor.use(http.get('/api/conductores', () => HttpResponse.json([CONDUCTOR_SIN_MOVIMIENTOS])));
+    montar(['Revisor']);
+    await screen.findByText('CONDUCTOR PRUEBA');
+    expect(screen.queryByRole('columnheader', { name: 'Acceso a la app' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /acceso/i })).toBeNull();
+  });
+});

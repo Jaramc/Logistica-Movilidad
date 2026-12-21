@@ -425,6 +425,26 @@ El panel queda sin servicio unos segundos, mientras la API nueva arranca. Hágal
 
 Después, mire `dc ps` (todo "healthy") y entre al panel.
 
+### La versión con la app de los conductores
+
+Trae la app web de los conductores en `https://<dominio>/conductor/` (ver [app-conductores.md](app-conductores.md)).
+Se actualiza con el `./actualizar.sh` de siempre:
+
+- **Migración:** `AppConductores` (rol `Conductor`; en `conductores`, el usuario de la app y la autorización de datos;
+  `sp_item_id` opcional en soportes y reportes, porque lo enviado desde la app no pasa por SharePoint). La aplica
+  `actualizar.sh`. No borra datos.
+- **No hay secreto nuevo ni variable obligatoria en el `.env`.** Lo que se puede cambiar tiene un valor por defecto:
+  `Seguridad__DiasSesionConductor` (30), `Seguridad__VigenciaCodigoConductor` (`72:00:00`) y los límites por hora
+  `LoginConductorPorIp` (10 por ventana), `ViajesConductorPorHora` (10), `SoportesConductorPorHora` (60) y
+  `ReportesConductorPorHora` (20), como `LimitePeticiones__<nombre>`.
+- **Caddy y la CSP no cambian.** El service worker (`/sw-conductor.js`), el manifest
+  (`/manifest-conductor.webmanifest`) y los íconos (`/conductor-icono-*.png`) son archivos del frontend, servidos con
+  `no-cache` por la regla general, y `/conductor/*` cae en el `index.html`.
+- Para volver atrás, la migración anterior es `20261221213254_CargaDesdeOficina`.
+
+Después de actualizar, abra `https://<dominio>/conductor/` en un celular: debe mostrar "Ingresar" y ofrecer instalar
+la app. Para probarla, cree un conductor de prueba con datos inventados y dele acceso desde Conductores.
+
 ### Volver atrás
 
 Las imágenes anteriores no se borran: `docker image ls 'logistica-*'` las lista con su etiqueta.

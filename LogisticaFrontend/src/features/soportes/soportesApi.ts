@@ -63,6 +63,8 @@ export interface Soporte {
   marcas: MarcaSoporte[];
   /** Lo envió el conductor desde la app o lo cargó la oficina. */
   origen?: OrigenSoporte;
+  /** Por dónde llegó: la app web del conductor, la oficina o SharePoint (la app antigua de Power Apps). */
+  canal?: CanalSoporte;
   canalRecepcion?: CanalRecepcion | null;
   cargadoPor?: string | null;
   cargadoEn?: string | null;
@@ -114,6 +116,18 @@ export const NOMBRE_MARCA: Record<string, string> = {
   A17: 'Lectura fallida',
   A18: 'Cargado por la oficina',
 };
+
+export type CanalSoporte = 'App' | 'Oficina' | 'SharePoint';
+
+export const NOMBRE_CANAL_SOPORTE: Record<CanalSoporte, string> = {
+  App: 'App del conductor',
+  Oficina: 'Cargado por la oficina',
+  SharePoint: 'SharePoint (antiguo)',
+};
+
+/** El servidor manda el canal; si no viene (respuesta antigua), se deduce del origen. */
+export const canalDe = (s: Pick<Soporte, 'canal' | 'origen'>): CanalSoporte =>
+  s.canal ?? (s.origen === 'CargadoPorOficina' ? 'Oficina' : 'SharePoint');
 
 export const NOMBRE_CANAL: Record<CanalRecepcion, string> = {
   WhatsApp: 'WhatsApp',

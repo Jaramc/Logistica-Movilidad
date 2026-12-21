@@ -330,6 +330,85 @@ public class AppConductoresIntegracionTests
             && (a.EntidadId == conductor.Id.ToString() || a.EntidadId == conductor2.Id.ToString())))).ShouldBe(2);
     }
 
+    [Fact]
+    public async Task EstadoDelAcceso_EnLaListaDeConductores_SoloParaElAdministrador()
+    {
+        using var admin = await AdminAsync();
+        var conductor = await CrearConductorAsync();
+        async Task<JsonElement?> AccesoAsync(ClienteApi quien)
+        {
+            var lista = await (await quien.GetAsync("/api/conductores")).JsonAsync();
+            var fila = lista.EnumerateArray().First(c => c.GetProperty("id").GetInt32() == conductor.Id);
+            var acceso = fila.GetProperty("accesoApp");
+            return acceso.ValueKind == JsonValueKind.Null ? null : acceso;
+        }
+        string Estado(JsonElement? a) => a!.Value.GetProperty("estado").GetString()!;
+
+        Estado(await AccesoAsync(admin)).ShouldBe("SinAcceso");
+
+        var codigo = await CrearAccesoAsync(admin, conductor.Id);
+        var pendiente = await AccesoAsync(admin);
+        Estado(pendiente).ShouldBe("Pendiente");
+        pendiente!.Value.GetProperty("codigoVenceEn").ValueKind.ShouldBe(JsonValueKind.String);
+
+        using var cliente = new ClienteApi(_fabrica);
+        (await IngresarAsync(cliente, conductor.Cedula, codigo)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await cliente.PostAsync("/api/conductor/auth/cambiar-clave", new { claveNueva = ClaveBuena })).StatusCode.ShouldBe(HttpStatusCode.OK);
+        var activo = await AccesoAsync(admin);
+        Estado(activo).ShouldBe("Activo");
+        activo!.Value.GetProperty("ultimoIngreso").ValueKind.ShouldBe(JsonValueKind.String);
+
+        // El detalle trae lo mismo; el Revisor no ve nada del acceso.
+        (await (await admin.GetAsync($"/api/conductores/{conductor.Id}")).JsonAsync()).GetProperty("accesoApp").GetProperty("estado").GetString()
+            .ShouldBe("Activo");
+        using var revisor = (await Sembrador.SesionAsync(_fabrica, Roles.Revisor)).Cliente;
+        (await AccesoAsync(revisor)).ShouldBeNull();
+
+        using var otro = new ClienteApi(_fabrica);
+        for (var i = 0; i < 5; i++) await IngresarAsync(otro, conductor.Cedula, "clave equivocada " + i);
+        Estado(await AccesoAsync(admin)).ShouldBe("Bloqueado");
+
+        (await admin.EnviarAsync(HttpMethod.Delete, $"/api/conductores/{conductor.Id}/acceso")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        Estado(await AccesoAsync(admin)).ShouldBe("SinAcceso");
+    }
+
+    [Fact]
+    public void EstadoAcceso_SinUsuario_Inactivo_Bloqueado_Pendiente_Activo()
+    {
+        var ahora = new DateTimeOffset(2026, 12, 21, 12, 0, 0, TimeSpan.Zero);
+        ConductoresController.EstadoAcceso(null, ahora).Estado.ShouldBe("SinAcceso");
+        ConductoresController.EstadoAcceso(new Usuario { Activo = false }, ahora).Estado.ShouldBe("SinAcceso");
+        ConductoresController.EstadoAcceso(new Usuario { Activo = true, LockoutEnd = ahora.AddMinutes(5) }, ahora).Estado.ShouldBe("Bloqueado");
+        // Un bloqueo que ya venció no cuenta.
+        ConductoresController.EstadoAcceso(new Usuario { Activo = true, DebeCambiarPassword = false, LockoutEnd = ahora.AddMinutes(-1) }, ahora)
+            .Estado.ShouldBe("Activo");
+        var pendiente = new Usuario { Activo = true };
+        pendiente.IniciarPasswordTemporal(ahora.UtcDateTime, TimeSpan.FromHours(72));
+        var estado = ConductoresController.EstadoAcceso(pendiente, ahora);
+        estado.Estado.ShouldBe("Pendiente");
+        estado.CodigoVenceEn.ShouldBe(ahora.UtcDateTime.AddHours(72));
+    }
+
+    [Fact]
+    public async Task Soportes_EnLaRevision_DicenPorDondeLlegaron()
+    {
+        using var admin = await AdminAsync();
+        var (cliente, conductor) = await ConductorListoAsync(admin);
+        using var _c = cliente;
+        var viajeId = await AbrirViajeAsync(cliente, conductor.Placa);
+        (await GastoAsync(cliente, viajeId)).StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        var soportes = await (await admin.GetAsync($"/api/viajes/{viajeId}/soportes")).JsonAsync();
+        soportes.GetProperty("soportes")[0].GetProperty("canal").GetString().ShouldBe("App");
+
+        var soporte = new LogisticaBackend.Domain.Entities.Soporte { Origen = OrigenSoporte.AppConductor, SpItemId = 7 };
+        SoportesController.CanalDe(soporte).ShouldBe("SharePoint");
+        soporte.SpItemId = null;
+        SoportesController.CanalDe(soporte).ShouldBe("App");
+        soporte.Origen = OrigenSoporte.CargadoPorOficina;
+        SoportesController.CanalDe(soporte).ShouldBe("Oficina");
+    }
+
     // ------------------------------------------------------------------ lo de otro conductor: 404
 
     [Fact]

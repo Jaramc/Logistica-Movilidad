@@ -210,13 +210,31 @@ Se revisó que la app **no necesita `unsafe-inline` ni `unsafe-eval`**:
 
 ---
 
-## 5. Cómo agregar el rol Conductor (app móvil futura)
+## 5. App de los conductores: modelo de sesión
 
-1. `LogisticaBackend/Auth/Roles.cs`: agregue `public const string Conductor = "Conductor";` y súmelo a `Todos`. El inicializador lo crea al arrancar.
-2. `Auth/Politicas.cs`: cree una política nueva (por ejemplo `SoloConductor`) **sin agregarlo** a `PuedeLeer`. Un conductor no debe ver las planillas de otros.
-3. Para los endpoints del conductor, filtre siempre por el usuario de la sesión (por ejemplo, un `ConductorId` en `PlanillaViaje`), nunca por un id que llegue del cliente.
-4. La prueba que recorre los endpoints obliga a declarar explícitamente la protección de cada endpoint nuevo.
-5. Una app móvil nativa no usa cookies de navegador. Habrá que agregar un esquema de tokens (por ejemplo, tokens de acceso de Identity con refresh) solo para las rutas del conductor, conservando el 2FA.
+La app web de los conductores (`/conductor/`, ver [docs/app-conductores.md](docs/app-conductores.md)) usa el mismo
+backend, pero con una sesión aparte. Los conductores no tienen cuenta de Microsoft 365 ni correo: entran con su cédula
+y una clave propia.
+
+| Decisión | Por qué |
+| :--- | :--- |
+| Rol `Conductor`, que **no está en `Roles.Todos`** ni en ninguna política del panel | Un conductor no entra a ninguna ruta del panel aunque tenga sesión. |
+| **Esquema de cookie aparte**: `__Host-logistica-conductor` (HttpOnly, Secure, SameSite=Strict, sin `Domain`) | El panel nunca lee esa cookie (su esquema es el de Identity) y la API del conductor solo acepta esa (política `SoloConductor`). `UseSesionConductor` reemplaza al usuario en `/api/conductor/*` (por segmentos: `/api/conductores` es del panel). |
+| Sesión **deslizante de 30 días** (`Seguridad:DiasSesionConductor`), persistente | Es un celular personal y la app se usa a diario en carretera: pedir la clave cada día empujaría a anotarla. |
+| Las sesiones van en la misma tabla `sesiones_usuario` y se revisan en cada petición | "Quitar acceso", desactivar al conductor o restablecer el acceso cierran la sesión del celular en la siguiente petición. Cerrar sesión la revoca. |
+| **Sin 2FA** | Los conductores no tienen un segundo dispositivo, y la app de autenticación sería una barrera real. Lo compensan: clave fuerte, bloqueo, sesión revocable, solo datos propios y nada de lo que haga el conductor se aprueba sin un revisor (separación de funciones). |
+| **Código temporal** de 8 caracteres (sin letras ni números que se confundan: 0/O, 1/I/L, 2/Z, 5/S, 8/B), 72 h (`Seguridad:VigenciaCodigoConductor`), **un solo uso**, guardado solo como hash | Lo crea un Administrador ("Crear acceso" o "Restablecer acceso") y se muestra una sola vez. Con el código, la sesión solo sirve para crear la clave. |
+| Clave: mínimo 8 caracteres, sin la cédula, sin más de 4 dígitos seguidos, sin el nombre ni las contraseñas prohibidas (`PoliticaClaveConductor`) | Frases fáciles de recordar y escribir en el celular. |
+| Bloqueo de 15 min tras 5 fallos; límites por IP y por cédula; mensaje único ("Cédula o clave incorrecta.") | Igual que en el panel: no se puede averiguar si una cédula tiene acceso. |
+| **CSRF**: el mismo encabezado `X-XSRF-TOKEN`, pero con su propia cookie (`XSRF-TOKEN-CONDUCTOR`) | El panel y la app pueden estar abiertos en el mismo navegador sin que un token pise al otro. |
+| Toda consulta filtra por el conductor **de la sesión**; el `conductorId` del cuerpo se ignora | Lo de otro conductor responde **404** (no 403): no confirma que existe. Lo prueban `AppConductoresIntegracionTests` y la E2E `@conductor`. |
+| Autorización de datos (Ley 1581) obligatoria, con versión | Hasta aceptarla, la API responde 403 `consentimiento_pendiente`. El texto está pendiente de revisión por la empresa. |
+| El conductor **no edita ni borra** lo enviado | Antifraude: lo enviado entra con su snapshot y por el mismo lector y las mismas alertas. Si se equivoca, manda una nota o una novedad. |
+| Fotos solo JPEG, PNG o WebP (15 MB c/u, hasta 4); HEIC rechazado con instrucciones | Convertir HEIC exige libheif (LGPL). El archivo se guarda tal cual y se valida por su contenido, no por la extensión. |
+| La PWA **no guarda respuestas de `/api`** en el service worker | En el celular solo quedan los archivos de la app y la cola de envíos pendientes (IndexedDB, borrada al cerrar sesión). |
+| **Sin cambios en la CSP**: `Permissions-Policy: camera=()` sigue | La cámara se abre con `<input type="file" capture>`, que usa la app de cámara del sistema y no necesita `getUserMedia`. El manifest y el service worker son del mismo origen (`'self'`). |
+
+**Celular perdido o robado:** "Quitar acceso" en Conductores. La sesión deja de servir en la siguiente petición.
 
 ---
 
@@ -228,7 +246,6 @@ Se revisó que la app **no necesita `unsafe-inline` ni `unsafe-eval`**:
 - ~~**Despliegue:**~~ hecho en `infra/produccion/` y [docs/despliegue.md](docs/despliegue.md): imágenes, Caddy, volúmenes, respaldos cifrados probados y construcción de imágenes en el CI. Falta el CD (hoy se actualiza a mano con `actualizar.sh`).
 - **Fórmula contable a confirmar:** en el Excel 2025, `SALDO DE VIAJE = TRASLADO − TOTAL GASTOS − BÁSICO`. El código usa `TotalGastos − Anticipo` con los campos `Flete` y `Anticipo`. Hay que confirmar la equivalencia con contabilidad antes de importar el histórico.
 - **Saldo anterior y planillas fuera de orden:** se toma la última planilla del conductor por fecha final. Si se registra un viaje más antiguo después de otros más recientes, la cadena de saldos queda inconsistente. Falta definir la regla (rechazar, o recalcular la cadena con auditoría).
-- **Identificación del conductor:** hoy por nombre normalizado. Lo correcto es una entidad `Conductor` con documento, necesaria también para la app móvil.
 - **Endurecimiento adicional:**
   - cifrar las llaves de Data Protection en reposo (`ProtectKeysWithCertificate`);
   - fijar las GitHub Actions por SHA;

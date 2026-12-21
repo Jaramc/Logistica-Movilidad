@@ -441,8 +441,13 @@ public class SoportesController : ControllerBase
             s.Origen.ToString(), s.CanalRecepcion?.ToString(), Nombre(s.CargadoPorUsuarioId), s.CargadoEn, s.NotaCarga, s.FechaAproximada,
             CargadoPorUsted: s.CargadoPorUsuarioId is { } cargador && cargador == usuarioActual,
             PuedeCorregirCarga: s.Origen == OrigenSoporte.CargadoPorOficina && s.Estado == EstadoSoporte.Recibido && s.BorradoEn is null
-                && (esAdministrador || s.CargadoPorUsuarioId == usuarioActual));
+                && (esAdministrador || s.CargadoPorUsuarioId == usuarioActual),
+            Canal: CanalDe(s));
     }
+
+    /// <summary>Oficina si lo cargó la oficina; App si lo mandó el conductor desde la app web (sin elemento de SharePoint); si no, SharePoint.</summary>
+    public static string CanalDe(Soporte s) =>
+        s.Origen == OrigenSoporte.CargadoPorOficina ? "Oficina" : s.SpItemId is null ? "App" : "SharePoint";
 
     private bool EsAdministrador() => User.IsInRole(Roles.Administrador);
 

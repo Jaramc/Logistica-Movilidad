@@ -49,10 +49,11 @@ public class ConductoresController : ControllerBase
         if (activo is { } a) query = query.Where(c => c.Activo == a);
 
         var conductores = await query.OrderBy(c => c.Codigo).ToListAsync(cancellationToken);
+        var accesos = await AccesosAsync(conductores, cancellationToken);
         var resultado = new List<ConductorDto>(conductores.Count);
         foreach (var c in conductores)
         {
-            resultado.Add(await ADtoAsync(c, cancellationToken));
+            resultado.Add(await ADtoAsync(c, cancellationToken, accesos: accesos));
         }
         return Ok(resultado);
     }
@@ -232,8 +233,34 @@ public class ConductoresController : ControllerBase
 
     // ---------------------------------------------------------------- auxiliares
 
-    private async Task<ConductorDto> ADtoAsync(Conductor c, CancellationToken cancellationToken, bool incluirPartidas = false)
+    /// <summary>
+    /// Estado del acceso a la app de cada conductor (solo para el Administrador: los demás no lo ven). Una consulta
+    /// para todos los usuarios de la lista.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<int, AccesoAppDto>?> AccesosAsync(IReadOnlyCollection<Conductor> conductores, CancellationToken cancellationToken)
     {
+        if (!User.IsInRole(Roles.Administrador)) return null;
+        var ids = conductores.Where(c => c.UsuarioId is not null).Select(c => c.UsuarioId!.Value).ToList();
+        var usuarios = ids.Count == 0
+            ? new Dictionary<Guid, Usuario>()
+            : await _db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id, cancellationToken);
+        var ahora = _reloj.GetUtcNow();
+        return conductores.ToDictionary(c => c.Id, c =>
+            EstadoAcceso(c.UsuarioId is { } id && usuarios.TryGetValue(id, out var u) ? u : null, ahora));
+    }
+
+    public static AccesoAppDto EstadoAcceso(Usuario? usuario, DateTimeOffset ahora)
+    {
+        if (usuario is null || !usuario.Activo) return new AccesoAppDto("SinAcceso", usuario?.UltimoAcceso, null);
+        if (usuario.LockoutEnd is { } fin && fin > ahora) return new AccesoAppDto("Bloqueado", usuario.UltimoAcceso, null);
+        if (usuario.DebeCambiarPassword) return new AccesoAppDto("Pendiente", usuario.UltimoAcceso, usuario.PasswordTemporalExpiraEn);
+        return new AccesoAppDto("Activo", usuario.UltimoAcceso, null);
+    }
+
+    private async Task<ConductorDto> ADtoAsync(Conductor c, CancellationToken cancellationToken, bool incluirPartidas = false,
+        IReadOnlyDictionary<int, AccesoAppDto>? accesos = null)
+    {
+        accesos ??= await AccesosAsync([c], cancellationToken);
         var tieneMovimientos = await _db.MovimientosSaldo.AsNoTracking().AnyAsync(m => m.ConductorId == c.Id, cancellationToken);
         var saldo = tieneMovimientos ? await _cuenta.ObtenerSaldoAsync(c.Id, cancellationToken) : 0m;
 
@@ -247,7 +274,8 @@ public class ConductoresController : ControllerBase
         }
 
         return new ConductorDto(c.Id, c.Codigo, c.NombreCompleto, Enmascarar(c.Cedula), EnmascararCuenta(c.CuentaMicrosoft),
-            c.EntraObjectId is not null, c.Activo, c.CreadoEn, saldo, tieneMovimientos, partidas);
+            c.EntraObjectId is not null, c.Activo, c.CreadoEn, saldo, tieneMovimientos, partidas,
+            accesos?.GetValueOrDefault(c.Id));
     }
 
     private static MovimientoSaldoDto ADto(MovimientoSaldo m) =>
