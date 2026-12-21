@@ -65,7 +65,8 @@ public class SoportesController : ControllerBase
             soportes.Where(s => s.Estado == EstadoSoporte.Aceptado).Sum(s => s.ValorAceptado ?? 0m),
             totalPlanilla,
             fotos.Select(a => new ArchivoSoporteDto(a.Id, a.NombreArchivo, a.ContentType, a.TamanoBytes,
-                $"/api/viajes/{viajeId}/archivos/{a.Id}", Original: true)).ToList()));
+                $"/api/viajes/{viajeId}/archivos/{a.Id}", Original: true)).ToList(),
+            _seguridad.PermitirAprobarLoCargado));
     }
 
     /// <summary>Sirve un archivo de un soporte. La ruta del almacén sale de la base; el cliente solo da ids.</summary>

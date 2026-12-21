@@ -64,7 +64,9 @@ public record SoportesViajeDto(
     List<SoporteDto> Soportes,
     decimal TotalAceptado,
     decimal? TotalPlanilla,
-    List<ArchivoSoporteDto> FotosPlanilla);
+    List<ArchivoSoporteDto> FotosPlanilla,
+    /// <summary>Seguridad:PermitirAprobarLoCargado: quien cargó un soporte puede aceptarlo con una justificación.</summary>
+    bool PermitirAprobarLoCargado = false);
 
 /// <param name="ValorAceptado">Si se omite, se acepta el valor leído.</param>
 /// <param name="Justificacion">Obligatoria si el valor aceptado es distinto del leído.</param>
