@@ -13,14 +13,18 @@ import { Presencia } from '../../components/ui/Presencia';
 import { describirSaldo } from '../planillas/utils/money';
 import { hoyLocalISO } from '../../lib/fechas';
 import { useSesion } from '../auth/sesionContext';
+import { DialogoCodigoAcceso, EstadoAccesoApp } from './AccesoApp';
 import {
   actualizarConductor,
+  crearAcceso,
   crearConductor,
   desactivarConductor,
   obtenerMovimientos,
   registrarSaldoInicial,
   listarConductores,
+  quitarAcceso,
   vincularCuentaMicrosoft,
+  type AccesoCreado,
   type Conductor,
 } from './conductoresApi';
 
@@ -54,6 +58,7 @@ export function ConductoresPage() {
   const [nombreEdicion, setNombreEdicion] = useState('');
   const [saldoInicialPara, setSaldoInicialPara] = useState<Conductor | null>(null);
   const [movimientosDe, setMovimientosDe] = useState<Conductor | null>(null);
+  const [codigoDe, setCodigoDe] = useState<{ conductor: Conductor; acceso: AccesoCreado } | null>(null);
 
   const refrescar = () => queryClient.invalidateQueries({ queryKey: CLAVE });
   const alFallar = (e: unknown) => setErrorAccion(textoError(e));
@@ -80,6 +85,27 @@ export function ConductoresPage() {
   });
 
   const desactivar = useMutation({ mutationFn: desactivarConductor, onSuccess: refrescar, onError: alFallar });
+
+  // El código vuelve una sola vez, en la respuesta: se muestra en el diálogo y no se guarda en ningún lado.
+  const darAcceso = useMutation({
+    mutationFn: (c: Conductor) => crearAcceso(c.id),
+    onSuccess: (acceso, c) => {
+      setCodigoDe({ conductor: c, acceso });
+      void refrescar();
+    },
+    onError: alFallar,
+  });
+
+  const retirarAcceso = useMutation({
+    mutationFn: (c: Conductor) => quitarAcceso(c.id),
+    onSuccess: (_, c) => {
+      avisar(`Se le quitó el acceso a la app a ${c.nombreCompleto}`);
+      void refrescar();
+    },
+    onError: alFallar,
+  });
+
+  const columnas = esAdministrador ? 8 : 7;
 
   const enviarCreacion = (e: FormEvent) => {
     e.preventDefault();
@@ -128,14 +154,15 @@ export function ConductoresPage() {
               <th className="px-4 py-2">Cédula</th>
               <th className="px-4 py-2">Cuenta Microsoft 365</th>
               <th className="px-4 py-2">Estado</th>
+              {esAdministrador && <th className="px-4 py-2">Acceso a la app</th>}
               <th className="px-4 py-2">Saldo</th>
               <th className="px-4 py-2">Acciones</th>
             </tr>
           </thead>
           <tbody className="filas">
-            {isLoading && <FilaEsqueleto columnas={7} />}
+            {isLoading && <FilaEsqueleto columnas={columnas} />}
             {!isLoading && !error && conductores.length === 0 && (
-              <FilaVacia columnas={7} icono={IdCard} titulo="Todavía no hay conductores">
+              <FilaVacia columnas={columnas} icono={IdCard} titulo="Todavía no hay conductores">
                 Cree el primero con el formulario de arriba.
               </FilaVacia>
             )}
@@ -161,6 +188,11 @@ export function ConductoresPage() {
                 <td className="px-4 py-2">
                   <Pastilla tono={c.activo ? 'verde' : 'neutro'}>{c.activo ? 'Activo' : 'Inactivo'}</Pastilla>
                 </td>
+                {esAdministrador && (
+                  <td className="px-4 py-2" data-testid={`acceso-${c.id}`}>
+                    <EstadoAccesoApp acceso={c.accesoApp} />
+                  </td>
+                )}
                 <td className="px-4 py-2">
                   <TarjetaSaldo saldo={c.saldo} />
                 </td>
@@ -203,6 +235,20 @@ export function ConductoresPage() {
                           Cuenta 365
                         </Button>
                       )}
+                      {esAdministrador && c.activo && (
+                        <BotonesAcceso
+                          conductor={c}
+                          ocupado={darAcceso.isPending || retirarAcceso.isPending}
+                          onDar={() => {
+                            setErrorAccion(null);
+                            darAcceso.mutate(c);
+                          }}
+                          onQuitar={() => {
+                            setErrorAccion(null);
+                            retirarAcceso.mutate(c);
+                          }}
+                        />
+                      )}
                       <Button
                         size="sm"
                         variant={c.activo ? 'danger' : 'success'}
@@ -240,6 +286,15 @@ export function ConductoresPage() {
         {movimientosDe && <PanelMovimientos conductor={movimientosDe} onCerrar={() => setMovimientosDe(null)} />}
       </Presencia>
 
+      {codigoDe && (
+        <DialogoCodigoAcceso
+          key={codigoDe.acceso.codigo}
+          conductor={codigoDe.conductor}
+          acceso={codigoDe.acceso}
+          onCerrar={() => setCodigoDe(null)}
+        />
+      )}
+
       <Presencia abierto={cuentaDe !== null}>
         {cuentaDe && <DialogoCuentaMicrosoft
           key={cuentaDe.id}
@@ -253,6 +308,46 @@ export function ConductoresPage() {
         />}
       </Presencia>
     </div>
+  );
+}
+
+/** "Crear acceso" si no tiene; si tiene, "Restablecer acceso" (código nuevo) y "Quitar acceso". Los dos últimos piden confirmación. */
+function BotonesAcceso({ conductor: c, ocupado, onDar, onQuitar }: { conductor: Conductor; ocupado: boolean; onDar: () => void; onQuitar: () => void }) {
+  const tieneAcceso = (c.accesoApp?.estado ?? 'SinAcceso') !== 'SinAcceso';
+  if (!tieneAcceso) {
+    return (
+      <Button size="sm" variant="secondary" disabled={ocupado} onClick={onDar}>
+        Crear acceso
+      </Button>
+    );
+  }
+  return (
+    <>
+      <Button
+        size="sm"
+        variant="secondary"
+        disabled={ocupado}
+        onClick={() => {
+          if (window.confirm(`¿Restablecer el acceso de ${c.nombreCompleto}? Sale un código nuevo, el anterior y su clave dejan de servir y se cierran las sesiones abiertas de su celular.`)) {
+            onDar();
+          }
+        }}
+      >
+        Restablecer acceso
+      </Button>
+      <Button
+        size="sm"
+        variant="danger"
+        disabled={ocupado}
+        onClick={() => {
+          if (window.confirm(`¿Quitarle el acceso a la app a ${c.nombreCompleto}? Su celular deja de entrar de inmediato. Lo que tenga sin enviar en el celular no llega.`)) {
+            onQuitar();
+          }
+        }}
+      >
+        Quitar acceso
+      </Button>
+    </>
   );
 }
 
