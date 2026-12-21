@@ -24,6 +24,8 @@ public class ProteccionEndpointsTests
         "POST /api/auth/login",
         "POST /api/auth/login-2fa",
         "POST /api/auth/login-recuperacion",
+        "GET /api/conductor/auth/antiforgery",
+        "POST /api/conductor/auth/ingresar",
         "GET /health/live",
         "GET /health/ready",
     };
@@ -78,7 +80,8 @@ public class ProteccionEndpointsTests
     public void TodoEndpointConSesion_DeclaraUnaPoliticaExplicita()
     {
         var fuente = _fabrica.Services.GetRequiredService<EndpointDataSource>();
-        var politicasValidas = new[] { Politicas.SesionIniciada, Politicas.SesionCompletaCualquierRol, Politicas.PuedeLeer, Politicas.PuedeRevisar, Politicas.SoloAdministrador };
+        var politicasValidas = new[] { Politicas.SesionIniciada, Politicas.SesionCompletaCualquierRol, Politicas.PuedeLeer, Politicas.PuedeRevisar, Politicas.SoloAdministrador,
+            Politicas.SoloConductor, Politicas.SesionConductor };
         var sinPolitica = new List<string>();
         foreach (var endpoint in fuente.Endpoints.OfType<RouteEndpoint>())
         {

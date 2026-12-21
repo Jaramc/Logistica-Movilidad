@@ -24,7 +24,9 @@ public sealed class ClienteApi : IDisposable
         Http = fabrica.CreateDefaultClient(Base, new CookieContainerHandler(Cookies));
     }
 
-    public string? TokenCsrf => Cookies.GetCookies(Base)[ConfiguracionAntiforgery.NombreCookieJs]?.Value;
+    /// <summary>El de la app del conductor si ya lo tiene (tras entrar como conductor); si no, el del panel.</summary>
+    public string? TokenCsrf => Cookies.GetCookies(Base)[ConfiguracionAntiforgery.NombreCookieJsConductor]?.Value
+        ?? Cookies.GetCookies(Base)[ConfiguracionAntiforgery.NombreCookieJs]?.Value;
 
     public async Task PedirTokenCsrfAsync()
     {
