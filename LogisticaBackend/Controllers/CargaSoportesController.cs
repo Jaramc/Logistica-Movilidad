@@ -35,25 +35,28 @@ public class CargaSoportesController : ControllerBase
     private readonly IAuditoriaService _auditoria;
     private readonly TimeProvider _reloj;
     private readonly IReevaluadorAlertas _alertas;
-    private readonly AperturaImagenes _aperturas;
-    private readonly ImagenesOptions _imagenes;
-    private readonly AlmacenOptions _opcionesAlmacen;
-    private readonly ILogger<CargaSoportesController> _log;
+    private readonly RecepcionArchivosSoporte _recepcion;
 
     public CargaSoportesController(AppDbContext db, IAlmacenArchivos almacen, IAuditoriaService auditoria, TimeProvider reloj,
-        IReevaluadorAlertas alertas, AperturaImagenes aperturas, IOptions<ImagenesOptions> imagenes, IOptions<AlmacenOptions> opcionesAlmacen,
-        ILogger<CargaSoportesController> log)
+        IReevaluadorAlertas alertas, RecepcionArchivosSoporte recepcion)
     {
         _db = db;
         _almacen = almacen;
         _auditoria = auditoria;
         _reloj = reloj;
         _alertas = alertas;
-        _aperturas = aperturas;
-        _imagenes = imagenes.Value;
-        _opcionesAlmacen = opcionesAlmacen.Value;
-        _log = log;
+        _recepcion = recepcion;
     }
+
+    /// <summary>Lo que acepta la oficina, con los mensajes de siempre.</summary>
+    public static readonly ReglasArchivos Reglas = new(
+        "archivos", CargaSoportes.MaximoArchivos, CargaSoportes.TiposPermitidos,
+        "Agregue al menos una foto o un PDF del soporte.",
+        $"Un soporte puede tener hasta {CargaSoportes.MaximoArchivos} archivos (por ejemplo, el frente y el respaldo).",
+        "Uno de los archivos está vacío.",
+        CargaSoportes.MensajeTipoNoPermitido,
+        mb => $"Cada archivo puede pesar hasta {mb} MB.",
+        "La imagen es demasiado grande. Use una foto con menos resolución.");
 
     public const string MensajeViajeCerrado = "El viaje ya fue aprobado y no recibe más soportes.";
 
@@ -82,15 +85,12 @@ public class CargaSoportesController : ControllerBase
         CancellationToken cancellationToken)
     {
         // 1. Los archivos, antes de tomar nada: tipo real, tamaño y megapixeles (H31). Nada de esto toca la base.
-        var (leidos, problema) = await LeerArchivosAsync(archivos ?? [], cancellationToken);
-        if (problema is not null) return problema;
+        var (leidos, error) = await _recepcion.LeerAsync(archivos ?? [], Reglas, cancellationToken);
+        if (error is not null) return Respuesta(error);
+        IActionResult? problema = null;
 
         // 2. El hash perceptual (A05) también afuera: abrir una foto no debe hacerse con el viaje tomado.
-        var phash = new Dictionary<string, long>();
-        foreach (var a in leidos.Where(a => HashPerceptual.EsImagen(a.Tipo.ContentType)))
-        {
-            if (!phash.ContainsKey(a.Sha256) && await HashAsync(a, cancellationToken) is { } h) phash[a.Sha256] = h;
-        }
+        var phash = await _recepcion.HashesPerceptualesAsync(leidos, cancellationToken);
 
         // 3. Con el conductor y el viaje tomados (orden único): estado del viaje, almacén, soporte y alertas en una
         // sola transacción (la de la clave de idempotencia).
@@ -114,7 +114,7 @@ public class CargaSoportesController : ControllerBase
                 return false;
             }
 
-            var guardados = new List<(LeidoCarga Leido, ArchivoAlmacenado Archivo)>();
+            var guardados = new List<(ArchivoRecibido Leido, ArchivoAlmacenado Archivo)>();
             foreach (var leido in leidos)
             {
                 await using var contenido = new MemoryStream(leido.Bytes, writable: false);
@@ -181,64 +181,9 @@ public class CargaSoportesController : ControllerBase
         return StatusCode(StatusCodes.Status201Created, dto);
     }
 
-    /// <summary>Un archivo ya leído y revisado. El nombre es solo para mostrar: en el almacén se guarda con su SHA-256.</summary>
-    private sealed record LeidoCarga(string Nombre, byte[] Bytes, TipoArchivo Tipo, string Sha256);
-
-    private async Task<(List<LeidoCarga> Leidos, IActionResult? Problema)> LeerArchivosAsync(List<IFormFile> archivos, CancellationToken ct)
-    {
-        if (archivos.Count == 0) return ([], Campo("archivos", "Agregue al menos una foto o un PDF del soporte."));
-        if (archivos.Count > CargaSoportes.MaximoArchivos)
-            return ([], Campo("archivos", $"Un soporte puede tener hasta {CargaSoportes.MaximoArchivos} archivos (por ejemplo, el frente y el respaldo)."));
-
-        var tope = _opcionesAlmacen.TamanoMaximoBytes;
-        var leidos = new List<LeidoCarga>();
-        foreach (var archivo in archivos)
-        {
-            if (archivo.Length == 0) return ([], Campo("archivos", "Uno de los archivos está vacío."));
-            if (archivo.Length > tope)
-            {
-                return ([], Problemas.Crear(HttpContext, StatusCodes.Status413PayloadTooLarge, "Archivo demasiado grande",
-                    $"Cada archivo puede pesar hasta {tope / (1024 * 1024)} MB."));
-            }
-            using var memoria = new MemoryStream((int)archivo.Length);
-            await archivo.CopyToAsync(memoria, ct);
-            var bytes = memoria.ToArray();
-
-            // El tipo sale de los bytes, nunca de la extensión ni del Content-Type que mande el navegador.
-            var tipo = DetectorTipoArchivo.Detectar(bytes.AsSpan(0, Math.Min(bytes.Length, DetectorTipoArchivo.BytesNecesarios)));
-            if (tipo is null || !CargaSoportes.TiposPermitidos.Contains(tipo.ContentType))
-            {
-                return ([], Problemas.Crear(HttpContext, StatusCodes.Status415UnsupportedMediaType, "Archivo no admitido", CargaSoportes.MensajeTipoNoPermitido));
-            }
-            // H31: con el encabezado basta para descartar una imagen con demasiados megapixeles, sin decodificarla.
-            if (ImagenSegura.PasaDelTope(bytes, _imagenes))
-            {
-                return ([], Problemas.Crear(HttpContext, StatusCodes.Status422UnprocessableEntity, "Imagen demasiado grande",
-                    "La imagen es demasiado grande. Use una foto con menos resolución."));
-            }
-            var nombre = CargaSoportes.Texto(Path.GetFileName(archivo.FileName), 255) is { } n ? MapeoNombre(n) : $"soporte.{tipo.Extension}";
-            leidos.Add(new LeidoCarga(nombre, bytes, tipo, Convert.ToHexStringLower(SHA256.HashData(bytes))));
-        }
-        return (leidos, null);
-    }
-
-    /// <summary>Sin caracteres de control en el nombre que se muestra.</summary>
-    private static string MapeoNombre(string nombre) => SharePoint.MapeoSharePoint.QuitarControles(nombre) is { Length: > 0 } limpio ? limpio : "soporte";
-
-    private async Task<long?> HashAsync(LeidoCarga archivo, CancellationToken ct)
-    {
-        try
-        {
-            // El intento se cuenta antes de abrirla (H31), como en la ingesta.
-            return await _aperturas.AbrirAsync(archivo.Sha256, () => Task.FromResult(HashPerceptual.Calcular(archivo.Bytes, _imagenes)), ct);
-        }
-        catch (Exception ex) when (!(ex is OperationCanceledException && ct.IsCancellationRequested))
-        {
-            // Sin hash el soporte entra igual: el lector vuelve a intentar abrir la foto y, si no puede, deja la alerta.
-            _log.LogWarning(ex, "No se pudo calcular el hash perceptual de {Sha256}.", archivo.Sha256);
-            return null;
-        }
-    }
+    private IActionResult Respuesta(ProblemaArchivos p) => p.Campo is { } campo
+        ? Campo(campo, p.Detalle)
+        : Problemas.Crear(HttpContext, p.Status, p.Titulo, p.Detalle);
 
     private ObjectResult Campo(string campo, string mensaje) =>
         Problemas.Validacion(HttpContext, new Dictionary<string, string[]> { [campo] = [mensaje] });
