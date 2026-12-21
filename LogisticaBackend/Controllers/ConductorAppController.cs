@@ -45,12 +45,19 @@ public class ConductorAppController : ControllerBase
     public const string MensajeViajeConPlanilla = "La oficina lleva este viaje con la planilla en papel. Entrega tus recibos en la oficina.";
     public const string MensajeCerrarOficina = "Este viaje lo abrió la oficina. Avísale a la oficina cuando llegues.";
 
-    /// <summary>Lo que acepta la app: fotos (JPEG, PNG, WebP y HEIC del iPhone, que se guarda sin convertir).</summary>
+    /// <summary>
+    /// Lo que acepta la app: fotos JPEG, PNG y WebP. El HEIC del iPhone se rechaza con un mensaje claro: convertirlo
+    /// exige libheif (LGPL-3.0), que no tiene licencia permitida, y la foto se guarda tal cual por el EXIF.
+    /// La app pide las fotos sin HEIC, así el iPhone las entrega en JPEG.
+    /// </summary>
     public static readonly IReadOnlySet<string> TiposPermitidos = new HashSet<string>(StringComparer.Ordinal)
     {
-        DetectorTipoArchivo.Jpeg.ContentType, DetectorTipoArchivo.Png.ContentType,
-        DetectorTipoArchivo.Webp.ContentType, DetectorTipoArchivo.Heic.ContentType,
+        DetectorTipoArchivo.Jpeg.ContentType, DetectorTipoArchivo.Png.ContentType, DetectorTipoArchivo.Webp.ContentType,
     };
+
+    public const string MensajeHeic =
+        "Esa foto está en formato HEIC y no la podemos recibir. Tómala desde la app con el botón de la cámara, " +
+        "o en el iPhone ve a Ajustes > Cámara > Formatos y elige \"Más compatible\".";
 
     public const int MaximoFotos = 4;
 
@@ -59,9 +66,10 @@ public class ConductorAppController : ControllerBase
         "Toma la foto del recibo.",
         $"Puedes mandar hasta {MaximoFotos} fotos por gasto (por ejemplo, el frente y el respaldo).",
         "Una de las fotos llegó vacía. Tómala de nuevo.",
-        "Solo se reciben fotos (JPG, PNG, WebP o HEIC del iPhone).",
+        "Solo se reciben fotos (JPG, PNG o WebP).",
         mb => $"La foto es muy pesada. Cada una puede pesar hasta {mb} MB.",
-        "La foto tiene demasiada resolución. Tómala de nuevo con la cámara normal.");
+        "La foto tiene demasiada resolución. Tómala de nuevo con la cámara normal.",
+        new Dictionary<string, string> { [DetectorTipoArchivo.Heic.ContentType] = MensajeHeic });
 
     private readonly AppDbContext _db;
     private readonly IAlmacenArchivos _almacen;

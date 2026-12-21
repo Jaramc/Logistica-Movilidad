@@ -21,7 +21,8 @@ public sealed record ReglasArchivos(
     string MensajeVacio,
     string MensajeTipo,
     Func<long, string> MensajeTamano,
-    string MensajeMegapixeles);
+    string MensajeMegapixeles,
+    IReadOnlyDictionary<string, string>? MensajesPorTipo = null);
 
 /// <summary>
 /// Recibe las fotos de un soporte, antes de tomar nada: tipo real (por los bytes, nunca por la extensión ni el
@@ -53,7 +54,9 @@ public sealed class RecepcionArchivosSoporte(
             var tipo = DetectorTipoArchivo.Detectar(bytes.AsSpan(0, Math.Min(bytes.Length, DetectorTipoArchivo.BytesNecesarios)));
             if (tipo is null || !reglas.TiposPermitidos.Contains(tipo.ContentType))
             {
-                return ([], new(StatusCodes.Status415UnsupportedMediaType, "Archivo no admitido", reglas.MensajeTipo));
+                var mensaje = tipo is not null && reglas.MensajesPorTipo?.TryGetValue(tipo.ContentType, out var propio) == true
+                    ? propio : reglas.MensajeTipo;
+                return ([], new(StatusCodes.Status415UnsupportedMediaType, "Archivo no admitido", mensaje));
             }
             if (ImagenSegura.PasaDelTope(bytes, imagenes.Value))
             {

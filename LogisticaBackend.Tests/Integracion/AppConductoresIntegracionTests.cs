@@ -463,6 +463,12 @@ public class AppConductoresIntegracionTests
         falso.StatusCode.ShouldBe(HttpStatusCode.UnsupportedMediaType);
         var pdf = await GastoAsync(cliente, viajeId, ImagenesQr.PdfConQr("x"), tipoContenido: "image/jpeg");
         pdf.StatusCode.ShouldBe(HttpStatusCode.UnsupportedMediaType);
+        // HEIC: no hay con qué convertirlo con licencia permitida, así que se rechaza diciendo qué hacer.
+        byte[] heic = [0x00, 0x00, 0x00, 0x18, .."ftypheic"u8, 0x00, 0x00, 0x00, 0x00, .. new byte[64]];
+        var iphone = await GastoAsync(cliente, viajeId, heic, tipoContenido: "image/heic");
+        iphone.StatusCode.ShouldBe(HttpStatusCode.UnsupportedMediaType);
+        Detalle(await iphone.JsonAsync()).ShouldBe(ConductorAppController.MensajeHeic);
+        (await DbAsync(db => db.Soportes.CountAsync(s => s.ViajeId == viajeId))).ShouldBe(0);
 
         await DbAsync(db => db.Viajes.Where(v => v.Id == viajeId).ExecuteUpdateAsync(s => s.SetProperty(v => v.Estado, EstadoViaje.Aprobado)));
         var aprobado = await GastoAsync(cliente, viajeId);
