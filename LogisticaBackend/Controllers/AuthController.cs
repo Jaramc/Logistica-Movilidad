@@ -88,6 +88,11 @@ public class AuthController : ControllerBase
         }
 
         var usuario = await _userManager.FindByEmailAsync(dto.Email.Trim());
+        // Un conductor no tiene correo, pero si alguna vez lo tuviera, igual no entra al panel: su login es el de la app.
+        if (usuario is not null && (UsuarioCorreoValidator.EsUsuarioConductor(usuario) || await _userManager.IsInRoleAsync(usuario, Roles.Conductor)))
+        {
+            usuario = null;
+        }
         if (usuario is null)
         {
             HashFicticio.Verificar(_userManager.PasswordHasher, dto.Password);

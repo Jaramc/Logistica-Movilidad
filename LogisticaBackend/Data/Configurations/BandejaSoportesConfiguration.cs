@@ -14,9 +14,10 @@ public class SoporteConfiguration : IEntityTypeConfiguration<Soporte>
                 "valor_conductor >= 0 AND (valor_leido IS NULL OR valor_leido >= 0) AND (valor_aceptado IS NULL OR valor_aceptado >= 0)");
             t.HasCheckConstraint(RestriccionesBandeja.SoporteAceptadoConValor, "estado <> 'Aceptado' OR valor_aceptado IS NOT NULL");
             t.HasCheckConstraint(RestriccionesBandeja.SoporteRechazadoConMotivo, "estado <> 'Rechazado' OR motivo_rechazo IS NOT NULL");
-            // Uno de la app viene de SharePoint; uno de la oficina trae canal, quién y cuándo, y no tiene elemento.
+            // Uno del conductor viene de SharePoint (con elemento) o de la app web (sin él); uno de la oficina trae
+            // canal, quién y cuándo, y no tiene elemento.
             t.HasCheckConstraint(RestriccionesBandeja.SoporteOrigenCoherente,
-                "(origen = 'AppConductor' AND sp_item_id IS NOT NULL AND canal_recepcion IS NULL AND cargado_por_usuario_id IS NULL) " +
+                "(origen = 'AppConductor' AND canal_recepcion IS NULL AND cargado_por_usuario_id IS NULL) " +
                 "OR (origen = 'CargadoPorOficina' AND sp_item_id IS NULL AND canal_recepcion IS NOT NULL AND cargado_por_usuario_id IS NOT NULL AND cargado_en IS NOT NULL)");
             t.HasCheckConstraint(RestriccionesBandeja.SoporteBorradoRechazado, "borrado_en IS NULL OR (estado = 'Rechazado' AND origen = 'CargadoPorOficina')");
             t.HasCheckConstraint(RestriccionesBandeja.SoporteConfianzaEnRango,
@@ -146,7 +147,8 @@ public class ReporteConductorConfiguration : IEntityTypeConfiguration<ReporteCon
 
         builder.Property(x => x.ConductorId).HasColumnName("conductor_id").IsRequired();
         builder.Property(x => x.ViajeId).HasColumnName("viaje_id");
-        builder.Property(x => x.SpItemId).HasColumnName("sp_item_id").IsRequired();
+        // Null: lo envió el conductor desde la app web.
+        builder.Property(x => x.SpItemId).HasColumnName("sp_item_id");
         builder.Property(x => x.Tipo).HasColumnName("tipo").HasConversion<string>().HasMaxLength(30).IsRequired();
         builder.Property(x => x.Valor).HasColumnName("valor").HasPrecision(14, 2);
         builder.Property(x => x.Fecha).HasColumnName("fecha").HasColumnType("date");
@@ -162,7 +164,8 @@ public class ReporteConductorConfiguration : IEntityTypeConfiguration<ReporteCon
         builder.HasOne(x => x.Viaje).WithMany().HasForeignKey(x => x.ViajeId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Usuario>().WithMany().HasForeignKey(x => x.AtendidoPorUsuarioId).OnDelete(DeleteBehavior.Restrict);
 
-        builder.HasIndex(x => x.SpItemId).IsUnique().HasDatabaseName(RestriccionesBandeja.ReporteSpItemIdUnico);
+        builder.HasIndex(x => x.SpItemId).IsUnique().HasDatabaseName(RestriccionesBandeja.ReporteSpItemIdUnico)
+            .HasFilter("sp_item_id IS NOT NULL");
         builder.HasIndex(x => x.ConductorId).HasDatabaseName("ix_reportes_conductor_conductor_id");
         builder.HasIndex(x => x.Estado).HasDatabaseName("ix_reportes_conductor_pendientes").HasFilter("estado = 'Pendiente'");
     }

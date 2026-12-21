@@ -18,7 +18,11 @@ import { codigoTotp, codigoTotpEn } from '../../soporte/totp';
  */
 
 const COOKIE_SESION = '__Host-logistica';
-const RUTAS_DE_ACCESO = new Set(['/api/auth/antiforgery', '/api/auth/login', '/api/auth/login-2fa', '/api/auth/login-recuperacion']);
+// También las del ingreso del conductor: son públicas y no dependen de la sesión del panel.
+const RUTAS_DE_ACCESO = new Set([
+  '/api/auth/antiforgery', '/api/auth/login', '/api/auth/login-2fa', '/api/auth/login-recuperacion',
+  '/api/conductor/auth/antiforgery', '/api/conductor/auth/ingresar',
+]);
 
 test.beforeEach(() => reiniciarBackend({ limitesProduccion: true }));
 test.afterAll(() => reiniciarBackend());

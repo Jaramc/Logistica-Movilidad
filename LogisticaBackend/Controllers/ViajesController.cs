@@ -380,7 +380,7 @@ public class ViajesController : ControllerBase
 
     private static decimal CalculadoraLiquidacionRedondear(decimal valor) => Domain.Services.CalculadoraLiquidacion.Redondear(valor);
 
-    private static bool EsViajeAbiertoDuplicado(DbUpdateException ex, out string campo)
+    internal static bool EsViajeAbiertoDuplicado(DbUpdateException ex, out string campo)
     {
         campo = string.Empty;
         if (ex.InnerException is not Npgsql.PostgresException pg || pg.SqlState != Npgsql.PostgresErrorCodes.UniqueViolation) return false;

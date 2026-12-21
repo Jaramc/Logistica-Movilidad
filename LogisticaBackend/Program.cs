@@ -96,6 +96,8 @@ if (builder.Configuration.GetValue("Alertas:TareaDiariaActiva", true))
     builder.Services.AddHostedService<TareaAlertasDiariaWorker>();
 }
 builder.Services.AddSingleton<AperturaImagenes>();
+builder.Services.AddScoped<RecepcionArchivosSoporte>();
+builder.Services.AddSingleton<LogisticaBackend.Auth.PoliticaClaveConductor>();
 builder.Services.AddSingleton<AlmacenFotosPerfil>();
 builder.Services.AddOptions<ImagenesOptions>()
     .Bind(builder.Configuration.GetSection(ImagenesOptions.SectionName))
@@ -268,6 +270,7 @@ if (!app.Environment.IsDevelopment())
 app.UseCors(PoliticaCors);
 
 app.UseAuthentication();
+app.UseSesionConductor(); // en /api/conductor la sesión es la del conductor, nunca la del panel
 app.UseRateLimiter(); // después de autenticar: los límites por usuario usan la sesión
 app.UseAuthorization();
 app.UseMarcaMovi(); // confirmación de una tarjeta de Movi: la auditoría la anota "con ayuda de Movi"

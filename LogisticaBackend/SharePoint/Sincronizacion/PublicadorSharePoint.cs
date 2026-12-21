@@ -130,9 +130,10 @@ public sealed class PublicadorSharePoint(
                     ?? (soporte.EditadoTrasAprobacion ? TextosConductor.AvisoEdicionTrasAprobacion : null),
             }));
         }
-        foreach (var reporte in await db.ReportesConductor.AsNoTracking().Where(r => r.ConductorId == conductorId).ToListAsync(ct))
+        // Los de la app web no tienen elemento: el conductor ve la respuesta en la app.
+        foreach (var reporte in await db.ReportesConductor.AsNoTracking().Where(r => r.ConductorId == conductorId && r.SpItemId != null).ToListAsync(ct))
         {
-            destinos.Add(new Destino(ListaSitio.Reportes, reporte.SpItemId, new()
+            destinos.Add(new Destino(ListaSitio.Reportes, reporte.SpItemId!.Value, new()
             {
                 [CamposSp.EstadoSistema] = reporte.Estado.ToString(),
                 [CamposSp.Respuesta] = reporte.Respuesta,

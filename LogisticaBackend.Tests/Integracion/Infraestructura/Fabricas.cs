@@ -35,6 +35,10 @@ public static class Fabricas
     public static FabricaApi SharePoint(PostgresFixture postgres) =>
         Cache.GetOrAdd("sharepoint", _ => Crear(postgres, "logistica_sharepoint"));
 
+    /// <summary>Base propia para la app web de los conductores (acceso, sesión y API).</summary>
+    public static FabricaApi Conductores(PostgresFixture postgres) =>
+        Cache.GetOrAdd("conductores", _ => Crear(postgres, "logistica_conductores"));
+
     /// <summary>Intervalo de validación del security stamp de producción (5 min), para las sesiones revocables.</summary>
     public static FabricaApi SesionesComoProduccion(PostgresFixture postgres) =>
         Cache.GetOrAdd("sesiones", _ => Crear(postgres, "logistica_sesiones", new() { ["Seguridad:IntervaloValidacionSesion"] = "00:05:00" }));

@@ -37,6 +37,19 @@ public class LimitePeticionesOptions
     /// <summary>Soportes que una persona de la oficina carga por ventana (cada uno guarda archivos y calcula hashes).</summary>
     public int CargaSoportesPorUsuario { get; set; } = 30;
 
+    /// <summary>Intentos de ingreso a la app del conductor por IP. Más que el panel: varios conductores pueden salir
+    /// por la misma IP del operador celular. Por cédula aplica <see cref="LoginPorUsuario"/>.</summary>
+    public int LoginConductorPorIp { get; set; } = 10;
+
+    /// <summary>Viajes que un conductor abre desde la app por hora.</summary>
+    public int ViajesConductorPorHora { get; set; } = 10;
+
+    /// <summary>Gastos (soportes) que un conductor envía desde la app por hora.</summary>
+    public int SoportesConductorPorHora { get; set; } = 60;
+
+    /// <summary>Novedades que un conductor reporta desde la app por hora.</summary>
+    public int ReportesConductorPorHora { get; set; } = 20;
+
     /// <summary>Peticiones totales por usuario autenticado o por IP. También acota las búsquedas y los listados.</summary>
     public int GlobalPorCliente { get; set; } = 120;
 
@@ -85,12 +98,17 @@ public static class LimitesPeticiones
     public const string PoliticaExportacion = "exportacion";
     public const string PoliticaMovi = "movi";
     public const string PoliticaCargaSoportes = "carga-soportes";
+    public const string PoliticaLoginConductor = "login-conductor";
+    public const string PoliticaViajesConductor = "viajes-conductor";
+    public const string PoliticaSoportesConductor = "soportes-conductor";
+    public const string PoliticaReportesConductor = "reportes-conductor";
 
     public static IServiceCollection AddLimitesPeticiones(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<LimitePeticionesOptions>()
             .Bind(configuration.GetSection(LimitePeticionesOptions.SectionName))
-            .Validate(o => o.LoginPorIp > 0 && o.LoginPorUsuario > 0 && o.OcrPorUsuario > 0 && o.FotoPorUsuario > 0 && o.CuentaPorUsuario > 0 && o.ExportacionPorUsuario > 0 && o.MoviPorUsuario > 0 && o.CargaSoportesPorUsuario > 0 && o.GlobalPorCliente > 0,
+            .Validate(o => o.LoginPorIp > 0 && o.LoginPorUsuario > 0 && o.OcrPorUsuario > 0 && o.FotoPorUsuario > 0 && o.CuentaPorUsuario > 0 && o.ExportacionPorUsuario > 0 && o.MoviPorUsuario > 0 && o.CargaSoportesPorUsuario > 0 && o.GlobalPorCliente > 0
+                && o.LoginConductorPorIp > 0 && o.ViajesConductorPorHora > 0 && o.SoportesConductorPorHora > 0 && o.ReportesConductorPorHora > 0,
                 "LimitePeticiones: todos los límites deben ser mayores que cero.")
             .ValidateOnStart();
         services.AddSingleton<LimitadorLoginPorUsuario>();
@@ -126,6 +144,18 @@ public static class LimitesPeticiones
             opciones.AddPolicy(PoliticaCargaSoportes, http =>
                 RateLimitPartition.GetFixedWindowLimiter(ClaveCliente(http), _ => Ventana(l.CargaSoportesPorUsuario, l.Ventana)));
 
+            opciones.AddPolicy(PoliticaLoginConductor, http =>
+                RateLimitPartition.GetFixedWindowLimiter("ip:" + Ip(http), _ => Ventana(l.LoginConductorPorIp, l.Ventana)));
+
+            // Los de la app del conductor cuentan por hora y por usuario (la sesión del conductor ya está en la
+            // petición: UseSesionConductor corre antes del limitador).
+            opciones.AddPolicy(PoliticaViajesConductor, http =>
+                RateLimitPartition.GetFixedWindowLimiter(ClaveCliente(http), _ => Ventana(l.ViajesConductorPorHora, TimeSpan.FromHours(1))));
+            opciones.AddPolicy(PoliticaSoportesConductor, http =>
+                RateLimitPartition.GetFixedWindowLimiter(ClaveCliente(http), _ => Ventana(l.SoportesConductorPorHora, TimeSpan.FromHours(1))));
+            opciones.AddPolicy(PoliticaReportesConductor, http =>
+                RateLimitPartition.GetFixedWindowLimiter(ClaveCliente(http), _ => Ventana(l.ReportesConductorPorHora, TimeSpan.FromHours(1))));
+
             opciones.OnRejected = async (ctx, token) =>
             {
                 var segundos = ctx.Lease.TryGetMetadata(MetadataName.RetryAfter, out var espera)
@@ -151,7 +181,10 @@ public static class LimitesPeticiones
             {
                 Status = StatusCodes.Status429TooManyRequests,
                 Title = "Demasiadas solicitudes",
-                Detail = $"Ha superado el límite de solicitudes. Intente de nuevo en {segundos} segundos.",
+                // En la app del conductor se le habla de tú.
+                Detail = http.Request.Path.StartsWithSegments(Auth.SesionConductor.PrefijoRutas)
+                    ? $"Hiciste muchos envíos seguidos. Espera {segundos} segundos y vuelve a intentarlo."
+                    : $"Ha superado el límite de solicitudes. Intente de nuevo en {segundos} segundos.",
             },
         });
     }
