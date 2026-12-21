@@ -15,8 +15,15 @@ public record ConductorDto(
     DateTime CreadoEn,
     decimal Saldo,
     bool TieneMovimientos,
-    IReadOnlyList<PartidaPendienteDto> PartidasPendientes
+    IReadOnlyList<PartidaPendienteDto> PartidasPendientes,
+    /// <summary>Acceso a la app del conductor. Solo para el rol Administrador; para los demás, null.</summary>
+    AccesoAppDto? AccesoApp = null
 );
+
+/// <param name="Estado">SinAcceso, Pendiente (no ha cambiado el código por su clave), Activo o Bloqueado.</param>
+/// <param name="UltimoIngreso">Último ingreso a la app (UTC).</param>
+/// <param name="CodigoVenceEn">Si está pendiente: cuándo vence el código temporal (UTC).</param>
+public record AccesoAppDto(string Estado, DateTime? UltimoIngreso, DateTime? CodigoVenceEn);
 
 /// <summary>Partida pendiente de la cuenta del conductor (ver CompensacionCuenta). Sirve de base para la alerta de antigüedad de la fase 3.</summary>
 public record PartidaPendienteDto(long MovimientoOrigenId, int? ViajeId, decimal Pendiente, DateTime CreadoEn, int AntiguedadDias);
