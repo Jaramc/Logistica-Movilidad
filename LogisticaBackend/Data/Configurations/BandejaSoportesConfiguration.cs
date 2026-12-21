@@ -14,6 +14,11 @@ public class SoporteConfiguration : IEntityTypeConfiguration<Soporte>
                 "valor_conductor >= 0 AND (valor_leido IS NULL OR valor_leido >= 0) AND (valor_aceptado IS NULL OR valor_aceptado >= 0)");
             t.HasCheckConstraint(RestriccionesBandeja.SoporteAceptadoConValor, "estado <> 'Aceptado' OR valor_aceptado IS NOT NULL");
             t.HasCheckConstraint(RestriccionesBandeja.SoporteRechazadoConMotivo, "estado <> 'Rechazado' OR motivo_rechazo IS NOT NULL");
+            // Uno de la app viene de SharePoint; uno de la oficina trae canal, quién y cuándo, y no tiene elemento.
+            t.HasCheckConstraint(RestriccionesBandeja.SoporteOrigenCoherente,
+                "(origen = 'AppConductor' AND sp_item_id IS NOT NULL AND canal_recepcion IS NULL AND cargado_por_usuario_id IS NULL) " +
+                "OR (origen = 'CargadoPorOficina' AND sp_item_id IS NULL AND canal_recepcion IS NOT NULL AND cargado_por_usuario_id IS NOT NULL AND cargado_en IS NOT NULL)");
+            t.HasCheckConstraint(RestriccionesBandeja.SoporteBorradoRechazado, "borrado_en IS NULL OR (estado = 'Rechazado' AND origen = 'CargadoPorOficina')");
             t.HasCheckConstraint(RestriccionesBandeja.SoporteConfianzaEnRango,
                 "confianza_lectura IS NULL OR (confianza_lectura >= 0 AND confianza_lectura <= 1)");
         });
@@ -22,7 +27,18 @@ public class SoporteConfiguration : IEntityTypeConfiguration<Soporte>
         builder.Property(x => x.Id).HasColumnName("id").UseIdentityByDefaultColumn();
 
         builder.Property(x => x.ViajeId).HasColumnName("viaje_id").IsRequired();
-        builder.Property(x => x.SpItemId).HasColumnName("sp_item_id").IsRequired();
+        builder.Property(x => x.SpItemId).HasColumnName("sp_item_id");
+        builder.Property(x => x.Origen).HasColumnName("origen").HasConversion<string>().HasMaxLength(20)
+            .HasDefaultValue(OrigenSoporte.AppConductor).HasSentinel(OrigenSoporte.AppConductor).IsRequired();
+        builder.Property(x => x.CanalRecepcion).HasColumnName("canal_recepcion").HasConversion<string>().HasMaxLength(20);
+        builder.Property(x => x.CargadoPorUsuarioId).HasColumnName("cargado_por_usuario_id");
+        builder.Property(x => x.CargadoEn).HasColumnName("cargado_en").HasColumnType("timestamp with time zone");
+        builder.Property(x => x.NotaCarga).HasColumnName("nota_carga").HasMaxLength(300);
+        builder.Property(x => x.FechaAproximada).HasColumnName("fecha_aproximada").HasColumnType("date");
+        builder.Property(x => x.BorradoEn).HasColumnName("borrado_en").HasColumnType("timestamp with time zone");
+        builder.Property(x => x.BorradoPorUsuarioId).HasColumnName("borrado_por_usuario_id");
+        builder.HasOne<Usuario>().WithMany().HasForeignKey(x => x.CargadoPorUsuarioId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Usuario>().WithMany().HasForeignKey(x => x.BorradoPorUsuarioId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(x => x.Tipo).HasColumnName("tipo").HasConversion<string>().HasMaxLength(30).IsRequired();
         builder.Property(x => x.ValorConductor).HasColumnName("valor_conductor").HasPrecision(14, 2).IsRequired();
         builder.Property(x => x.CategoriaConductor).HasColumnName("categoria_conductor").HasMaxLength(60);
@@ -69,7 +85,8 @@ public class SoporteConfiguration : IEntityTypeConfiguration<Soporte>
 
         builder.HasOne(x => x.Viaje).WithMany().HasForeignKey(x => x.ViajeId).OnDelete(DeleteBehavior.Restrict);
 
-        builder.HasIndex(x => x.SpItemId).IsUnique().HasDatabaseName(RestriccionesBandeja.SoporteSpItemIdUnico);
+        builder.HasIndex(x => x.SpItemId).IsUnique().HasDatabaseName(RestriccionesBandeja.SoporteSpItemIdUnico)
+            .HasFilter("sp_item_id IS NOT NULL");
         builder.HasIndex(x => x.ViajeId).HasDatabaseName("ix_soportes_viaje_id");
         // El lector toma los pendientes con menos intentos primero.
         builder.HasIndex(x => new { x.IntentosLectura, x.Id }).HasDatabaseName("ix_soportes_pendientes_lectura").HasFilter("estado = 'Recibido'");

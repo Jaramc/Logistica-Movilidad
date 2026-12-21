@@ -1227,9 +1227,30 @@ namespace LogisticaBackend.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("aceptado_por_usuario_id");
 
+                    b.Property<DateTime?>("BorradoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("borrado_en");
+
+                    b.Property<Guid?>("BorradoPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("borrado_por_usuario_id");
+
+                    b.Property<string>("CanalRecepcion")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("canal_recepcion");
+
                     b.Property<DateTime?>("CapturadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("capturado_en");
+
+                    b.Property<DateTime?>("CargadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cargado_en");
+
+                    b.Property<Guid?>("CargadoPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cargado_por_usuario_id");
 
                     b.Property<string>("CategoriaConductor")
                         .HasMaxLength(60)
@@ -1283,6 +1304,10 @@ namespace LogisticaBackend.Data.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("estado");
+
+                    b.Property<DateOnly?>("FechaAproximada")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_aproximada");
 
                     b.Property<DateOnly?>("FechaFactura")
                         .HasColumnType("date")
@@ -1350,10 +1375,23 @@ namespace LogisticaBackend.Data.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("nota");
 
+                    b.Property<string>("NotaCarga")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("nota_carga");
+
                     b.Property<string>("NumeroFactura")
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)")
                         .HasColumnName("numero_factura");
+
+                    b.Property<string>("Origen")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("AppConductor")
+                        .HasColumnName("origen");
 
                     b.Property<bool>("QrSinComparar")
                         .ValueGeneratedOnAdd()
@@ -1378,7 +1416,7 @@ namespace LogisticaBackend.Data.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("snapshot_original");
 
-                    b.Property<int>("SpItemId")
+                    b.Property<int?>("SpItemId")
                         .HasColumnType("integer")
                         .HasColumnName("sp_item_id");
 
@@ -1426,6 +1464,10 @@ namespace LogisticaBackend.Data.Migrations
 
                     b.HasIndex("AceptadoPorUsuarioId");
 
+                    b.HasIndex("BorradoPorUsuarioId");
+
+                    b.HasIndex("CargadoPorUsuarioId");
+
                     b.HasIndex("Cufe")
                         .HasDatabaseName("ix_soportes_cufe")
                         .HasFilter("cufe IS NOT NULL");
@@ -1434,7 +1476,8 @@ namespace LogisticaBackend.Data.Migrations
 
                     b.HasIndex("SpItemId")
                         .IsUnique()
-                        .HasDatabaseName("ux_soportes_sp_item_id");
+                        .HasDatabaseName("ux_soportes_sp_item_id")
+                        .HasFilter("sp_item_id IS NOT NULL");
 
                     b.HasIndex("ViajeId")
                         .HasDatabaseName("ix_soportes_viaje_id");
@@ -1447,7 +1490,11 @@ namespace LogisticaBackend.Data.Migrations
                         {
                             t.HasCheckConstraint("ck_soportes_aceptado_con_valor", "estado <> 'Aceptado' OR valor_aceptado IS NOT NULL");
 
+                            t.HasCheckConstraint("ck_soportes_borrado_rechazado", "borrado_en IS NULL OR (estado = 'Rechazado' AND origen = 'CargadoPorOficina')");
+
                             t.HasCheckConstraint("ck_soportes_confianza_en_rango", "confianza_lectura IS NULL OR (confianza_lectura >= 0 AND confianza_lectura <= 1)");
+
+                            t.HasCheckConstraint("ck_soportes_origen_coherente", "(origen = 'AppConductor' AND sp_item_id IS NOT NULL AND canal_recepcion IS NULL AND cargado_por_usuario_id IS NULL) OR (origen = 'CargadoPorOficina' AND sp_item_id IS NULL AND canal_recepcion IS NOT NULL AND cargado_por_usuario_id IS NOT NULL AND cargado_en IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_soportes_rechazado_con_motivo", "estado <> 'Rechazado' OR motivo_rechazo IS NOT NULL");
 
@@ -1838,6 +1885,14 @@ namespace LogisticaBackend.Data.Migrations
                     b.Property<Guid?>("AprobadoPorUsuarioId")
                         .HasColumnType("uuid")
                         .HasColumnName("aprobado_por_usuario_id");
+
+                    b.Property<string>("CanalCreacion")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Panel")
+                        .HasColumnName("canal_creacion");
 
                     b.Property<string>("Cliente")
                         .IsRequired()
@@ -2303,6 +2358,16 @@ namespace LogisticaBackend.Data.Migrations
                     b.HasOne("LogisticaBackend.Domain.Entities.Usuario", null)
                         .WithMany()
                         .HasForeignKey("AceptadoPorUsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("LogisticaBackend.Domain.Entities.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("BorradoPorUsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("LogisticaBackend.Domain.Entities.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("CargadoPorUsuarioId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("LogisticaBackend.Domain.Entities.Usuario", null)
