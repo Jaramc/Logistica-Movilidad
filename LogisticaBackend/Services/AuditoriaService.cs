@@ -47,6 +47,8 @@ public static class AccionesAuditoria
     public const string VehiculoDesactivado = "VehiculoDesactivado";
     public const string ViajeAbierto = "ViajeAbierto";
     public const string TrasladoRegistrado = "TrasladoRegistrado";
+    /// <summary>Un viaje del panel pasó de liquidarse con la planilla a liquidarse con soportes.</summary>
+    public const string ViajeLiquidaConSoportes = "ViajeLiquidaConSoportes";
 
     // Sincronización con SharePoint (fase 2)
     public const string ViajeAbiertoDesdeApp = "ViajeAbiertoDesdeApp";
@@ -66,6 +68,13 @@ public static class AccionesAuditoria
     public const string ErrorPublicacionSharePoint = "ErrorPublicacionSharePoint";
     public const string SoporteAceptado = "SoporteAceptado";
     public const string SoporteRechazado = "SoporteRechazado";
+
+    // Carga de soportes desde la oficina
+    public const string SoporteCargadoPorOficina = "SoporteCargadoPorOficina";
+    public const string SoporteCargadoEditado = "SoporteCargadoEditado";
+    public const string SoporteCargadoBorrado = "SoporteCargadoBorrado";
+    /// <summary>Alguien aceptó un soporte que cargó él mismo (solo con Seguridad:PermitirAprobarLoCargado y justificación).</summary>
+    public const string SoporteAceptadoPorQuienLoCargo = "SoporteAceptadoPorQuienLoCargo";
     public const string ReporteConductorAtendido = "ReporteConductorAtendido";
 
     // Conciliación (fase 3)

@@ -3,7 +3,9 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Net.Http.Headers;
+using Microsoft.Extensions.Options;
 using LogisticaBackend.Auth;
+using LogisticaBackend.Configuration;
 using LogisticaBackend.Data;
 using LogisticaBackend.Domain.Entities;
 using LogisticaBackend.Domain.Services;
@@ -11,6 +13,7 @@ using LogisticaBackend.DTOs;
 using LogisticaBackend.Interfaces;
 using LogisticaBackend.Middleware;
 using LogisticaBackend.Services;
+using LogisticaBackend.Services.CargaOficina;
 
 namespace LogisticaBackend.Controllers;
 
@@ -27,9 +30,12 @@ public class SoportesController : ControllerBase
     private readonly IAuditoriaService _auditoria;
     private readonly TimeProvider _reloj;
     private readonly IReevaluadorAlertas _alertas;
+    private readonly SeguridadOptions _seguridad;
 
-    public SoportesController(AppDbContext db, IAlmacenArchivos almacen, IAuditoriaService auditoria, TimeProvider reloj, IReevaluadorAlertas alertas)
+    public SoportesController(AppDbContext db, IAlmacenArchivos almacen, IAuditoriaService auditoria, TimeProvider reloj, IReevaluadorAlertas alertas,
+        IOptions<SeguridadOptions> seguridad)
     {
+        _seguridad = seguridad.Value;
         _alertas = alertas;
         _db = db;
         _almacen = almacen;
@@ -45,16 +51,17 @@ public class SoportesController : ControllerBase
     {
         if (!await _db.Viajes.AnyAsync(v => v.Id == viajeId, cancellationToken)) return NoEncontrado("El viaje no existe.");
 
+        // Los que la oficina borró antes de leerlos no se muestran: su rastro queda en la auditoría.
         var soportes = await _db.Soportes.AsNoTracking().Include(s => s.Archivos)
-            .Where(s => s.ViajeId == viajeId).OrderBy(s => s.RecibidoEn).ThenBy(s => s.Id)
+            .Where(s => s.ViajeId == viajeId && s.BorradoEn == null).OrderBy(s => s.RecibidoEn).ThenBy(s => s.Id)
             .ToListAsync(cancellationToken);
-        var nombres = await NombresAsync(soportes.SelectMany(s => new[] { s.AceptadoPorUsuarioId, s.RechazadoPorUsuarioId }), cancellationToken);
+        var nombres = await NombresAsync(soportes.SelectMany(s => new[] { s.AceptadoPorUsuarioId, s.RechazadoPorUsuarioId, s.CargadoPorUsuarioId }), cancellationToken);
         var totalPlanilla = await _db.Planillas.Where(p => p.ViajeId == viajeId).Select(p => (decimal?)p.TotalGastos).FirstOrDefaultAsync(cancellationToken);
         var fotos = await _db.SoporteArchivos.AsNoTracking().Where(a => a.ViajeId == viajeId).OrderBy(a => a.Id).ToListAsync(cancellationToken);
         var marcas = await MarcasAsync(soportes.Select(s => s.Id).ToList(), cancellationToken);
 
         return Ok(new SoportesViajeDto(
-            soportes.Select(s => ADto(s, nombres, marcas)).ToList(),
+            soportes.Select(s => ADto(s, nombres, marcas, IdActual(), EsAdministrador())).ToList(),
             soportes.Where(s => s.Estado == EstadoSoporte.Aceptado).Sum(s => s.ValorAceptado ?? 0m),
             totalPlanilla,
             fotos.Select(a => new ArchivoSoporteDto(a.Id, a.NombreArchivo, a.ContentType, a.TamanoBytes,
@@ -64,7 +71,7 @@ public class SoportesController : ControllerBase
     /// <summary>Sirve un archivo de un soporte. La ruta del almacén sale de la base; el cliente solo da ids.</summary>
     [HttpGet("api/soportes/{id:int}/archivos/{archivoId:long}")]
     [Authorize(Policy = Politicas.PuedeLeer)]
-    [Produces("image/jpeg", "image/png", "image/heic", "application/pdf")]
+    [Produces("image/jpeg", "image/png", "image/webp", "image/heic", "application/pdf")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> ArchivoDeSoporte(int id, long archivoId, CancellationToken cancellationToken)
@@ -76,7 +83,7 @@ public class SoportesController : ControllerBase
     /// <summary>Sirve una foto de la planilla de un viaje enviada desde la app.</summary>
     [HttpGet("api/viajes/{viajeId:int}/archivos/{archivoId:long}")]
     [Authorize(Policy = Politicas.PuedeLeer)]
-    [Produces("image/jpeg", "image/png", "image/heic", "application/pdf")]
+    [Produces("image/jpeg", "image/png", "image/webp", "image/heic", "application/pdf")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> ArchivoDeViaje(int viajeId, long archivoId, CancellationToken cancellationToken)
@@ -100,6 +107,21 @@ public class SoportesController : ControllerBase
                 return Problemas.Validacion(HttpContext, new Dictionary<string, string[]>
                 {
                     ["valorAceptado"] = ["El soporte no tiene valor leído: indica el valor que aceptas y la justificación."],
+                });
+            }
+            // Separación de funciones: quien cargó el soporte no lo acepta. Con la excepción activada (un solo
+            // administrador), lo puede aceptar pero con una justificación escrita que queda en la auditoría.
+            var justificacionPropia = string.IsNullOrWhiteSpace(dto.JustificacionCargaPropia) ? null : dto.JustificacionCargaPropia.Trim();
+            var cargadoPorMi = soporte.CargadoPorUsuarioId is { } cargador && cargador == IdActual();
+            if (cargadoPorMi && !_seguridad.PermitirAprobarLoCargado)
+            {
+                return Problemas.Crear(HttpContext, StatusCodes.Status409Conflict, "Lo cargó usted", MensajeCargadoPorUsted);
+            }
+            if (cargadoPorMi && justificacionPropia is null)
+            {
+                return Problemas.Validacion(HttpContext, new Dictionary<string, string[]>
+                {
+                    ["justificacionCargaPropia"] = [MensajeJustificacionCargaPropia],
                 });
             }
             valor = CalculadoraLiquidacion.Redondear(valor.Value);
@@ -132,6 +154,11 @@ public class SoportesController : ControllerBase
             Outbox.Encolar(_db, soporte.Viaje!.ConductorId, "SoporteAceptado", soporte.AceptadoEn.Value);
             _auditoria.Registrar(AccionesAuditoria.SoporteAceptado, true, usuarioId, "Soporte", soporte.Id.ToString(),
                 new { anterior, valorAceptado = valor, soporte.ValorLeido, justificacion, soporte.CategoriaConductor, soporte.CategoriaCorregida });
+            if (cargadoPorMi)
+            {
+                _auditoria.Registrar(AccionesAuditoria.SoporteAceptadoPorQuienLoCargo, true, usuarioId, "Soporte", soporte.Id.ToString(),
+                    new { justificacion = justificacionPropia, soporte.CargadoEn, valorAceptado = valor });
+            }
             return null;
         }, cancellationToken);
 
@@ -159,6 +186,127 @@ public class SoportesController : ControllerBase
                 new { anterior, motivo = soporte.MotivoRechazo });
             return null;
         }, cancellationToken);
+
+    public const string MensajeCargadoPorUsted =
+        "Usted cargó este soporte, así que debe aceptarlo otra persona. Así nadie aprueba lo que subió.";
+
+    public const string MensajeJustificacionCargaPropia =
+        "Usted cargó este soporte. Para aceptarlo usted mismo, escriba por qué (queda en la auditoría).";
+
+    public const string MensajeSoloSinLeer = "Este soporte ya se leyó: ya no se puede corregir ni borrar. Si tiene un error, recházelo.";
+
+    public const string MensajeSoloQuienLoCargo = "Solo quien cargó el soporte o un Administrador puede corregirlo o borrarlo.";
+
+    /// <summary>
+    /// Corrige lo que escribió la oficina en un soporte que todavía no se ha leído. Solo quien lo cargó o un
+    /// Administrador. El antes y el después quedan en la auditoría; el snapshot original no cambia.
+    /// </summary>
+    [HttpPut("api/soportes/{id:int}/carga")]
+    [Authorize(Policy = Politicas.PuedeRevisar)]
+    [ProducesResponseType(typeof(SoporteDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status422UnprocessableEntity)]
+    public async Task<IActionResult> EditarCarga(int id, [FromBody] EditarCargaSoporteDto dto, CancellationToken cancellationToken)
+    {
+        // Los datos ya los validó ValidacionFluentFilter (EditarCargaSoporteDtoValidator).
+        return await CorregirCargaAsync(id, dto.Version, soporte =>
+        {
+            var antes = CargaSoportes.Datos(soporte);
+            soporte.Tipo = Enum.Parse<TipoSoporte>(dto.Tipo!);
+            soporte.CategoriaConductor = CargaSoportes.Texto(dto.Categoria, 60);
+            soporte.ValorConductor = CalculadoraLiquidacion.Redondear(dto.ValorDeclarado!.Value);
+            soporte.FechaAproximada = dto.FechaAproximada;
+            soporte.CanalRecepcion = Enum.Parse<CanalRecepcion>(dto.Canal!);
+            soporte.NotaCarga = CargaSoportes.Texto(dto.Nota, 300);
+            soporte.NombreVendedor = CargaSoportes.Texto(dto.NombreVendedor, 150);
+            soporte.DocumentoVendedor = CargaSoportes.Texto(dto.DocumentoVendedor, 30);
+            soporte.CelularVendedor = CargaSoportes.Texto(dto.CelularVendedor, 20);
+            _auditoria.Registrar(AccionesAuditoria.SoporteCargadoEditado, true, IdActual(), "Soporte", soporte.Id.ToString(),
+                new { antes, despues = CargaSoportes.Datos(soporte) });
+        }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Borra un soporte que cargó la oficina y que todavía no se ha leído. Solo quien lo cargó o un
+    /// Administrador. No se elimina de la base (sus archivos son de solo inserción): queda rechazado y marcado
+    /// como borrado, fuera de la bandeja, de las alertas y de la comparación de duplicados.
+    /// </summary>
+    [HttpPost("api/soportes/{id:int}/borrar")]
+    [Authorize(Policy = Politicas.PuedeRevisar)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Borrar(int id, [FromBody] BorrarSoporteDto dto, CancellationToken cancellationToken)
+    {
+        var motivo = CargaSoportes.Texto(dto.Motivo, 200);
+        var resultado = await CorregirCargaAsync(id, dto.Version, soporte =>
+        {
+            var ahora = _reloj.GetUtcNow().UtcDateTime;
+            soporte.Estado = EstadoSoporte.Rechazado;
+            soporte.MotivoRechazo = motivo is null ? CargaSoportes.MotivoBorrado : $"{CargaSoportes.MotivoBorrado} {motivo}";
+            soporte.RechazadoPorUsuarioId = IdActual();
+            soporte.RechazadoEn = ahora;
+            soporte.BorradoEn = ahora;
+            soporte.BorradoPorUsuarioId = IdActual();
+            _auditoria.Registrar(AccionesAuditoria.SoporteCargadoBorrado, true, IdActual(), "Soporte", soporte.Id.ToString(),
+                new { soporte.ViajeId, datos = CargaSoportes.Datos(soporte), motivo,
+                      archivos = soporte.Archivos.Select(a => a.Sha256).ToList() });
+        }, cancellationToken);
+        return resultado is OkObjectResult ? NoContent() : resultado;
+    }
+
+    /// <summary>
+    /// Orden único (toma el conductor y el viaje), y solo después revisa: el soporte lo cargó la oficina, sigue sin
+    /// leer, el viaje no está aprobado y quien pide es quien lo cargó o un Administrador. Las alertas se reevalúan
+    /// en la misma transacción.
+    /// </summary>
+    private async Task<IActionResult> CorregirCargaAsync(int id, uint version, Action<Soporte> aplicar, CancellationToken ct)
+    {
+        var viajeId = await _db.Soportes.AsNoTracking().Where(s => s.Id == id && s.BorradoEn == null).Select(s => (int?)s.ViajeId).FirstOrDefaultAsync(ct);
+        if (viajeId is null) return NoEncontrado("El soporte no existe.");
+
+        IActionResult? problema = null;
+        await _alertas.EnTransaccionAsync(viajeId.Value, async () =>
+        {
+            var soporte = await _db.Soportes.Include(s => s.Viaje).Include(s => s.Archivos).FirstOrDefaultAsync(s => s.Id == id, ct);
+            if (soporte is null || soporte.BorradoEn is not null)
+            {
+                problema = NoEncontrado("El soporte no existe.");
+                return false;
+            }
+            if (soporte.Origen != OrigenSoporte.CargadoPorOficina)
+            {
+                problema = Problemas.Crear(HttpContext, StatusCodes.Status409Conflict, "Soporte de la app",
+                    "Este soporte lo envió el conductor desde la app: no se puede corregir ni borrar. Si tiene un error, recházelo.");
+                return false;
+            }
+            if (soporte.CargadoPorUsuarioId != IdActual() && !EsAdministrador())
+            {
+                problema = Problemas.Crear(HttpContext, StatusCodes.Status403Forbidden, "Sin permiso", MensajeSoloQuienLoCargo);
+                return false;
+            }
+            if (soporte.Viaje!.Estado is EstadoViaje.Aprobado or EstadoViaje.Saldado)
+            {
+                problema = Problemas.Crear(HttpContext, StatusCodes.Status409Conflict, "Viaje ya aprobado",
+                    "El viaje ya fue aprobado; sus soportes no se pueden cambiar.");
+                return false;
+            }
+            if (soporte.Estado != EstadoSoporte.Recibido)
+            {
+                problema = Problemas.Crear(HttpContext, StatusCodes.Status409Conflict, "Soporte ya leído", MensajeSoloSinLeer);
+                return false;
+            }
+            _db.Entry(soporte).Property(s => s.Version).OriginalValue = version;
+            aplicar(soporte);
+            Outbox.Encolar(_db, soporte.Viaje.ConductorId, "SoporteCargadoCorregido", _reloj.GetUtcNow().UtcDateTime);
+            await _db.SaveChangesAsync(ct);
+            return true;
+        }, ct);
+        return problema ?? Ok(await DtoAsync(id, ct));
+    }
 
     /// <summary>
     /// H36: toma el conductor y el viaje del soporte (orden único) y solo después lo carga y revisa el
@@ -231,30 +379,36 @@ public class SoportesController : ControllerBase
     private async Task<SoporteDto> DtoAsync(int id, CancellationToken ct)
     {
         var s = await _db.Soportes.AsNoTracking().Include(x => x.Archivos).FirstAsync(x => x.Id == id, ct);
-        return ADto(s, await NombresAsync([s.AceptadoPorUsuarioId, s.RechazadoPorUsuarioId], ct), await MarcasAsync([s.Id], ct));
+        return ADto(s, await NombresAsync([s.AceptadoPorUsuarioId, s.RechazadoPorUsuarioId, s.CargadoPorUsuarioId], ct), await MarcasAsync([s.Id], ct),
+            IdActual(), EsAdministrador());
     }
 
     /// <summary>
     /// Fase 3: la columna "Marcas" muestra las alertas vigentes (no resueltas) de cada soporte, con su
     /// código y su texto, hasta que exista la pestaña Alertas del viaje.
     /// </summary>
-    private async Task<ILookup<int, MarcaSoporteDto>> MarcasAsync(List<int> soportes, CancellationToken ct) =>
-        (await _db.AlertasViaje.AsNoTracking()
+    private Task<ILookup<int, MarcaSoporteDto>> MarcasAsync(List<int> soportes, CancellationToken ct) => MarcasAsync(_db, soportes, ct);
+
+    internal static async Task<ILookup<int, MarcaSoporteDto>> MarcasAsync(AppDbContext db, List<int> soportes, CancellationToken ct) =>
+        (await db.AlertasViaje.AsNoTracking()
             .Where(a => a.SoporteId != null && soportes.Contains(a.SoporteId.Value) && a.Estado != EstadoAlerta.Resuelta)
             .OrderBy(a => a.Codigo).ThenBy(a => a.Id)
             .Select(a => new { SoporteId = a.SoporteId!.Value, a.Codigo, a.Detalle })
             .ToListAsync(ct))
         .ToLookup(a => a.SoporteId, a => new MarcaSoporteDto(a.Codigo, a.Detalle));
 
-    private async Task<Dictionary<Guid, string>> NombresAsync(IEnumerable<Guid?> ids, CancellationToken ct)
+    private Task<Dictionary<Guid, string>> NombresAsync(IEnumerable<Guid?> ids, CancellationToken ct) => NombresAsync(_db, ids, ct);
+
+    internal static async Task<Dictionary<Guid, string>> NombresAsync(AppDbContext db, IEnumerable<Guid?> ids, CancellationToken ct)
     {
         var lista = ids.OfType<Guid>().Distinct().ToList();
         return lista.Count == 0
             ? []
-            : await _db.Users.AsNoTracking().Where(u => lista.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.NombreCompleto, ct);
+            : await db.Users.AsNoTracking().Where(u => lista.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.NombreCompleto, ct);
     }
 
-    private static SoporteDto ADto(Soporte s, IReadOnlyDictionary<Guid, string> nombres, ILookup<int, MarcaSoporteDto> marcas)
+    internal static SoporteDto ADto(Soporte s, IReadOnlyDictionary<Guid, string> nombres, ILookup<int, MarcaSoporteDto> marcas,
+        Guid? usuarioActual, bool esAdministrador)
     {
         HashSet<string> originales;
         try
@@ -282,8 +436,14 @@ public class SoportesController : ControllerBase
                 $"/api/soportes/{s.Id}/archivos/{a.Id}", originales.Contains(a.Sha256))).ToList(),
             marcas[s.Id].ToList(),
             s.CategoriaCorregida,
-            s.EditadoTrasAprobacion);
+            s.EditadoTrasAprobacion,
+            s.Origen.ToString(), s.CanalRecepcion?.ToString(), Nombre(s.CargadoPorUsuarioId), s.CargadoEn, s.NotaCarga, s.FechaAproximada,
+            CargadoPorUsted: s.CargadoPorUsuarioId is { } cargador && cargador == usuarioActual,
+            PuedeCorregirCarga: s.Origen == OrigenSoporte.CargadoPorOficina && s.Estado == EstadoSoporte.Recibido && s.BorradoEn is null
+                && (esAdministrador || s.CargadoPorUsuarioId == usuarioActual));
     }
+
+    private bool EsAdministrador() => User.IsInRole(Roles.Administrador);
 
     private Guid? IdActual()
     {
