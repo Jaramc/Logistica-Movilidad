@@ -38,6 +38,7 @@ export const PERMISOS_ESPERADOS: Record<string, Acceso> = {
   'POST /api/viajes/{id}/traslados': 'revision',
   'POST /api/viajes/{id}/aprobar': 'revision',
   'POST /api/viajes/{id}/reabrir': 'admin',
+  'POST /api/viajes/{id}/liquidar-con-soportes': 'revision',
   'GET /api/viajes/{id}/conciliacion': 'lectura',
   'POST /api/viajes/{id}/justificaciones': 'revision',
   'POST /api/viajes/{id}/justificaciones/{justificacionId}/anular': 'revision',
@@ -53,6 +54,10 @@ export const PERMISOS_ESPERADOS: Record<string, Acceso> = {
   'GET /api/viajes/{viajeId}/archivos/{archivoId}': 'lectura',
   'POST /api/soportes/{id}/aceptar': 'revision',
   'POST /api/soportes/{id}/rechazar': 'revision',
+  // Carga desde la oficina. Corregir y borrar: además, solo quien lo cargó o un Administrador (se prueba con datos).
+  'POST /api/viajes/{viajeId}/soportes': 'revision',
+  'PUT /api/soportes/{id}/carga': 'revision',
+  'POST /api/soportes/{id}/borrar': 'revision',
 
   // Planillas
   'POST /api/Planillas/extraer': 'revision',
