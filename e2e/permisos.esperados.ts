@@ -9,13 +9,15 @@
  * - revision: Revisor y Administrador (PuedeRevisar).
  * - admin: solo Administrador (SoloAdministrador).
  * - propio: solo el dueño del recurso. La matriz usa el id de otra persona: 403 para todos los roles.
+ * - conductor: solo la sesión de un conductor en su app web. Ninguna sesión del panel la cumple: el panel
+ *   ni siquiera se lee en esas rutas, así que cualquier rol del panel recibe 401, como sin sesión.
  *
  * Decidido con la dueña del proyecto: pagos y descuentos, y crear, editar, saldo inicial y desactivar
  * conductores y vehículos, son solo del Administrador (docs/e2e-hallazgos.md).
  * Las reglas que dependen de los datos (una alerta roja solo la acepta un Administrador, aprobar en
  * rojo, etc.) no son de esta tabla: se prueban aparte con datos reales.
  */
-export type Acceso = 'publico' | 'sesion' | 'lectura' | 'revision' | 'admin' | 'propio';
+export type Acceso = 'publico' | 'sesion' | 'lectura' | 'revision' | 'admin' | 'propio' | 'conductor';
 
 export const PERMISOS_ESPERADOS: Record<string, Acceso> = {
   // Autenticación
@@ -30,6 +32,25 @@ export const PERMISOS_ESPERADOS: Record<string, Acceso> = {
   'POST /api/auth/2fa/configurar': 'sesion',
   'POST /api/auth/2fa/verificar': 'sesion',
   'POST /api/auth/2fa/regenerar-codigos': 'sesion',
+
+  // App web de los conductores (su propia cookie y sus propias políticas)
+  'GET /api/conductor/auth/antiforgery': 'publico',
+  'POST /api/conductor/auth/ingresar': 'publico',
+  'GET /api/conductor/auth/sesion': 'conductor',
+  'POST /api/conductor/auth/cambiar-clave': 'conductor',
+  'POST /api/conductor/auth/salir': 'conductor',
+  'GET /api/conductor/auth/consentimiento': 'conductor',
+  'POST /api/conductor/auth/consentimiento': 'conductor',
+  'GET /api/conductor/perfil': 'conductor',
+  'GET /api/conductor/vehiculos': 'conductor',
+  'GET /api/conductor/viajes': 'conductor',
+  'POST /api/conductor/viajes': 'conductor',
+  'GET /api/conductor/viajes/{id}': 'conductor',
+  'POST /api/conductor/viajes/{id}/soportes': 'conductor',
+  'POST /api/conductor/viajes/{id}/cerrar': 'conductor',
+  'GET /api/conductor/viajes/{id}/liquidacion.pdf': 'conductor',
+  'GET /api/conductor/reportes': 'conductor',
+  'POST /api/conductor/reportes': 'conductor',
 
   // Viajes
   'GET /api/viajes': 'lectura',
@@ -74,6 +95,8 @@ export const PERMISOS_ESPERADOS: Record<string, Acceso> = {
   'PUT /api/conductores/{id}': 'admin',
   'PUT /api/conductores/{id}/cuenta-microsoft': 'admin',
   'POST /api/conductores/{id}/desactivar': 'admin',
+  'POST /api/conductores/{id}/acceso': 'admin',
+  'DELETE /api/conductores/{id}/acceso': 'admin',
   'POST /api/conductores/{id}/saldo-inicial': 'admin',
   'GET /api/conductores/{id}/movimientos': 'lectura',
   'POST /api/conductores/{id}/pagos': 'admin',
