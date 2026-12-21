@@ -30,6 +30,10 @@ public static class ConfiguracionIdentidad
                 "Seguridad: la duración máxima de sesión debe ser mayor o igual a la inactividad.")
             .Validate(s => s.DiasRecordarEquipo is >= 1 and <= 90,
                 "Seguridad:DiasRecordarEquipo debe estar entre 1 y 90.")
+            .Validate(s => s.DiasSesionConductor is >= 1 and <= 90,
+                "Seguridad:DiasSesionConductor debe estar entre 1 y 90.")
+            .Validate(s => s.VigenciaCodigoConductor > TimeSpan.Zero && s.VigenciaCodigoConductor <= TimeSpan.FromDays(7),
+                "Seguridad:VigenciaCodigoConductor debe estar entre 1 segundo y 7 días.")
             .ValidateOnStart();
         var rutaClaves = configuration[$"{SeguridadOptions.SectionName}:{nameof(SeguridadOptions.RutaClavesDataProtection)}"];
 
@@ -47,7 +51,9 @@ public static class ConfiguracionIdentidad
                 o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
                 o.Lockout.AllowedForNewUsers = true;
 
-                o.User.RequireUniqueEmail = true;
+                // El correo lo valida UsuarioCorreoValidator: obligatorio y único para el panel, ausente para
+                // los conductores, que entran con la cédula.
+                o.User.RequireUniqueEmail = false;
 
                 // Activa IUserConfirmation: un usuario inactivo no puede iniciar sesión.
                 o.SignIn.RequireConfirmedAccount = true;
@@ -63,6 +69,7 @@ public static class ConfiguracionIdentidad
             .AddClaimsPrincipalFactory<UsuarioClaimsPrincipalFactory>()
             .AddErrorDescriber<IdentityErrorDescriberEs>()
             .AddPasswordValidator<PasswordProhibidaValidator>()
+            .AddUserValidator<UsuarioCorreoValidator>()
             .AddDefaultTokenProviders()
             .AddTokenProvider<TotpSinReutilizacionProvider>(NombreProveedorTotp);
 
@@ -153,6 +160,8 @@ public static class ConfiguracionIdentidad
         });
         services.Configure<CookieAuthenticationOptions>(IdentityConstants.ExternalScheme, o =>
             ConfigurarCookieSegura(o.Cookie, "__Host-logistica-externo"));
+
+        SesionConductor.AddSesionConductor(services);
 
         services.AddAuthorization(Politicas.Registrar);
         services.AddSingleton(TimeProvider.System);

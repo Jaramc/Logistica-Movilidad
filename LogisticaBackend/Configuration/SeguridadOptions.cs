@@ -34,6 +34,15 @@ public class SeguridadOptions
     /// </summary>
     public bool PermitirAprobarLoCargado { get; set; }
 
+    /// <summary>
+    /// Días de la sesión de un conductor en la app web, deslizantes: cada uso la renueva. Es larga para que no
+    /// tenga que entrar a cada rato en carretera; la oficina la revoca con "Quitar acceso".
+    /// </summary>
+    public int DiasSesionConductor { get; set; } = 30;
+
+    /// <summary>Vigencia del código temporal que la oficina le da al conductor para su primer ingreso.</summary>
+    public TimeSpan VigenciaCodigoConductor { get; set; } = TimeSpan.FromHours(72);
+
     /// <summary>Palabras que ninguna contraseña puede contener (empresa, sector). Sin tildes ni mayúsculas importan.</summary>
     public string[] PalabrasProhibidas { get; set; } =
     {

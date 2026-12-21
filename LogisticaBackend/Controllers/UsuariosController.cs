@@ -44,7 +44,9 @@ public class UsuariosController : ControllerBase
     [ProducesResponseType(typeof(IReadOnlyList<UsuarioDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Listar(CancellationToken cancellationToken)
     {
+        // Los usuarios de la app de conductores no son del panel: no llevan correo y se manejan desde Conductores.
         var usuarios = await _userManager.Users.AsNoTracking()
+            .Where(u => u.Email != null)
             .OrderBy(u => u.NombreCompleto)
             .ToListAsync(cancellationToken);
 
@@ -107,7 +109,7 @@ public class UsuariosController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> CambiarRol(Guid id, [FromBody] CambiarRolDto dto)
     {
-        var usuario = await _userManager.FindByIdAsync(id.ToString());
+        var usuario = await BuscarDelPanelAsync(id);
         if (usuario is null) return NoEncontrado();
         // Fase 3, bloque 7: los cambios de UserManager y la auditoría, en una sola transacción.
         await using var transaccion = await _db.Database.BeginTransactionAsync();
@@ -138,7 +140,7 @@ public class UsuariosController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> CambiarEstado(Guid id, [FromBody] CambiarEstadoDto dto)
     {
-        var usuario = await _userManager.FindByIdAsync(id.ToString());
+        var usuario = await BuscarDelPanelAsync(id);
         if (usuario is null) return NoEncontrado();
         // Fase 3, bloque 7: los cambios de UserManager y la auditoría, en una sola transacción.
         await using var transaccion = await _db.Database.BeginTransactionAsync();
@@ -186,7 +188,7 @@ public class UsuariosController : ControllerBase
     [ProducesResponseType(typeof(UsuarioCreadoDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> RegenerarPasswordTemporal(Guid id)
     {
-        var usuario = await _userManager.FindByIdAsync(id.ToString());
+        var usuario = await BuscarDelPanelAsync(id);
         if (usuario is null) return NoEncontrado();
         // Fase 3, bloque 7: los cambios de UserManager y la auditoría, en una sola transacción.
         await using var transaccion = await _db.Database.BeginTransactionAsync();
@@ -217,7 +219,7 @@ public class UsuariosController : ControllerBase
     [ProducesResponseType(typeof(UsuarioDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> Reiniciar2fa(Guid id)
     {
-        var usuario = await _userManager.FindByIdAsync(id.ToString());
+        var usuario = await BuscarDelPanelAsync(id);
         if (usuario is null) return NoEncontrado();
         // Fase 3, bloque 7: los cambios de UserManager y la auditoría, en una sola transacción.
         await using var transaccion = await _db.Database.BeginTransactionAsync();
@@ -242,7 +244,7 @@ public class UsuariosController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Sesiones(Guid id, CancellationToken cancellationToken)
     {
-        if (await _userManager.FindByIdAsync(id.ToString()) is null) return NoEncontrado();
+        if (await BuscarDelPanelAsync(id) is null) return NoEncontrado();
         var actual = ConfiguracionIdentidad.LeerSesion(User)?.Id;
         var sesiones = await _sesiones.ActivasAsync(id, cancellationToken);
         return Ok(sesiones.Select(s => new SesionUsuarioDto(s.Id, s.CreadaEn, s.UltimoUsoEn, s.Ip, s.Agente, s.Id == actual)).ToList());
@@ -272,7 +274,7 @@ public class UsuariosController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> CerrarSesiones(Guid id)
     {
-        if (await _userManager.FindByIdAsync(id.ToString()) is null) return NoEncontrado();
+        if (await BuscarDelPanelAsync(id) is null) return NoEncontrado();
         await using var transaccion = await _db.Database.BeginTransactionAsync();
         var cerradas = await _sesiones.RevocarTodasAsync(id, salvo: ConfiguracionIdentidad.LeerSesion(User)?.Id);
         _auditoria.Registrar(AccionesAuditoria.SesionesCerradas, true, IdActual(), "Usuario", id.ToString(), new { cerradas });
@@ -314,4 +316,8 @@ public class UsuariosController : ControllerBase
         {
             [campo] = resultado.Errors.Select(e => e.Description).ToArray()
         });
+
+    /// <summary>Un usuario del panel. El de un conductor (cédula, sin correo) no se toca desde aquí: 404.</summary>
+    private async Task<Usuario?> BuscarDelPanelAsync(Guid id) =>
+        await _userManager.FindByIdAsync(id.ToString()) is { } u && !UsuarioCorreoValidator.EsUsuarioConductor(u) ? u : null;
 }
