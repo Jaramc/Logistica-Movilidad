@@ -15,6 +15,13 @@ export class Guardias {
   private readonly esperados: { tipo: string; mensaje: RegExp; respuesta?: string; obligatorio: boolean }[] = [];
   /** Dialogs esperados que sí aparecieron, en orden. */
   readonly aceptados: string[] = [];
+  /** Mensajes de consola que la prueba provoca a propósito (por ejemplo, cortar la red). */
+  private readonly consolaEsperada: RegExp[] = [];
+
+  /** Ignora los errores de consola que coincidan: solo para lo que la prueba provoca (sin señal). */
+  ignorarConsola(mensaje: RegExp): void {
+    this.consolaEsperada.push(mensaje);
+  }
 
   /**
    * Un confirm o prompt que la app abre a propósito (desactivar, anular, reabrir…). El siguiente
@@ -54,6 +61,7 @@ export class Guardias {
     pagina.on('console', (m) => {
       if (m.type() !== 'error') return;
       if (esRecursoConError4xx(m.text())) return;
+      if (this.consolaEsperada.some((r) => r.test(m.text()))) return;
       this.problemas.push(`[${nombre}] error de consola: ${m.text()}`);
     });
     pagina.on('response', (r) => {
