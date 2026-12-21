@@ -364,7 +364,8 @@ public sealed class CuentaConductorService : ICuentaConductorService
     {
         await _alertas.ReevaluarAsync(viaje.Id, ct);
         var abiertas = await _db.AlertasViaje.AsNoTracking()
-            .Where(a => a.ViajeId == viaje.Id && a.Estado == EstadoAlerta.Abierta)
+            // A18 (cargado por la oficina) es informativa: se ve en el viaje pero no impide aprobarlo.
+            .Where(a => a.ViajeId == viaje.Id && a.Estado == EstadoAlerta.Abierta && a.Codigo != MotorAlertas.A18)
             .OrderByDescending(a => a.Nivel).ThenBy(a => a.Codigo).ThenBy(a => a.Id)
             .Select(a => new { a.Id, a.Codigo, Nivel = a.Nivel.ToString(), a.Detalle, a.SoporteId })
             .ToListAsync(ct);
