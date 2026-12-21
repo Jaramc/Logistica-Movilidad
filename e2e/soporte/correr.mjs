@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 const PARTES_WEBKIT = 2;
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
-const proyectos = ['api', 'chromium-escritorio', 'chromium-laptop', 'webkit-escritorio', 'webkit-laptop'];
+const proyectos = ['api', 'chromium-escritorio', 'chromium-laptop', 'webkit-escritorio', 'webkit-laptop', 'chromium-pixel7', 'webkit-iphone14'];
 const navegadores = process.env.E2E_NAVEGADORES?.split(',').map((n) => n.trim()).filter(Boolean);
 const elegidos = navegadores?.length
   ? proyectos.filter((p) => (p === 'api' ? navegadores.includes('chromium') : navegadores.some((n) => p.startsWith(n))))
@@ -24,7 +24,7 @@ const solo = argumentos.find((a) => a.startsWith('--solo='))?.slice('--solo='.le
 const extra = argumentos.filter((a) => !a.startsWith('--solo='));
 
 const corridas = elegidos
-  .flatMap((proyecto) => proyecto.startsWith('webkit')
+  .flatMap((proyecto) => ['webkit-escritorio', 'webkit-laptop'].includes(proyecto)
     ? Array.from({ length: PARTES_WEBKIT }, (_, i) => ({ proyecto, parte: i + 1, nombre: `${proyecto}:${i + 1}` }))
     : [{ proyecto, nombre: proyecto }])
   .filter((c) => !solo || solo === c.nombre || solo === c.proyecto);
