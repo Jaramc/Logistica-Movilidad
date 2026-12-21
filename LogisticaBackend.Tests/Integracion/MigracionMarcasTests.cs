@@ -106,12 +106,16 @@ public class MigracionMarcasTests(PostgresFixture postgres)
         (await db.Viajes.AsNoTracking().SingleAsync(v => v.SpItemId == 701)).CanalCreacion.ShouldBe(CanalCreacionViaje.AppConductor);
         (await db.Viajes.AsNoTracking().SingleAsync(v => v.SpItemId == null && v.Origen == "CALI")).CanalCreacion.ShouldBe(CanalCreacionViaje.Panel);
 
-        // Un soporte de la app sin elemento de SharePoint no cabe (restricción), y dos soportes de la oficina sin
-        // elemento sí (el índice único solo cubre los que tienen sp_item_id).
+        // Un soporte de la app con canal de la oficina no cabe (restricción). Sin elemento de SharePoint sí: así
+        // llegan los de la app web (AppConductores). Y dos soportes de la oficina sin elemento también caben (el
+        // índice único solo cubre los que tienen sp_item_id).
         var viajeId = await db.Viajes.Where(v => v.SpItemId == 701).Select(v => v.Id).SingleAsync();
         await Should.ThrowAsync<PostgresException>(() => db.Database.ExecuteSqlInterpolatedAsync($@"
+            INSERT INTO soportes (viaje_id, tipo, valor_conductor, recibido_en, estado, fuente_lectura, snapshot_original, canal_recepcion)
+            VALUES ({viajeId}, 'ReciboPOS', 1000, now(), 'Recibido', 'Ninguna', '{{}}', 'WhatsApp')"));
+        await db.Database.ExecuteSqlInterpolatedAsync($@"
             INSERT INTO soportes (viaje_id, tipo, valor_conductor, recibido_en, estado, fuente_lectura, snapshot_original)
-            VALUES ({viajeId}, 'ReciboPOS', 1000, now(), 'Recibido', 'Ninguna', '{{}}')"));
+            VALUES ({viajeId}, 'ReciboPOS', 1000, now(), 'Recibido', 'Ninguna', '{{}}')");
         var cuenta = new Usuario { UserName = "m@pruebas.co", Email = "m@pruebas.co", NombreCompleto = "MIGRACION" };
         db.Users.Add(cuenta);
         await db.SaveChangesAsync();
@@ -123,6 +127,6 @@ public class MigracionMarcasTests(PostgresFixture postgres)
                     origen, canal_recepcion, cargado_por_usuario_id, cargado_en)
                 VALUES ({viajeId}, 'ReciboPOS', 1000, now(), 'Recibido', 'Ninguna', '{{}}', 'CargadoPorOficina', 'WhatsApp', {usuario}, now())");
         }
-        (await db.Soportes.CountAsync(s => s.ViajeId == viajeId && s.SpItemId == null)).ShouldBe(2);
+        (await db.Soportes.CountAsync(s => s.ViajeId == viajeId && s.SpItemId == null && s.Origen == OrigenSoporte.CargadoPorOficina)).ShouldBe(2);
     }
 }

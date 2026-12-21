@@ -555,6 +555,7 @@ public class PlanillasIntegracionTests
             ["api/usuarios/{id:guid}/foto"] = 2 * 1024 * 1024 + 64 * 1024,
             // La oficina carga hasta 4 archivos por soporte; Caddy corta en 20 MB.
             ["api/viajes/{viajeId:int}/soportes"] = 19 * 1024 * 1024,
+            ["api/conductor/viajes/{id:int}/soportes"] = 19 * 1024 * 1024,
         }, ignoreOrder: true);
     }
 
