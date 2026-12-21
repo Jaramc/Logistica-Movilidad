@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { VitePWA } from 'vite-plugin-pwa'
 
 // Mismo origen: el navegador solo habla con Vite y Vite reenvía /api al backend, igual que hará
 // Caddy en producción. En preview (E2E), xfwd agrega X-Forwarded-For/Proto como Caddy: el backend
@@ -23,11 +24,62 @@ const httpsPreview =
     ? { cert: readFileSync(process.env.E2E_TLS_CERT), key: readFileSync(process.env.E2E_TLS_KEY) }
     : undefined
 
+// App del conductor (/conductor/) instalable. El service worker solo controla /conductor/ y solo guarda en caché los
+// archivos de la app: el index.html (precargado) y los /assets/ que la app del conductor pide de verdad (al vuelo),
+// así nunca baja el código del panel. NUNCA guarda respuestas de /api: sin señal, la cola vive en IndexedDB.
+// El registro lo hace src/conductor/pwa.ts (sin script en línea: la CSP no lo permite).
+const pwaConductor = VitePWA({
+  injectRegister: false,
+  registerType: 'autoUpdate',
+  filename: 'sw-conductor.js',
+  manifestFilename: 'manifest-conductor.webmanifest',
+  includeManifestIcons: false,
+  manifest: {
+    id: '/conductor/',
+    name: 'Viajes Conductores',
+    short_name: 'Viajes',
+    description: 'Viajes, gastos y novedades de los conductores.',
+    lang: 'es-CO',
+    scope: '/conductor/',
+    start_url: '/conductor/',
+    display: 'standalone',
+    orientation: 'portrait',
+    background_color: '#f8fafc',
+    theme_color: '#0f172a',
+    icons: [
+      { src: '/conductor-icono-192.png', sizes: '192x192', type: 'image/png' },
+      { src: '/conductor-icono-512.png', sizes: '512x512', type: 'image/png' },
+      { src: '/conductor-icono-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ],
+  },
+  workbox: {
+    globPatterns: ['index.html', 'conductor-icono-*.png'],
+    navigateFallback: '/index.html',
+    navigateFallbackAllowlist: [/^\/conductor(\/|$)/],
+    navigateFallbackDenylist: [/^\/api\//],
+    cleanupOutdatedCaches: true,
+    clientsClaim: true,
+    skipWaiting: true,
+    runtimeCaching: [
+      {
+        urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/assets/'),
+        handler: 'CacheFirst',
+        options: {
+          cacheName: 'conductor-archivos',
+          expiration: { maxEntries: 80, maxAgeSeconds: 60 * 60 * 24 * 60 },
+          cacheableResponse: { statuses: [200] },
+        },
+      },
+    ],
+  },
+})
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
     react(),
-    tailwindcss()
+    tailwindcss(),
+    pwaConductor,
   ],
   server: {
     port: 5173,
