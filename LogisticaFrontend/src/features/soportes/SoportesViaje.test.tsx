@@ -157,3 +157,84 @@ describe('SoportesViaje', () => {
     expect(screen.queryByRole('button', { name: 'Rechazar' })).toBeNull();
   });
 });
+
+describe('SoportesViaje · cargados por la oficina', () => {
+  const DE_OFICINA: Soporte = {
+    ...SOPORTE, id: 21, origen: 'CargadoPorOficina', canalRecepcion: 'WhatsApp', cargadoPor: 'REVISORA DE PRUEBA',
+    cargadoEn: '2026-11-03T15:00:00Z', cargadoPorUsted: true, editadoDespuesDeEnviar: false, marcas: [{ tipo: 'A18', detalle: 'Cargado por la oficina.' }],
+  };
+
+  it('muestra la etiqueta con el canal y no deja aceptar a quien lo cargó', async () => {
+    servidor.use(http.get('/api/viajes/1/soportes', () => HttpResponse.json(datos({ soportes: [DE_OFICINA] }))));
+    montarConSesion(<SoportesViaje viajeId={1} puedeRevisar bloqueado={false} aceptaCarga />);
+
+    const fila = await screen.findByTestId('soporte-21');
+    expect(fila).toHaveTextContent('Cargado por la oficina · WhatsApp');
+    expect(within(fila).getByRole('button', { name: 'Aceptar' })).toBeDisabled();
+    expect(within(fila).getByRole('button', { name: 'Rechazar' })).toBeEnabled();
+  });
+
+  it('con la excepción activa, aceptar lo propio pide la justificación y la envía', async () => {
+    let cuerpo: Record<string, unknown> | null = null;
+    servidor.use(
+      http.get('/api/viajes/1/soportes', () => HttpResponse.json(datos({ soportes: [DE_OFICINA], permitirAprobarLoCargado: true }))),
+      http.post('/api/soportes/21/aceptar', async ({ request }) => {
+        cuerpo = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ ...DE_OFICINA, estado: 'Aceptado' });
+      })
+    );
+    const user = userEvent.setup();
+    montarConSesion(<SoportesViaje viajeId={1} puedeRevisar bloqueado={false} aceptaCarga />);
+
+    await user.click(within(await screen.findByTestId('soporte-21')).getByRole('button', { name: 'Aceptar' }));
+    const confirmar = screen.getByRole('button', { name: 'Confirmar aceptación' });
+    expect(confirmar).toBeDisabled();
+    await user.type(screen.getByLabelText(/Usted cargó este soporte/), 'Única administradora.');
+    await user.click(confirmar);
+    await waitFor(() => expect(cuerpo).toMatchObject({ justificacionCargaPropia: 'Única administradora.', version: 777 }));
+  });
+
+  it('filtra por origen y por canal', async () => {
+    const correo: Soporte = { ...DE_OFICINA, id: 22, canalRecepcion: 'Correo' };
+    servidor.use(http.get('/api/viajes/1/soportes', () => HttpResponse.json(datos({ soportes: [SOPORTE, DE_OFICINA, correo] }))));
+    const user = userEvent.setup();
+    montarConSesion(<SoportesViaje viajeId={1} puedeRevisar bloqueado={false} aceptaCarga />);
+
+    await screen.findByTestId('soporte-11');
+    await user.selectOptions(screen.getByLabelText('Filtrar por origen'), 'CargadoPorOficina');
+    expect(screen.queryByTestId('soporte-11')).not.toBeInTheDocument();
+    expect(screen.getByTestId('soporte-21')).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Filtrar por canal'), 'Correo');
+    expect(screen.queryByTestId('soporte-21')).not.toBeInTheDocument();
+    expect(screen.getByTestId('soporte-22')).toBeInTheDocument();
+  });
+
+  it('"Agregar soportes" solo aparece en viajes con soportes y sin aprobar', async () => {
+    servidor.use(http.get('/api/viajes/1/soportes', () => HttpResponse.json(datos())));
+    const { unmount } = montarConSesion(<SoportesViaje viajeId={1} puedeRevisar bloqueado={false} />);
+    await screen.findByTestId('soporte-11');
+    expect(screen.queryByRole('button', { name: 'Agregar soportes' })).not.toBeInTheDocument();
+    unmount();
+
+    montarConSesion(<SoportesViaje viajeId={1} puedeRevisar bloqueado={false} aceptaCarga />);
+    expect(await screen.findByRole('button', { name: 'Agregar soportes' })).toBeInTheDocument();
+  });
+
+  it('borra un soporte sin leer que cargó quien ve', async () => {
+    let borrado: Record<string, unknown> | null = null;
+    const recibido: Soporte = { ...DE_OFICINA, estado: 'Recibido', valorLeido: null, puedeCorregirCarga: true };
+    servidor.use(
+      http.get('/api/viajes/1/soportes', () => HttpResponse.json(datos({ soportes: [recibido] }))),
+      http.post('/api/soportes/21/borrar', async ({ request }) => {
+        borrado = (await request.json()) as Record<string, unknown>;
+        return new HttpResponse(null, { status: 204 });
+      })
+    );
+    const user = userEvent.setup();
+    montarConSesion(<SoportesViaje viajeId={1} puedeRevisar bloqueado={false} aceptaCarga />);
+
+    await user.click(within(await screen.findByTestId('soporte-21')).getByRole('button', { name: 'Borrar' }));
+    await user.click(screen.getByRole('button', { name: 'Confirmar borrado' }));
+    await waitFor(() => expect(borrado).toEqual({ motivo: null, version: 777 }));
+  });
+});
