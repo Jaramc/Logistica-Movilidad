@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '../../api/types';
 import { useClaveIdempotencia } from '../../api/idempotencia';
-import { ArrowLeftRight, Plus, Route } from 'lucide-react';
+import { ArrowLeftRight, Building2, Plus, Route } from 'lucide-react';
 import { Alert } from '../../components/ui/Alert';
 import { useAvisar } from '../../components/ui/avisosContext';
 import { Button } from '../../components/ui/Button';
@@ -26,6 +26,7 @@ import { SemaforoViaje } from './SemaforoViaje';
 import {
   abrirViaje,
   aprobarViaje,
+  liquidarConSoportes,
   listarViajes,
   obtenerViaje,
   reabrirViaje,
@@ -33,6 +34,7 @@ import {
   type EstadoViaje,
   type FiltrosViajes,
   type MedioTraslado,
+  type ModoLiquidacion,
   type Semaforo,
   type ViajeDetalle,
 } from './viajesApi';
@@ -262,6 +264,9 @@ function FormularioAbrirViaje({ onCerrar, onCreado }: { onCerrar: () => void; on
   const [manifiesto, setManifiesto] = useState('');
   const [flete, setFlete] = useState(0);
   const [fechaInicio, setFechaInicio] = useState(hoyLocalISO());
+  const [modo, setModo] = useState<ModoLiquidacion>('Planilla');
+  const [anticipo, setAnticipo] = useState(0);
+  const [medioAnticipo, setMedioAnticipo] = useState<MedioTraslado>('Transferencia');
   const [error, setError] = useState<string | null>(null);
 
   const mutacion = useMutation({
@@ -275,6 +280,9 @@ function FormularioAbrirViaje({ onCerrar, onCreado }: { onCerrar: () => void; on
         manifiesto: manifiesto.trim() || null,
         flete,
         fechaInicio,
+        modoLiquidacion: modo,
+        anticipo: anticipo > 0 ? anticipo : null,
+        medioAnticipo: anticipo > 0 ? medioAnticipo : null,
       }),
     onSuccess: onCreado,
     onError: (e) => setError(textoError(e)),
@@ -338,7 +346,39 @@ function FormularioAbrirViaje({ onCerrar, onCreado }: { onCerrar: () => void; on
         <Input label="Manifiesto" value={manifiesto} onChange={(e) => setManifiesto(e.target.value)} maxLength={50} />
         <MoneyInput label="Flete" value={flete} onChange={setFlete} />
         <Input label="Fecha de inicio" type="date" value={fechaInicio} onChange={(e) => setFechaInicio(e.target.value)} required />
+        <MoneyInput label="Anticipo inicial (opcional)" value={anticipo} onChange={setAnticipo} helperText="Lo que se le giró al salir. Queda como traslado." />
+        {anticipo > 0 && (
+          <label className="flex flex-col text-xs font-bold text-slate-600 uppercase tracking-wider">
+            Medio del anticipo
+            <select value={medioAnticipo} onChange={(e) => setMedioAnticipo(e.target.value as MedioTraslado)} className="mt-1.5 campo px-3 py-2.5 text-sm">
+              {MEDIOS.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </div>
+      <fieldset className="space-y-2">
+        <legend className="text-xs font-bold text-slate-600 uppercase tracking-wider">¿Cómo se liquida este viaje?</legend>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="radio" name="modo" value="Planilla" checked={modo === 'Planilla'} onChange={() => setModo('Planilla')} className="mt-1" />
+          <span>
+            <strong>Con la planilla</strong>
+            <span className="block text-xs text-texto-suave">Como hasta ahora: la oficina digita la planilla del conductor.</span>
+          </span>
+        </label>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="radio" name="modo" value="Soportes" checked={modo === 'Soportes'} onChange={() => setModo('Soportes')} className="mt-1" />
+          <span>
+            <strong>Con los soportes</strong>
+            <span className="block text-xs text-texto-suave">
+              La oficina carga las fotos o los PDF que mandó el conductor (WhatsApp, correo o papel) y pasan por la lectura y las alertas.
+            </span>
+          </span>
+        </label>
+      </fieldset>
       <div className="flex justify-end gap-2">
         <Button type="submit" isLoading={mutacion.isPending}>
           Abrir viaje
@@ -391,6 +431,16 @@ function DetalleViaje({ viajeId, puedeEscribir, esAdministrador, onVolver, onCar
     onError: (e) => setErrorAccion(textoError(e)),
   });
 
+  const pasarASoportes = useMutation({
+    mutationFn: () => liquidarConSoportes(viajeId),
+    onSuccess: () => {
+      avisar('El viaje ahora se liquida con soportes');
+      setPestana('soportes');
+      refrescar();
+    },
+    onError: (e) => setErrorAccion(textoError(e)),
+  });
+
   if (isLoading) return <Esqueleto className="mx-auto mt-8 max-w-5xl" lineas={8} />;
   if (error || !viaje) return <Alert variant="error">{textoError(error)}</Alert>;
 
@@ -405,6 +455,12 @@ function DetalleViaje({ viajeId, puedeEscribir, esAdministrador, onVolver, onCar
           ← Volver
         </Button>
         <div className="flex items-center gap-2">
+          {viaje.canalCreacion === 'Panel' && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+              <Building2 className="h-3 w-3" aria-hidden="true" />
+              Creado por la oficina
+            </span>
+          )}
           {enSoportes && <SemaforoViaje semaforo={viaje.semaforo} abiertas={viaje.alertasAbiertas} />}
           <Pastilla tono={TONO_ESTADO[viaje.estado]}>{viaje.estado}</Pastilla>
         </div>
@@ -453,7 +509,25 @@ function DetalleViaje({ viajeId, puedeEscribir, esAdministrador, onVolver, onCar
       )}
 
       {pestana === 'soportes' && (
-        <SoportesViaje viajeId={viajeId} puedeRevisar={puedeEscribir} bloqueado={viaje.estado === 'Aprobado' || viaje.estado === 'Saldado'} />
+        <>
+          {puedeEscribir && viaje.puedeLiquidarConSoportes && (
+            <div className="tarjeta flex flex-wrap items-center justify-between gap-3 p-4">
+              <p className="text-sm text-slate-700">
+                Este viaje se liquida con la planilla. Si el conductor mandó sus soportes por WhatsApp, correo o en papel, páselo a
+                liquidación con soportes para cargarlos. El cambio queda en la auditoría.
+              </p>
+              <Button size="sm" variant="outline" onClick={() => pasarASoportes.mutate()} isLoading={pasarASoportes.isPending}>
+                Liquidar con soportes
+              </Button>
+            </div>
+          )}
+          <SoportesViaje
+            viajeId={viajeId}
+            puedeRevisar={puedeEscribir}
+            bloqueado={viaje.estado === 'Aprobado' || viaje.estado === 'Saldado'}
+            aceptaCarga={enSoportes}
+          />
+        </>
       )}
 
       {pestana === 'resumen' && (

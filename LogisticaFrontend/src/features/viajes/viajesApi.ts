@@ -75,6 +75,10 @@ export interface ViajeDetalle {
   expedientes?: number;
   /** H04: fechas de la planilla a corregir antes de aprobar y diferencia con la fecha de la app. */
   avisosPlanilla?: string[] | null;
+  /** Panel: lo abrió la oficina; AppConductor: el conductor desde la app. */
+  canalCreacion?: 'Panel' | 'AppConductor';
+  /** Se liquida con la planilla pero aún se puede pasar a liquidación con soportes. */
+  puedeLiquidarConSoportes?: boolean;
 }
 
 export interface Pagina<T> {
@@ -113,7 +117,14 @@ export const abrirViaje = (datos: {
   manifiesto?: string | null;
   flete: number;
   fechaInicio: string;
+  modoLiquidacion?: ModoLiquidacion;
+  /** Anticipo que la oficina le giró al conductor al salir: queda como traslado. */
+  anticipo?: number | null;
+  medioAnticipo?: MedioTraslado | null;
 }) => apiClient<ViajeDetalle>('/api/viajes', { method: 'POST', body: datos });
+
+export const liquidarConSoportes = (viajeId: number, motivo?: string | null) =>
+  apiClient<ViajeDetalle>(`/api/viajes/${viajeId}/liquidar-con-soportes`, { method: 'POST', body: { motivo: motivo ?? null } });
 
 export const registrarTraslado = (viajeId: number, datos: { fecha: string; valor: number; medio: MedioTraslado; nota?: string | null }, clave: string) =>
   apiClient<Traslado>(`/api/viajes/${viajeId}/traslados`, { method: 'POST', body: datos, headers: conClave(clave) });
