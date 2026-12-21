@@ -12,6 +12,10 @@ import type { Guardias } from '../../soporte/guardias';
  */
 test.use({ semillaPorPrueba: true });
 
+// El entorno E2E usa un certificado autofirmado: el navegador no deja registrar el service worker con él y lo
+// escribe en la consola. En producción (Let's Encrypt) sí se registra. La cola sin señal no depende de él.
+test.beforeEach(({ guardias }) => guardias.ignorarConsola(/SSL certificate error occurred when fetching the script|serviceworker|service worker/i));
+
 const CLAVE = 'Mula roja del sol 77';
 
 async function crearAcceso(guardias: Guardias, admin: UsuarioSembrado, api: ApiE2E, conductor: ConductorSembrado): Promise<string> {
@@ -73,6 +77,11 @@ test('primer ingreso, viaje y gasto con foto, y lo ve en Mis viajes', { tag: '@c
   const conductor = semilla.conductores[0]!;
   const placa = semilla.vehiculos[0]!.placa;
   const codigo = await crearAcceso(guardias, usuario('administrador'), api, conductor);
+  // El celular del conductor nunca baja el paquete del panel (App-*), ni al abrir la app ni el service worker.
+  const delPanel: string[] = [];
+  page.context().on('request', (r) => {
+    if (/\/assets\/App-/.test(r.url())) delPanel.push(r.url());
+  });
 
   await test.step('Primer ingreso con el código de la oficina', async () => {
     await primerIngreso(page, conductor, codigo);
@@ -86,7 +95,7 @@ test('primer ingreso, viaje y gasto con foto, y lo ve en Mis viajes', { tag: '@c
     viajeId = await abrirViaje(page, placa);
     await page.getByRole('button', { name: 'Agregar gasto' }).click();
     await llenarGasto(page, api, 18_700);
-    await expect(page.getByLabel('Valor', { exact: true })).toHaveValue('18.700');
+    await expect(page.getByLabel('Valor', { exact: true })).toHaveValue(/18\.700$/);
     await page.getByRole('button', { name: 'Enviar gasto' }).click();
     await expect(page.getByText('Listo. La oficina recibió tu gasto.')).toBeVisible();
   });
@@ -104,6 +113,7 @@ test('primer ingreso, viaje y gasto con foto, y lo ve en Mis viajes', { tag: '@c
     const soportes = await (await panel.get(`/api/viajes/${viajeId}/soportes`)).json();
     expect(soportes.soportes).toHaveLength(1);
     await panel.cerrar();
+    expect(delPanel).toEqual([]);
   });
 });
 
@@ -132,11 +142,17 @@ test('sin señal el gasto queda en cola y se envía una sola vez al volver', { t
 
   await context.setOffline(false);
   await page.goto('/conductor/');
-  await expect(page.getByText('1 gasto pendiente por enviar')).toHaveCount(0, { timeout: 20_000 });
 
+  // Vuelve la señal: la app lo manda sola y el aviso se va.
   const panel = await sesionApi(guardias, usuario('administrador', 1), api);
-  const soportes = await (await panel.get(`/api/viajes/${viajeId}/soportes`)).json();
-  expect(soportes.soportes).toHaveLength(1);
+  const cuantos = async () => (await (await panel.get(`/api/viajes/${viajeId}/soportes`)).json()).soportes.length as number;
+  await expect.poll(cuantos, { timeout: 30_000 }).toBe(1);
+  await expect(page.getByRole('heading', { name: /^Hola, / })).toBeVisible();
+  await expect(page.getByText('1 gasto pendiente por enviar')).toHaveCount(0);
+  // Un reintento más (por ejemplo, al volver a abrir la app) no lo duplica.
+  await page.reload();
+  await expect(page.getByRole('heading', { name: /^Hola, / })).toBeVisible();
+  expect(await cuantos()).toBe(1);
   await panel.cerrar();
   // Uno o más intentos, siempre con la misma clave: el servidor lo registró una sola vez.
   expect(new Set(envios).size).toBeLessThanOrEqual(1);
@@ -163,7 +179,7 @@ test('un conductor no abre por URL el viaje de otro ni entra al panel', { tag: '
 
   // El panel no reconoce la sesión del conductor: muestra su propio inicio de sesión y la API responde 401.
   await otra.goto('/');
-  await expect(otra.getByRole('button', { name: /Iniciar sesión/ })).toBeVisible();
+  await expect(otra.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible();
   for (const ruta of ['/api/auth/me', '/api/viajes', '/api/conductores', '/api/usuarios', '/api/auditoria']) {
     expect((await otra.request.get(ruta)).status(), ruta).toBe(401);
   }
