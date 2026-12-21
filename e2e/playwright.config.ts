@@ -5,8 +5,10 @@ const escritorio = { width: 1440, height: 900 };
 const laptop = { width: 1280, height: 720 };
 
 // Las pruebas @api no usan el navegador: corren una vez, en su propio proyecto ("api", con Chromium),
-// y los proyectos de navegador las excluyen.
-const sinApi = { grepInvert: /@api/ };
+// y los proyectos de navegador las excluyen. Las @conductor son de la app del conductor (/conductor/): corren solo
+// en los proyectos de celular, y los de escritorio las excluyen.
+const sinApi = { grepInvert: /@api|@conductor/ };
+const soloConductor = { grep: /@conductor/ };
 
 // Cada proyecto guarda sus trazas en su carpeta: npm run e2e corre un proyecto por comando y una
 // corrida no debe borrar los resultados de la anterior.
@@ -19,6 +21,9 @@ const todos = [
   // Safari: la administración puede usar Mac.
   { ...salida('webkit-escritorio'), use: { ...devices['Desktop Safari'], viewport: escritorio }, ...sinApi },
   { ...salida('webkit-laptop'), use: { ...devices['Desktop Safari'], viewport: laptop }, ...sinApi },
+  // Celulares: la app de los conductores (Android con Chrome y iPhone con Safari).
+  { ...salida('chromium-pixel7'), use: { ...devices['Pixel 7'] }, ...soloConductor },
+  { ...salida('webkit-iphone14'), use: { ...devices['iPhone 14'] }, ...soloConductor },
 ];
 
 // E2E_NAVEGADORES=chromium (el CI) limita los proyectos a los de ese navegador (el de api usa Chromium).

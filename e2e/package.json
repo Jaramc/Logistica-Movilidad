@@ -11,6 +11,8 @@
     "e2e:chromium-laptop": "node soporte/correr.mjs --solo=chromium-laptop",
     "e2e:webkit-escritorio": "node soporte/correr.mjs --solo=webkit-escritorio",
     "e2e:webkit-laptop": "node soporte/correr.mjs --solo=webkit-laptop",
+    "e2e:chromium-pixel7": "node soporte/correr.mjs --solo=chromium-pixel7",
+    "e2e:webkit-iphone14": "node soporte/correr.mjs --solo=webkit-iphone14",
     "e2e:webkit-escritorio:1": "node soporte/correr.mjs --solo=webkit-escritorio:1",
     "e2e:webkit-escritorio:2": "node soporte/correr.mjs --solo=webkit-escritorio:2",
     "e2e:webkit-laptop:1": "node soporte/correr.mjs --solo=webkit-laptop:1",

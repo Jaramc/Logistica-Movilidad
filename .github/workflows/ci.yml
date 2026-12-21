@@ -123,8 +123,9 @@ jobs:
         if: failure()
         run: bash infra/produccion/pruebas/compose.sh logs --no-color --tail 200 || true
 
-  # Pruebas de punta a punta y de ataque (e2e/README.md), solo con Chromium y solo contra el entorno
-  # local del runner. Un job por proyecto: así cada uno queda lejos del límite de 20 minutos.
+  # Pruebas de punta a punta y de ataque (e2e/README.md), contra el entorno local del runner: el panel solo con
+  # Chromium, y la app del conductor en celular con Chromium (Pixel 7) y WebKit (iPhone 14). Un job por proyecto: así
+  # cada uno queda lejos del límite de 20 minutos.
   e2e:
     name: E2E (${{ matrix.proyecto }})
     runs-on: ubuntu-latest
@@ -132,7 +133,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        proyecto: [api, chromium-escritorio, chromium-laptop]
+        proyecto: [api, chromium-escritorio, chromium-laptop, chromium-pixel7, webkit-iphone14]
     services:
       postgres:
         image: postgres:16-alpine
@@ -150,7 +151,7 @@ jobs:
           --health-timeout 5s
           --health-retries 30
     env:
-      E2E_NAVEGADORES: chromium
+      E2E_NAVEGADORES: ${{ startsWith(matrix.proyecto, 'webkit') && 'webkit' || 'chromium' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -166,11 +167,11 @@ jobs:
       - name: Dependencias del frontend
         run: npm ci
         working-directory: LogisticaFrontend
-      - name: Dependencias de las pruebas y Chromium
+      - name: Dependencias de las pruebas y el navegador
         run: |
           npm ci
           npm run typecheck
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps ${{ startsWith(matrix.proyecto, 'webkit') && 'webkit' || 'chromium' }}
         working-directory: e2e
       - name: Levantar el entorno E2E
         run: e2e/levantar.sh
