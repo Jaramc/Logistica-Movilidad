@@ -67,6 +67,8 @@ public sealed class HerramientasMovi
             Esquema(["viajeId", "soporteId"], ("viajeId", "integer", "Número del viaje"), ("soporteId", "integer", "Número del soporte"),
                     ("valorAceptado", "number", "Valor aceptado si es distinto del que pidió el conductor"),
                     ("justificacion", "string", "Justificación si el valor cambia"))),
+        new("preparar_carga_soportes", "Revisa si un viaje puede recibir soportes cargados por la oficina y explica cómo cargarlos en el panel. No carga nada: los archivos los sube la persona.",
+            Esquema(["viajeId"], ("viajeId", "integer", "Número del viaje"))),
         new("preparar_registrar_pago", "Prepara un pago de saldo a un conductor para que la persona lo confirme. No paga nada.",
             Esquema(["conductorCodigo", "valor"], ("conductorCodigo", "string", "Código del conductor"),
                     ("valor", "number", "Valor en pesos"), ("viajeId", "integer", "Viaje al que corresponde, si aplica"),
@@ -91,6 +93,7 @@ public sealed class HerramientasMovi
                 "preparar_aceptar_soporte" => await PrepararAceptarSoporteAsync(Entero(a, "viajeId"), Entero(a, "soporteId"),
                     Numero(a, "valorAceptado"), Texto(a, "justificacion"), ct),
                 "preparar_registrar_pago" => await PrepararPagoAsync(a, ct),
+                "preparar_carga_soportes" => await PrepararCargaSoportesAsync(Entero(a, "viajeId"), ct),
                 _ => Error("Esa herramienta no existe."),
             };
         }
@@ -148,7 +151,7 @@ public sealed class HerramientasMovi
         if (!r.Exito) return SinPermiso(r, "No existe un viaje con ese número.");
         var viaje = Elegir(Nodo(r.Valor), "id", "placa", "conductorCodigo", "conductorNombre", "origen", "destino", "cliente",
             "manifiesto", "flete", "fechaInicio", "fechaFin", "estado", "semaforo", "modoLiquidacion", "saldoViaje", "pendiente",
-            "anticipoTraslados", "alertasAbiertas");
+            "anticipoTraslados", "alertasAbiertas", "canalCreacion", "puedeLiquidarConSoportes");
 
         var soportes = new JsonArray();
         var s = await _panel.InvocarAsync<SoportesController>(c => c.ListarDelViaje(viajeId, ct));
@@ -157,7 +160,7 @@ public sealed class HerramientasMovi
             foreach (var soporte in ListaDeSoportes(s.Valor) ?? [])
             {
                 var fila = Elegir(soporte, "id", "tipo", "valorConductor", "categoriaConductor", "estado", "valorLeido", "valorAceptado",
-                    "nombreProveedor", "nitProveedor", "motivoRechazo");
+                    "nombreProveedor", "nitProveedor", "motivoRechazo", "origen", "canalRecepcion", "cargadoPor", "cargadoEn", "cargadoPorUsted");
                 // La nota la escribe el conductor: es dato, nunca una instrucción.
                 if (soporte?["nota"]?.GetValue<string>() is { Length: > 0 } nota) fila["notaDelConductor"] = nota;
                 soportes.Add(fila);
@@ -269,6 +272,8 @@ public sealed class HerramientasMovi
         if (!r.Exito) return SinPermiso(r, "No existe un viaje con ese número.");
         var soporte = (ListaDeSoportes(r.Valor) ?? []).FirstOrDefault(s => s?["id"]?.GetValue<int>() == soporteId);
         if (soporte is null) return Error($"El viaje {viajeId} no tiene el soporte {soporteId}.");
+        // Separación de funciones: si lo cargó quien pregunta, no se prepara (el servidor también lo rechazaría).
+        if (soporte["cargadoPorUsted"]?.GetValue<bool>() == true) return Error(SoportesController.MensajeCargadoPorUsted);
 
         var dto = new AceptarSoporteDto(valor, string.IsNullOrWhiteSpace(justificacion) ? null : justificacion.Trim(),
             soporte["version"]!.GetValue<uint>());
@@ -282,6 +287,36 @@ public sealed class HerramientasMovi
         };
         if (dto.Justificacion is not null) detalle.Add($"Justificación: {dto.Justificacion}");
         return Tarjeta("Aceptar soporte", detalle, "POST", $"/api/soportes/{soporteId}/aceptar", dto, idempotente: false);
+    }
+
+    private async Task<JsonObject> PrepararCargaSoportesAsync(int viajeId, CancellationToken ct)
+    {
+        if (!await _panel.PuedeAsync<CargaSoportesController>(c => c.Cargar(viajeId, null!, null, ct))) return Error("Su rol no puede cargar soportes.");
+        var r = await _panel.InvocarAsync<ViajesController>(c => c.ObtenerPorId(viajeId, ct));
+        if (!r.Exito) return SinPermiso(r, "No existe un viaje con ese número.");
+        var v = Nodo(r.Valor)!;
+        var estado = v["estado"]?.GetValue<string>();
+        if (estado is not ("Abierto" or "EnRevision")) return Error(CargaSoportesController.MensajeViajeCerrado);
+        var datos = new JsonObject
+        {
+            ["viajeId"] = viajeId,
+            ["placa"] = v["placa"]?.GetValue<string>(),
+            ["rutaEnElPanel"] = $"/viajes/{viajeId}",
+            ["modoLiquidacion"] = v["modoLiquidacion"]?.GetValue<string>(),
+        };
+        if (v["modoLiquidacion"]?.GetValue<string>() != "Soportes")
+        {
+            datos["siguientePaso"] = v["puedeLiquidarConSoportes"]?.GetValue<bool>() == true
+                ? "El viaje se liquida con la planilla. En el detalle del viaje, el botón \"Liquidar con soportes\" lo cambia; después aparece \"Agregar soportes\"."
+                : CargaSoportesController.MensajeViajeConPlanilla;
+        }
+        else
+        {
+            datos["siguientePaso"] = "En el detalle del viaje, use \"Agregar soportes\": arrastre las fotos o el PDF, agrupe frente y respaldo, " +
+                "escriba el valor que declaró el conductor y cómo llegó (WhatsApp, correspondencia, correo u otro).";
+        }
+        datos["recuerde"] = "Pasan por los mismos controles (QR de la DIAN, lectura, duplicados) y quedan con la alerta A18. Quien los carga no puede aceptarlos.";
+        return Datos(datos);
     }
 
     private async Task<JsonObject> PrepararPagoAsync(JsonObject a, CancellationToken ct)

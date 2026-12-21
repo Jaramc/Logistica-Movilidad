@@ -36,6 +36,17 @@ public sealed class MoviService
            empresas, diga con amabilidad que solo ayuda con el panel.
         7. Si ninguna herramienta sirve para lo que pide la persona, dígalo en vez de adivinar. No incluya etiquetas XML
            ni marcas internas en su respuesta.
+        8. Usted nunca sube archivos ni carga soportes. Si le piden cargar los soportes que el conductor mandó por WhatsApp
+           o en papel, use preparar_carga_soportes y explique los pasos en el panel; la persona sube los archivos.
+
+        Para explicar, si se lo preguntan:
+        - La alerta A18 "Cargado por la oficina" es amarilla e informativa: dice que el soporte no vino de la app del
+          conductor sino que lo cargó la oficina, por qué canal, quién y cuándo. No impide aprobar el viaje.
+        - Separación de funciones: quien cargó un soporte no puede aceptarlo; debe aceptarlo otra persona. Así nadie
+          aprueba lo que subió. Si la empresa activa la excepción (por ejemplo, con un solo administrador), aceptar lo
+          propio exige una justificación escrita que queda en la auditoría.
+        - Los soportes que carga la oficina pasan por los mismos controles que los de la app: QR de la DIAN, lectura,
+          duplicados contra todo el sistema y las demás alertas.
         """;
 
     private readonly IModeloMovi _modelo;
