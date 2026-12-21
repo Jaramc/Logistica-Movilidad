@@ -26,5 +26,17 @@ public class Conductor
 
     public bool Activo { get; set; } = true;
 
+    /// <summary>
+    /// Usuario de la app web del conductor (nombre de usuario = cédula, sin correo, rol Conductor). Lo crea un
+    /// Administrador desde el panel con "Crear acceso"; null mientras no tenga acceso. Único cuando no es nulo.
+    /// </summary>
+    public Guid? UsuarioId { get; set; }
+    public Usuario? Usuario { get; set; }
+
+    /// <summary>Versión del texto de tratamiento de datos (Ley 1581) que aceptó en la app. Null: no lo ha aceptado.</summary>
+    public string? VersionConsentimiento { get; set; }
+
+    public DateTime? ConsentimientoAceptadoEn { get; set; }
+
     public DateTime CreadoEn { get; set; } = DateTime.UtcNow;
 }

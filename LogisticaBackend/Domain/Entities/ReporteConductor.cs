@@ -12,7 +12,7 @@ public class ReporteConductor
     public Viaje? Viaje { get; set; }
 
     /// <summary>Id del elemento en la lista Reportes. Único.</summary>
-    public int SpItemId { get; set; }
+    public int? SpItemId { get; set; }
 
     public TipoReporteConductor Tipo { get; set; }
     public decimal? Valor { get; set; }

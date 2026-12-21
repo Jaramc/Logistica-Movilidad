@@ -913,7 +913,7 @@ public class SincronizacionSharePointIntegracionTests
             var segundo = await CicloAsync();
 
             segundo.Listas.Single(l => l.Lista == ListaSitio.Reportes).DeltaAvanzado.ShouldBeTrue();
-            (await DbAsync(db => db.ReportesConductor.Where(r => r.ConductorId == c.Id).Select(r => r.SpItemId).OrderBy(x => x).ToListAsync()))
+            (await DbAsync(db => db.ReportesConductor.Where(r => r.ConductorId == c.Id).Select(r => r.SpItemId!.Value).OrderBy(x => x).ToListAsync()))
                 .ShouldBe(items);
             (await DbAsync(db => db.SyncEstados.Where(s => s.Lista == "Reportes").Select(s => s.UltimoError).SingleAsync())).ShouldBeNull();
         }

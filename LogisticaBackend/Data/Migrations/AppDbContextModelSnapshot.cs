@@ -226,6 +226,10 @@ namespace LogisticaBackend.Data.Migrations
                         .HasColumnType("character varying(10)")
                         .HasColumnName("codigo");
 
+                    b.Property<DateTime?>("ConsentimientoAceptadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("consentimiento_aceptado_en");
+
                     b.Property<DateTime>("CreadoEn")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
@@ -247,6 +251,15 @@ namespace LogisticaBackend.Data.Migrations
                         .HasColumnType("character varying(150)")
                         .HasColumnName("nombre_completo");
 
+                    b.Property<Guid?>("UsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_id");
+
+                    b.Property<string>("VersionConsentimiento")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("version_consentimiento");
+
                     b.HasKey("Id");
 
                     b.HasIndex("Cedula")
@@ -262,9 +275,16 @@ namespace LogisticaBackend.Data.Migrations
                         .HasDatabaseName("ux_conductores_entra_object_id")
                         .HasFilter("entra_object_id IS NOT NULL");
 
+                    b.HasIndex("UsuarioId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_conductores_usuario_id")
+                        .HasFilter("usuario_id IS NOT NULL");
+
                     b.ToTable("conductores", null, t =>
                         {
                             t.HasCheckConstraint("ck_conductores_cedula_formato", "cedula ~ '^[0-9]{6,12}$'");
+
+                            t.HasCheckConstraint("ck_conductores_consentimiento_completo", "(version_consentimiento IS NULL) = (consentimiento_aceptado_en IS NULL)");
                         });
                 });
 
@@ -1122,7 +1142,7 @@ namespace LogisticaBackend.Data.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("respuesta");
 
-                    b.Property<int>("SpItemId")
+                    b.Property<int?>("SpItemId")
                         .HasColumnType("integer")
                         .HasColumnName("sp_item_id");
 
@@ -1160,7 +1180,8 @@ namespace LogisticaBackend.Data.Migrations
 
                     b.HasIndex("SpItemId")
                         .IsUnique()
-                        .HasDatabaseName("ux_reportes_conductor_sp_item_id");
+                        .HasDatabaseName("ux_reportes_conductor_sp_item_id")
+                        .HasFilter("sp_item_id IS NOT NULL");
 
                     b.HasIndex("ViajeId");
 
@@ -1494,7 +1515,7 @@ namespace LogisticaBackend.Data.Migrations
 
                             t.HasCheckConstraint("ck_soportes_confianza_en_rango", "confianza_lectura IS NULL OR (confianza_lectura >= 0 AND confianza_lectura <= 1)");
 
-                            t.HasCheckConstraint("ck_soportes_origen_coherente", "(origen = 'AppConductor' AND sp_item_id IS NOT NULL AND canal_recepcion IS NULL AND cargado_por_usuario_id IS NULL) OR (origen = 'CargadoPorOficina' AND sp_item_id IS NULL AND canal_recepcion IS NOT NULL AND cargado_por_usuario_id IS NOT NULL AND cargado_en IS NOT NULL)");
+                            t.HasCheckConstraint("ck_soportes_origen_coherente", "(origen = 'AppConductor' AND canal_recepcion IS NULL AND cargado_por_usuario_id IS NULL) OR (origen = 'CargadoPorOficina' AND sp_item_id IS NULL AND canal_recepcion IS NOT NULL AND cargado_por_usuario_id IS NOT NULL AND cargado_en IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_soportes_rechazado_con_motivo", "estado <> 'Rechazado' OR motivo_rechazo IS NOT NULL");
 
@@ -2175,6 +2196,16 @@ namespace LogisticaBackend.Data.Migrations
                     b.Navigation("Soporte");
 
                     b.Navigation("Viaje");
+                });
+
+            modelBuilder.Entity("LogisticaBackend.Domain.Entities.Conductor", b =>
+                {
+                    b.HasOne("LogisticaBackend.Domain.Entities.Usuario", "Usuario")
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Usuario");
                 });
 
             modelBuilder.Entity("LogisticaBackend.Domain.Entities.ExpedienteViaje", b =>

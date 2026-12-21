@@ -30,7 +30,7 @@ public static class InicializadorBaseDatos
         }
 
         var roleManager = sp.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
-        foreach (var rol in Roles.Todos)
+        foreach (var rol in Roles.EnBaseDatos)
         {
             if (!await roleManager.RoleExistsAsync(rol))
             {

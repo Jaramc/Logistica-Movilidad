@@ -273,7 +273,7 @@ public class PanelSoportesIntegracionTests
         }
 
         await CicloAsync(); // la respuesta se publica al conductor
-        var spItem = await DbAsync(db => db.ReportesConductor.Where(x => x.Id == c.ReporteId).Select(x => x.SpItemId).SingleAsync());
+        var spItem = await DbAsync(db => db.ReportesConductor.Where(x => x.Id == c.ReporteId).Select(x => x.SpItemId!.Value).SingleAsync());
         _sitio.Campos(ListaSitio.Reportes, spItem)[CamposSp.Respuesta].ShouldBe("Ya se consignó el 03/11.");
         _sitio.Campos(ListaSitio.Reportes, spItem)[CamposSp.EstadoSistema].ShouldBe("Atendido");
     }

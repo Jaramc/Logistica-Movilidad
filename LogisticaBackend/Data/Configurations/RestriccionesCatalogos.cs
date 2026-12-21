@@ -15,6 +15,8 @@ public static class RestriccionesCatalogos
     public const string ConductorAbiertoUnico = "ux_viajes_conductor_abierto";
     public const string VehiculoAbiertoUnico = "ux_viajes_vehiculo_abierto";
     public const string ViajeSpItemIdUnico = "ux_viajes_sp_item_id";
+    public const string ConductorUsuarioUnico = "ux_conductores_usuario_id";
+    public const string ConsentimientoCompleto = "ck_conductores_consentimiento_completo";
     public const string AnticipoDeclaradoNoNegativo = "ck_viajes_anticipo_declarado_no_negativo";
 
     public const string TrasladoValorPositivo = "ck_traslados_valor_positivo";
