@@ -41,6 +41,18 @@ public static class AccionesAuditoria
     public const string ConductorCreado = "ConductorCreado";
     public const string ConductorActualizado = "ConductorActualizado";
     public const string ConductorDesactivado = "ConductorDesactivado";
+
+    // App web del conductor. Nunca se audita el código temporal ni la clave.
+    public const string ConductorAccesoCreado = "ConductorAccesoCreado";
+    public const string ConductorAccesoRestablecido = "ConductorAccesoRestablecido";
+    public const string ConductorAccesoQuitado = "ConductorAccesoQuitado";
+    public const string ConductorIngresoExitoso = "ConductorIngresoExitoso";
+    public const string ConductorIngresoFallido = "ConductorIngresoFallido";
+    public const string ConductorBloqueado = "ConductorBloqueado";
+    public const string ConductorClaveCambiada = "ConductorClaveCambiada";
+    public const string ConductorSalio = "ConductorSalio";
+    public const string ConductorConsentimientoAceptado = "ConductorConsentimientoAceptado";
+    public const string ViajeEnviadoARevisionDesdeAppWeb = "ViajeEnviadoARevisionDesdeAppWeb";
     public const string CuentaMicrosoftVinculada = "CuentaMicrosoftVinculada";
     public const string CuentaMicrosoftDesvinculada = "CuentaMicrosoftDesvinculada";
     public const string VehiculoCreado = "VehiculoCreado";

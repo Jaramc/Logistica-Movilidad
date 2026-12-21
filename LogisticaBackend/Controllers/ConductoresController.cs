@@ -26,13 +26,18 @@ public class ConductoresController : ControllerBase
     private readonly ICuentaConductorService _cuenta;
     private readonly IAuditoriaService _auditoria;
     private readonly TimeProvider _reloj;
+    private readonly Microsoft.AspNetCore.Identity.UserManager<Usuario> _userManager;
+    private readonly SesionesUsuario _sesiones;
 
-    public ConductoresController(AppDbContext db, ICuentaConductorService cuenta, IAuditoriaService auditoria, TimeProvider reloj)
+    public ConductoresController(AppDbContext db, ICuentaConductorService cuenta, IAuditoriaService auditoria, TimeProvider reloj,
+        Microsoft.AspNetCore.Identity.UserManager<Usuario> userManager, SesionesUsuario sesiones)
     {
         _db = db;
         _cuenta = cuenta;
         _auditoria = auditoria;
         _reloj = reloj;
+        _userManager = userManager;
+        _sesiones = sesiones;
     }
 
     [HttpGet]
@@ -162,9 +167,16 @@ public class ConductoresController : ControllerBase
         var conductor = await _db.Conductores.FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
         if (conductor is null) return NoEncontrado();
 
-        conductor.Activo = false;
-        _auditoria.Registrar(AccionesAuditoria.ConductorDesactivado, true, IdActual(), "Conductor", conductor.Id.ToString());
-        await _db.SaveChangesAsync(cancellationToken);
+        await using (var transaccion = await _db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            conductor.Activo = false;
+            _auditoria.Registrar(AccionesAuditoria.ConductorDesactivado, true, IdActual(), "Conductor", conductor.Id.ToString());
+            await _db.SaveChangesAsync(cancellationToken);
+            // Un conductor inactivo tampoco entra a la app: se quita el acceso y se cierran sus sesiones.
+            await AccesoConductoresController.QuitarAsync(_db, _userManager, _sesiones, _auditoria, conductor, IdActual(), "conductor_desactivado", cancellationToken);
+            await transaccion.CommitAsync(cancellationToken);
+        }
+        _sesiones.OlvidarCache();
 
         return Ok(await ADtoAsync(conductor, cancellationToken));
     }
