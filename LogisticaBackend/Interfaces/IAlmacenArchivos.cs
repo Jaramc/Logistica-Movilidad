@@ -5,7 +5,7 @@ namespace LogisticaBackend.Interfaces;
 /// <param name="YaExistia">true si el mismo contenido ya estaba guardado (no se volvió a escribir).</param>
 public record ArchivoAlmacenado(string RutaRelativa, string Sha256, string ContentType, long TamanoBytes, bool YaExistia);
 
-/// <summary>El contenido no es un JPEG, PNG, HEIC o PDF, está vacío o supera el tope.</summary>
+/// <summary>El contenido no es un JPEG, PNG, WebP, HEIC o PDF, está vacío o supera el tope.</summary>
 public class ArchivoNoPermitidoException(string mensaje) : Exception(mensaje);
 
 /// <summary>La imagen declara más megapixeles que el tope de su formato (sección Imagenes, H31). No se guarda ni se decodifica.</summary>

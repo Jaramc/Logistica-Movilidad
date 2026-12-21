@@ -138,9 +138,37 @@ public class LecturaSoportesUnitTests
     [Theory]
     [InlineData("image/jpeg", true)]
     [InlineData("image/png", true)]
+    [InlineData("image/webp", true)]
+    [InlineData("application/pdf", true)]
     [InlineData("image/heic", false)]
-    [InlineData("application/pdf", false)]
-    public void DecodificadorQr_SoloJpegYPng(string tipo, bool esperado) => DecodificadorQr.PuedeLeer(tipo).ShouldBe(esperado);
+    public void DecodificadorQr_JpegPngWebpYPdf(string tipo, bool esperado) => DecodificadorQr.PuedeLeer(tipo).ShouldBe(esperado);
+
+    [Fact]
+    public void DecodificadorQr_LeeElQrDeUnaFotoWebp()
+    {
+        var texto = ImagenesQr.TextoConClaves(cufe: ImagenesQr.Cufe("webp"));
+        DecodificadorQr.Leer(ImagenesQr.WebpConQr(texto)).ShouldBe(texto);
+    }
+
+    [Fact]
+    public void DecodificadorQr_LeeElQrDeUnPdfEscaneado()
+    {
+        var texto = ImagenesQr.TextoConClaves(cufe: ImagenesQr.Cufe("pdf"));
+        DecodificadorQr.Leer(ImagenesQr.PdfConQr(texto)).ShouldBe(texto);
+    }
+
+    [Fact]
+    public void DecodificadorQr_BuscaElQrHastaLaQuintaPaginaDelPdf()
+    {
+        var texto = ImagenesQr.TextoConClaves(cufe: ImagenesQr.Cufe("pdf5"));
+        DecodificadorQr.Leer(ImagenesQr.PdfConQr(texto, paginas: 6, paginaConQr: 5)).ShouldBe(texto);
+        // La sexta página no se rasteriza: tope de 5 por PDF para no gastar CPU en documentos largos.
+        DecodificadorQr.Leer(ImagenesQr.PdfConQr(texto, paginas: 6, paginaConQr: 6)).ShouldBeNull();
+    }
+
+    [Fact]
+    public void DecodificadorQr_PdfSinQr_DevuelveNull() =>
+        DecodificadorQr.Leer(ImagenesQr.PdfConQr("", paginas: 2, paginaConQr: 0)).ShouldBeNull();
 
     // ------------------------------------------------------------------ Azure
 
