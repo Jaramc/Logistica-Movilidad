@@ -32,7 +32,7 @@ test('Movi se transforma, responde sobre un viaje y crea otro solo cuando se con
   await mensaje.fill(`Crea un viaje: conductor ${codigo}, placa EEA102, de Bogotá a Cali, cliente Cliente Demo, flete 2.500.000`);
   await mensaje.press('Enter');
   const propuesta = chat.getByRole('article', { name: 'Propuesta: Crear viaje' });
-  await expect(propuesta).toContainText('Ruta: Bogotá → Cali');
+  await expect(propuesta).toContainText('Ruta: BOGOTÁ → CALI');
   await expect(propuesta).toContainText('Flete: $ 2.500.000');
 
   // Sin confirmar, no hay viaje.
@@ -42,7 +42,7 @@ test('Movi se transforma, responde sobre un viaje y crea otro solo cuando se con
   await expect(chat).toContainText(/Viaje #\d+ creado/);
   const creados = (await panel.json('/api/viajes?pagina=1&tamano=20&placa=EEA102')).items as { origen: string; destino: string; cliente: string; flete: number }[];
   expect(creados).toHaveLength(1);
-  expect(creados[0]).toMatchObject({ origen: 'Bogotá', destino: 'Cali', cliente: 'Cliente Demo', flete: 2_500_000 });
+  expect(creados[0]).toMatchObject({ origen: 'BOGOTÁ', destino: 'CALI', cliente: 'CLIENTE DEMO', flete: 2_500_000 });
 
   // Queda auditado como hecho por la persona, con ayuda de Movi.
   const auditoria = await panel.json('/api/auditoria?pagina=1&tamano=5&accion=ViajeAbierto');
