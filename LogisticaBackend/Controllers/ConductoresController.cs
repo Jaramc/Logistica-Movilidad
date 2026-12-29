@@ -50,12 +50,11 @@ public class ConductoresController : ControllerBase
 
         var conductores = await query.OrderBy(c => c.Codigo).ToListAsync(cancellationToken);
         var accesos = await AccesosAsync(conductores, cancellationToken);
-        var resultado = new List<ConductorDto>(conductores.Count);
-        foreach (var c in conductores)
-        {
-            resultado.Add(await ADtoAsync(c, cancellationToken, accesos: accesos));
-        }
-        return Ok(resultado);
+        // Una consulta para todos: es la primera pantalla del panel y antes se hacían dos por conductor.
+        var saldos = await _cuenta.ObtenerSaldosAsync(cancellationToken);
+        return Ok(conductores
+            .Select(c => ADto(c, saldos.TryGetValue(c.Id, out var saldo) ? saldo : null, [], accesos))
+            .ToList());
     }
 
     [HttpGet("{id:int}")]
@@ -257,12 +256,11 @@ public class ConductoresController : ControllerBase
         return new AccesoAppDto("Activo", usuario.UltimoAcceso, null);
     }
 
-    private async Task<ConductorDto> ADtoAsync(Conductor c, CancellationToken cancellationToken, bool incluirPartidas = false,
-        IReadOnlyDictionary<int, AccesoAppDto>? accesos = null)
+    private async Task<ConductorDto> ADtoAsync(Conductor c, CancellationToken cancellationToken, bool incluirPartidas = false)
     {
-        accesos ??= await AccesosAsync([c], cancellationToken);
+        var accesos = await AccesosAsync([c], cancellationToken);
         var tieneMovimientos = await _db.MovimientosSaldo.AsNoTracking().AnyAsync(m => m.ConductorId == c.Id, cancellationToken);
-        var saldo = tieneMovimientos ? await _cuenta.ObtenerSaldoAsync(c.Id, cancellationToken) : 0m;
+        decimal? saldo = tieneMovimientos ? await _cuenta.ObtenerSaldoAsync(c.Id, cancellationToken) : null;
 
         IReadOnlyList<PartidaPendienteDto> partidas = Array.Empty<PartidaPendienteDto>();
         if (incluirPartidas && tieneMovimientos)
@@ -273,10 +271,14 @@ public class ConductoresController : ControllerBase
                 .ToList();
         }
 
-        return new ConductorDto(c.Id, c.Codigo, c.NombreCompleto, Enmascarar(c.Cedula), EnmascararCuenta(c.CuentaMicrosoft),
-            c.EntraObjectId is not null, c.Activo, c.CreadoEn, saldo, tieneMovimientos, partidas,
-            accesos?.GetValueOrDefault(c.Id));
+        return ADto(c, saldo, partidas, accesos);
     }
+
+    /// <param name="saldo">Null si el conductor no tiene movimientos.</param>
+    private ConductorDto ADto(Conductor c, decimal? saldo, IReadOnlyList<PartidaPendienteDto> partidas, IReadOnlyDictionary<int, AccesoAppDto>? accesos) =>
+        new(c.Id, c.Codigo, c.NombreCompleto, Enmascarar(c.Cedula), EnmascararCuenta(c.CuentaMicrosoft),
+            c.EntraObjectId is not null, c.Activo, c.CreadoEn, saldo ?? 0m, saldo is not null, partidas,
+            accesos?.GetValueOrDefault(c.Id));
 
     private static MovimientoSaldoDto ADto(MovimientoSaldo m) =>
         new(m.Id, m.Tipo.ToString(), m.Valor, m.SaldoResultante, m.FechaCorte, m.Justificacion, m.ViajeId, m.PagoSaldoId, m.CreadoEn);
