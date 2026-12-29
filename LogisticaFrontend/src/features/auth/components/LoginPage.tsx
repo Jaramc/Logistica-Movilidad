@@ -17,7 +17,7 @@ function mensajeDeError(error: unknown): string {
 }
 
 export function LoginPage() {
-  const { refrescar, mensaje } = useSesion();
+  const { refrescar, entrar, mensaje } = useSesion();
   const [paso, setPaso] = useState<Paso>('credenciales');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -55,11 +55,10 @@ export function LoginPage() {
     setError(null);
     setEnviando(true);
     try {
-      if (paso === 'codigo') await verificarCodigo2fa(codigo, recordar);
-      else await usarCodigoRecuperacion(codigo);
+      const usuario = paso === 'codigo' ? await verificarCodigo2fa(codigo, recordar) : await usarCodigoRecuperacion(codigo);
       setCodigo('');
       marcarInicioDeSesion();
-      await refrescar();
+      entrar(usuario);
     } catch (err) {
       setError(mensajeDeError(err));
       if (err instanceof ApiError && err.status === 401) {

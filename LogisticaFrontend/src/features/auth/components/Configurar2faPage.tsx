@@ -54,9 +54,12 @@ export function Configurar2faPage() {
       <TarjetaAcceso titulo="Verificación en dos pasos activada" subtitulo="Códigos de recuperación">
         <CodigosRecuperacionLista
           codigos={codigosRecuperacion}
+          continuando={ocupado}
           onContinuar={async () => {
-            setCodigosRecuperacion(null);
+            // Los códigos siguen a la vista hasta que llega la pantalla siguiente (que quita esta de la memoria).
+            setOcupado(true);
             await refrescar();
+            setOcupado(false);
           }}
         />
       </TarjetaAcceso>
