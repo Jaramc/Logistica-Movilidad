@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { alExpirarSesion, renovarTokenCsrf } from '../../api/client';
-import { cerrarSesionApi, obtenerUsuarioActual } from './authApi';
+import { cerrarSesionApi, obtenerUsuarioActual, type UsuarioActual } from './authApi';
 import { CLAVE_SESION, MENSAJE_SESION_EXPIRADA, SesionContext, type EstadoSesion } from './sesionContext';
 
 
@@ -38,6 +38,14 @@ export function SesionProvider({ children }: { children: ReactNode }) {
     await refetch();
   }, [refetch]);
 
+  const entrar = useCallback(
+    (usuario: UsuarioActual) => {
+      setMensaje(null);
+      queryClient.setQueryData(CLAVE_SESION, usuario);
+    },
+    [queryClient]
+  );
+
   const cerrarSesion = useCallback(async () => {
     try {
       await cerrarSesionApi();
@@ -53,8 +61,8 @@ export function SesionProvider({ children }: { children: ReactNode }) {
   }, [queryClient]);
 
   const valor = useMemo<EstadoSesion>(
-    () => ({ usuario: data ?? null, cargando: isPending, mensaje, refrescar, cerrarSesion }),
-    [data, isPending, mensaje, refrescar, cerrarSesion]
+    () => ({ usuario: data ?? null, cargando: isPending, mensaje, refrescar, entrar, cerrarSesion }),
+    [data, isPending, mensaje, refrescar, entrar, cerrarSesion]
   );
 
   return <SesionContext.Provider value={valor}>{children}</SesionContext.Provider>;

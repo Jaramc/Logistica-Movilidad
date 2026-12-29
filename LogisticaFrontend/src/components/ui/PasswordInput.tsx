@@ -28,6 +28,7 @@ export function PasswordInput(props: Omit<InputProps, 'type' | 'rightAction' | '
         type={visible ? 'text' : 'password'}
         spellCheck={false}
         autoCapitalize="off"
+        data-sin-mayusculas
         rightAction={
           <button
             type="button"

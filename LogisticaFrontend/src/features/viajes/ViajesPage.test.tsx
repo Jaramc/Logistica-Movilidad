@@ -23,6 +23,7 @@ const SESION_ADMIN: EstadoSesion = {
   cargando: false,
   mensaje: null,
   refrescar: async () => {},
+  entrar: () => {},
   cerrarSesion: async () => {},
 };
 

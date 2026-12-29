@@ -85,7 +85,7 @@ test('dos personas deciden la misma alerta: la segunda ve el aviso y la decisió
   await expect.poll(async () => consultar(`SELECT count(*) FROM alertas_viaje WHERE viaje_id = ${viajeId} AND estado = 'Aceptada'`)).toBe('1');
   await botones[1]!.click();
   await expect(otra.getByText(/modificad[oa] por otra persona/).first()).toBeVisible();
-  expect(consultar(`SELECT string_agg(comentario, ',') FROM alertas_viaje WHERE viaje_id = ${viajeId} AND comentario IS NOT NULL`)).toBe('Decisión: Aceptar');
+  expect(consultar(`SELECT string_agg(comentario, ',') FROM alertas_viaje WHERE viaje_id = ${viajeId} AND comentario IS NOT NULL`)).toBe('DECISIÓN: ACEPTAR');
 });
 
 test('doble clic en Guardar traslado: un solo traslado', async ({ page, guardias, api, conductor }) => {

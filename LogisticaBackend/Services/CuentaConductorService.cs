@@ -50,6 +50,9 @@ public interface ICuentaConductorService
 
     Task<decimal> ObtenerSaldoAsync(int conductorId, CancellationToken cancellationToken = default);
 
+    /// <summary>Saldo de todos los conductores con movimientos, en una sola consulta. El que no aparece no tiene ninguno.</summary>
+    Task<IReadOnlyDictionary<int, decimal>> ObtenerSaldosAsync(CancellationToken cancellationToken = default);
+
     Task<(IReadOnlyList<MovimientoSaldo> Items, int TotalCount)> ObtenerMovimientosAsync(
         int conductorId, int pagina, int tamano, CancellationToken cancellationToken = default);
 
@@ -323,6 +326,17 @@ public sealed class CuentaConductorService : ICuentaConductorService
 
     public async Task<decimal> ObtenerSaldoAsync(int conductorId, CancellationToken cancellationToken = default) =>
         (await UltimoMovimientoAsync(conductorId, cancellationToken)).Valor;
+
+    public async Task<IReadOnlyDictionary<int, decimal>> ObtenerSaldosAsync(CancellationToken cancellationToken = default) =>
+        await _db.Conductores.AsNoTracking()
+            .Select(c => new
+            {
+                c.Id,
+                Saldo = _db.MovimientosSaldo.Where(m => m.ConductorId == c.Id)
+                    .OrderByDescending(m => m.Id).Select(m => (decimal?)m.SaldoResultante).FirstOrDefault(),
+            })
+            .Where(x => x.Saldo != null)
+            .ToDictionaryAsync(x => x.Id, x => x.Saldo!.Value, cancellationToken);
 
     public async Task<(IReadOnlyList<MovimientoSaldo> Items, int TotalCount)> ObtenerMovimientosAsync(
         int conductorId, int pagina, int tamano, CancellationToken cancellationToken = default)

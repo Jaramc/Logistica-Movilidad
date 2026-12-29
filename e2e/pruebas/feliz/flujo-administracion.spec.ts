@@ -157,7 +157,7 @@ test('flujo completo de la administración: del inicio de sesión al viaje salda
     await formRechazo.getByLabel('Motivo del rechazo (lo verá el conductor)').fill('La propina no es un gasto del viaje.');
     await formRechazo.getByRole('button', { name: 'Confirmar rechazo' }).click();
     await expect(filaPropina).toContainText('Rechazado');
-    await expect(filaPropina).toContainText('La propina no es un gasto del viaje.');
+    await expect(filaPropina).toContainText('LA PROPINA NO ES UN GASTO DEL VIAJE.');
 
     const lista = (await panel.json(`/api/viajes/${viajeId}/soportes`)).soportes as { estado: string; valorConductor: number }[];
     expect(lista.filter((s) => s.estado === 'Aceptado').map((s) => s.valorConductor).sort()).toEqual([120_000, 18_700, 30_000].sort());
@@ -332,9 +332,9 @@ test('flujo completo de la administración: del inicio de sesión al viaje salda
     await expect(tarjeta).toBeHidden(); // la vista muestra los pendientes
 
     const reportes = await panel.json('/api/reportes-conductores?estado=Atendido');
-    expect(JSON.stringify(reportes)).toContain('El giro se hizo el 4 de noviembre');
+    expect(JSON.stringify(reportes)).toContain('EL GIRO SE HIZO EL 4 DE NOVIEMBRE');
     await api.sincronizar(); // publica la respuesta
-    expect((await api.elemento('Reportes', reporteItem)).campos.Respuesta).toContain('El giro se hizo');
+    expect((await api.elemento('Reportes', reporteItem)).campos.Respuesta).toContain('EL GIRO SE HIZO');
   });
 
   await test.step('14. Auditoría: cada paso dejó su registro; descargar el consolidado en Excel', async () => {

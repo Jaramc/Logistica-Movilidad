@@ -59,6 +59,29 @@ public class CuentaConductorIntegracionTests
     }
 
     [Fact]
+    public async Task ObtenerSaldos_DaElMismoSaldoQueUnoPorUno_YOmiteAlQueNoTieneMovimientos()
+    {
+        var (primero, segundo, sinMovimientos) = (await CrearConductorAsync(), await CrearConductorAsync(), await CrearConductorAsync());
+
+        await Sembrador.EnScopeAsync(_fabrica, async sp =>
+        {
+            var cuenta = sp.GetRequiredService<ICuentaConductorService>();
+            await cuenta.RegistrarAjusteAsync(primero, 500m, "Primero", null);
+            await cuenta.RegistrarAjusteAsync(segundo, 80m, "Entre los dos", null);
+            await cuenta.RegistrarAjusteAsync(primero, -700m, "Deja el saldo negativo", null);
+            await cuenta.RegistrarAjusteAsync(segundo, -80m, "Deja el saldo en cero", null);
+
+            var saldos = await cuenta.ObtenerSaldosAsync();
+
+            saldos[primero].ShouldBe(-200m);
+            saldos[primero].ShouldBe(await cuenta.ObtenerSaldoAsync(primero));
+            saldos[segundo].ShouldBe(0m); // con movimientos, aunque el saldo sea cero
+            saldos.ContainsKey(sinMovimientos).ShouldBeFalse();
+            return true;
+        });
+    }
+
+    [Fact]
     public async Task MovimientosSaldo_UpdateDirecto_Rechazado()
     {
         var conductorId = await CrearConductorAsync();

@@ -102,8 +102,10 @@ test('la oficina abre un viaje, carga tres soportes y otra persona los acepta', 
     }
 
     // La planilla en papel la digita la oficina (como en cualquier viaje); aquí va por la API.
+    // El día de Colombia, no el de UTC: después de las 7 p. m. el de UTC ya es mañana y el servidor lo rechaza.
+    const hoy = new Date(semilla.ahora).toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
     const guardar = await admin.enviar('POST', '/api/Planillas', {
-      viajeId, origen: 'MEDELLIN', destino: 'BOGOTA', fechaInicial: semilla.ahora.slice(0, 10), fechaFinal: semilla.ahora.slice(0, 10),
+      viajeId, origen: 'MEDELLIN', destino: 'BOGOTA', fechaInicial: hoy, fechaFinal: hoy,
       flete: 3_000_000, anticipo: 500_000, placa: vehiculo.placa,
       gastos: [
         { concepto: 'ACPM', valor: 120_000, etiqueta: null, descripcion: null },

@@ -395,6 +395,7 @@ function DialogoCuentaMicrosoft({ conductor, onCerrar, onGuardado }: { conductor
         <Input
           label="Id de objeto (Entra ID)"
           value={entraObjectId}
+          data-sin-mayusculas
           maxLength={36}
           onChange={(e) => setEntraObjectId(e.target.value)}
           placeholder="00000000-0000-0000-0000-000000000000"

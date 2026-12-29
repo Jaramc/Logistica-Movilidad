@@ -12,6 +12,7 @@ export function sesionCon(roles: UsuarioActual['roles']): EstadoSesion {
     cargando: false,
     mensaje: null,
     refrescar: async () => {},
+    entrar: () => {},
     cerrarSesion: async () => {},
   };
 }
